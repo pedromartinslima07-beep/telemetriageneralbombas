@@ -31,7 +31,8 @@ aliases:
 > teste do `whatsapp_business_management` feita em 26/11; falta o vídeo 1, que
 > espera o número sair de Pendente — **não** o cartão (no Petzu a aprovação
 > saiu sem ele). **27/11:** número, WABA e verificação da empresa seguem em
-> análise; Análise do app segue Não enviada.
+> análise; Análise do app segue Não enviada. No formulário só falta o vídeo 1
+> e o aceite do `whatsapp_business_messaging` (textos colados em 27/11).
 > Plano em fases no
 > [roadmap](roadmap.md);
 > detalhes em [meta-tech-provider.md](../docs/modulos/meta-tech-provider.md).

@@ -18965,3 +18965,11 @@ Não enviada. Para o aviso de sensor fora das 24 h sair ainda faltam
 `WHATSAPP_TEMPLATE_SENSOR`/`WHATSAPP_TEMPLATE_IDIOMA` no Railway, o número
 registrado e a forma de pagamento. Ver
 [meta-tech-provider.md](modulos/meta-tech-provider.md).
+
+## 2026-11-27 — Textos do `whatsapp_business_messaging` na Análise do app
+
+Descrição do negócio e descrição de uso colados e salvos no rascunho (sugestão
+de IA da Meta descartada); o bloco do `whatsapp_business_management` ficou
+completo com a chamada de teste contada. No formulário só faltam o vídeo 1 e o
+aceite de conformidade do messaging; a verificação da empresa segue com a Meta.
+Ver [meta-tech-provider.md](modulos/meta-tech-provider.md).

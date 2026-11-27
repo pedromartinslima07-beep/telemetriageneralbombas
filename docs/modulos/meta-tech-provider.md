@@ -242,6 +242,24 @@ resto segue como em 26/11:
   cartão.
 - A Meta passou a mostrar um aviso de reserva de nome de usuário (BSUID).
   Fechado sem reservar.
+- **Bloco do `whatsapp_business_management` ✅ completo** (a chamada de teste
+  passou a contar).
+- **Bloco do `whatsapp_business_messaging`, textos colados e salvos (27/11),
+  conferido recarregando:** chamada de teste ✅ e descrição de uso ✅; faltam o
+  vídeo 1 e o aceite de conformidade. Ao clicar em "Começar" a Meta gera uma
+  sugestão de IA (promete mídia e lembretes que o sistema não tem):
+  **descartada**, como no management. Textos usados:
+  - Descrição do negócio: *General Bombas is a Brazilian building-maintenance
+    company that services and remotely monitors water pumps and reservoirs in
+    residential condominiums.*
+  - Descrição de uso: plataforma interna; número próprio verificado; (1) recebe
+    mensagens de síndicos e moradores; (2) responde dentro da janela de 24 h
+    pelo assistente automático (que abre chamado) ou por alguém da equipe na
+    central; (3) modelos de Utilidade fora das 24 h só para alertas do próprio
+    equipamento; sem marketing; o vídeo mostra o destinatário de teste
+    escrevendo primeiro e a resposta dentro das 24 h; dados fictícios.
+    ⚠️ **O vídeo 1 precisa bater com o item 2:** se a resposta gravada sair
+    pelo painel da Meta e não pela central, ajustar o texto antes de enviar.
 
 ### Vídeo 2 gravado e Análise do app em rascunho (26/11/2026)
 
