@@ -222,11 +222,32 @@ painel de desenvolvedor.
   de mensagens" (modelos e pagamento). Usuário é o único administrador do
   portfólio.
 
+### Situação na Meta (conferida no painel em 27/11/2026)
+
+Conferida no navegador embutido do app (tem a sessão da Meta; o Chrome da
+extensão está deslogado). **Única mudança:** o modelo
+`alerta_sensor_sem_comunicacao` (Utilidade, Portuguese BR) está **Ativo**. O
+resto segue como em 26/11:
+
+- Número +55 11 92209-3834 **Pendente**; WABA General Bombas com status da
+  conta "Análise em andamento".
+- Verificação da empresa **Em análise** (Central de Segurança: "deverá levar
+  aproximadamente 2 dias úteis").
+- Análise do app **Não enviado** (as três permissões no rascunho). Não
+  conferido se a chamada de teste do `whatsapp_business_management` já conta
+  (estava 0 de 1).
+- Ainda **nenhuma forma de pagamento**: com o modelo ativo, o aviso de sensor
+  fora das 24 h depende de `WHATSAPP_TEMPLATE_SENSOR` e
+  `WHATSAPP_TEMPLATE_IDIOMA=pt_BR` no Railway, do número registrado e do
+  cartão.
+- A Meta passou a mostrar um aviso de reserva de nome de usuário (BSUID).
+  Fechado sem reservar.
+
 ### Vídeo 2 gravado e Análise do app em rascunho (26/11/2026)
 
 - **Modelo criado de verdade:** `alerta_sensor_sem_comunicacao`, Utilidade,
   **Portuguese (BR)**, corpo e exemplos fictícios do roteiro acima, na WABA
-  General Bombas. Status **Em análise**. Atenção: o formulário abre em
+  General Bombas. Status **Em análise** → **Ativo** em 27/11. Atenção: o formulário abre em
   **English**; trocar o idioma antes de preencher (o backend manda `pt_BR`).
   Aprovado → `WHATSAPP_TEMPLATE_SENSOR` e `WHATSAPP_TEMPLATE_IDIOMA=pt_BR` no
   Railway. Regravar exige outro nome (não há dois modelos com o mesmo nome).

@@ -1156,7 +1156,7 @@ pelo eco) na seção "Coexistência" da
 - [ ] Decidir entre a janela própria (SDK + `config_id`) e o **"Cadastro incorporado hospedado pela Meta — Gerar link"**, depois de ler como o token/WABA do cliente chegam no modo hospedado.
 - [x] Conferir a divergência da Análise do app: reconferida em 26/11/2026, a lista de envios segue **Não enviado** (é o que vale); a página de Tech Provider continua dizendo "Em análise".
 - [x] Assinar no webhook do app `smb_message_echoes`, `history` e `smb_app_state_sync` (além de `messages`) **antes** de conectar o número da coexistência: a sincronização só pode ser pedida uma vez. ✅ **Assinados em 26/11/2026** (v27.0), conferido recarregando o painel.
-- [x] **Vídeo 2 — `whatsapp_business_management`:** criação do modelo `alerta_sensor_sem_comunicacao` (Utilidade, pt_BR) gravada em 26/11/2026, editada com legendas e anexada ao rascunho da Análise do app. Modelo **Em análise**.
+- [x] **Vídeo 2 — `whatsapp_business_management`:** criação do modelo `alerta_sensor_sem_comunicacao` (Utilidade, pt_BR) gravada em 26/11/2026, editada com legendas e anexada ao rascunho da Análise do app. Modelo **Ativo** (conferido em 27/11/2026).
 - [x] **Chamada de teste da API do `whatsapp_business_management`:** `GET /2213340445927035/phone_numbers` feita em 26/11/2026 pelo Explorador da Graph API (formulário pode levar 24 h para contar).
 
 ### Fase 2 — Depende da Meta / do usuário ⏳

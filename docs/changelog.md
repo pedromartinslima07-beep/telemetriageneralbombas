@@ -18955,3 +18955,13 @@ web do Railway (a chave gerada por ele, 32 bytes em base64; o valor não passou
 por aqui). Depois do redeploy: `/login` 200 e GET do webhook com token errado
 403. O código no ar ainda não lê as duas; com elas e a 108 em produção, o merge
 de `feature/whatsapp-coexistencia` não depende de mais nada no Railway.
+
+## 2026-11-27 — Modelo do aviso de sensor aprovado na Meta
+
+`alerta_sensor_sem_comunicacao` (Utilidade, pt_BR) passou de Em análise para
+**Ativo** na WABA General Bombas. Sem mudança no resto: número +55 11
+92209-3834 Pendente, WABA e verificação da empresa em análise, Análise do app
+Não enviada. Para o aviso de sensor fora das 24 h sair ainda faltam
+`WHATSAPP_TEMPLATE_SENSOR`/`WHATSAPP_TEMPLATE_IDIOMA` no Railway, o número
+registrado e a forma de pagamento. Ver
+[meta-tech-provider.md](modulos/meta-tech-provider.md).
