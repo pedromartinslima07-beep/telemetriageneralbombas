@@ -242,6 +242,12 @@ resto segue como em 26/11:
   cartão.
 - A Meta passou a mostrar um aviso de reserva de nome de usuário (BSUID).
   Fechado sem reservar.
+- **Railway (27/11):** `WHATSAPP_TEMPLATE_SENSOR=alerta_sensor_sem_comunicacao`
+  e `WHATSAPP_TEMPLATE_IDIOMA=pt_BR` colocadas pelo usuário no serviço web
+  (valores conferidos no painel); redeploy Online, `/login` 200, GET do
+  webhook com token errado 403. `WHATSAPP_PHONE_NUMBER_ID` segue **fora**, de
+  propósito, até o número ser registrado: sem ele o gateway não se considera
+  configurado e nenhum envio sai.
 - **Bloco do `whatsapp_business_management` ✅ completo** (a chamada de teste
   passou a contar).
 - **Bloco do `whatsapp_business_messaging`, textos colados e salvos (27/11),

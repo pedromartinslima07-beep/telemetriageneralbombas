@@ -18973,3 +18973,10 @@ de IA da Meta descartada); o bloco do `whatsapp_business_management` ficou
 completo com a chamada de teste contada. No formulário só faltam o vídeo 1 e o
 aceite de conformidade do messaging; a verificação da empresa segue com a Meta.
 Ver [meta-tech-provider.md](modulos/meta-tech-provider.md).
+
+## 2026-11-27 — Modelo do aviso de sensor no Railway
+
+`WHATSAPP_TEMPLATE_SENSOR` e `WHATSAPP_TEMPLATE_IDIOMA` no serviço web.
+Redeploy ok (`/login` 200). O envio continua desligado enquanto
+`WHATSAPP_PHONE_NUMBER_ID` não entra, o que espera o registro do número. Ver
+[meta-tech-provider.md](modulos/meta-tech-provider.md).
