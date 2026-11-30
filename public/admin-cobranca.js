@@ -210,7 +210,8 @@
     if (!l.length) return "";
     const txt = a => a.status === "enviado"
       ? `enviado ${new Date(a.enviado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
-      : a.status === "pendente" ? "na fila para enviar" : a.status === "sem_email" ? "sem e-mail" : a.status === "erro" ? "falhou" : "não foi";
+      : a.status === "pendente" ? "na fila para enviar" : a.status === "sem_email" ? "sem e-mail" : a.status === "erro" ? "falhou"
+      : a.status === "expirado" ? (window.GBAvisos?.rotuloExpirado?.(a) || "não enviado") : a.status === "enviando" ? "enviando…" : "tirado da fila";
     const naFila = l.some(a => a.status === "pendente" || a.status === "sem_email" || a.status === "erro");
     return sec("Avisos por e-mail", `<ul class="cb-outros">${l.map(a =>
       `<li><span>${esc(a.etapa_nome)}</span><span class="ls-mudo">${esc(txt(a))}</span></li>`).join("")}</ul>

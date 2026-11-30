@@ -104,6 +104,10 @@ async function destinatariosDe(t, { leitor } = {}) {
   return r.emails;
 }
 
+// Por que um aviso virou `expirado` (gravado em `erro`; a tela lê o texto).
+const MOTIVO_PAGO = "o título não está mais em aberto";
+const MOTIVO_PASSOU = "a etapa passou sem envio";
+
 // Monta (e limpa) a fila de hoje. Devolve { novos, expirados }.
 async function montarFila({ hoje = _hojeSP(), leitor } = {}) {
   const r = await regras();
@@ -130,9 +134,17 @@ async function montarFila({ hoje = _hojeSP(), leitor } = {}) {
   }
   // O que esperava aprovação e deixou de valer hoje: não sai mais.
   const pend = await pool.query(`SELECT id, omie_titulo, etapa FROM cobranca_avisos WHERE status IN ('pendente', 'sem_email', 'erro')`);
-  const expirar = pend.rows.filter(a => etapaHoje.get(String(a.omie_titulo)) !== a.etapa).map(a => a.id);
-  if (expirar.length) await pool.query(`UPDATE cobranca_avisos SET status = 'expirado' WHERE id = ANY($1::int[])`, [expirar]);
-  return { novos, expirados: expirar.length };
+  // O motivo fica em `erro` para a tela dizer qual foi: título pago (saiu dos
+  // abertos) ou a etapa que passou sem ninguém enviar.
+  const emAberto = new Set(abertos.map(t => String(t.omie_codigo)));
+  const vencidos = pend.rows.filter(a => etapaHoje.get(String(a.omie_titulo)) !== a.etapa);
+  const pagos = vencidos.filter(a => !emAberto.has(String(a.omie_titulo))).map(a => a.id);
+  const passou = vencidos.filter(a => emAberto.has(String(a.omie_titulo))).map(a => a.id);
+  const exp = (ids, motivo) => ids.length
+    ? pool.query(`UPDATE cobranca_avisos SET status = 'expirado', erro = $2 WHERE id = ANY($1::int[])`, [ids, motivo]) : null;
+  await exp(pagos, MOTIVO_PAGO);
+  await exp(passou, MOTIVO_PASSOU);
+  return { novos, expirados: vencidos.length };
 }
 
 // ── A tela ──────────────────────────────────────────────────────────────────
@@ -230,7 +242,7 @@ async function _enviarUm(id, { usuarioId = null, automatico = false, boletoPdf =
   try {
     // Pago no meio do caminho (o Omie baixou, ou marcaram aqui): não manda.
     const pago = (await pool.query(`SELECT 1 FROM omie_receber_pagos WHERE omie_titulo = $1`, [a.omie_titulo])).rowCount;
-    if (!a.aberto || pago) { await volta("expirado", "o título não está mais em aberto"); return { id, ok: false, motivo: "título pago" }; }
+    if (!a.aberto || pago) { await volta("expirado", MOTIVO_PAGO); return { id, ok: false, motivo: "título pago" }; }
     const para = emailsOmie.separar(a.destinatarios);
     if (!para.length) { await volta("sem_email", null); return { id, ok: false, motivo: "sem e-mail" }; }
     let pdf = null;

@@ -13,7 +13,7 @@
 //
 // ⚠️ "ENVIAR" MANDA E-MAIL AO CLIENTE. O servidor exige COBRANCA_EMAIL=1.
 //
-// O que expõe: window.GBAvisos = { montar, carregar, resumo, doTitulo }.
+// O que expõe: window.GBAvisos = { montar, carregar, resumo, doTitulo, rotuloExpirado }.
 //
 // ⚠️ NADA DE CRASE DENTRO DOS TEMPLATES (ver CLAUDE.md).
 
@@ -35,11 +35,14 @@
   const nome = a => a.cliente?.nome || `Cliente ${a.cliente?.omie_codigo ?? "?"} do Omie`;
   const naFila = a => ["pendente", "erro", "sem_email"].includes(a.status);
   const podeEnviar = a => a.status === "pendente" || a.status === "erro";
+  // Expirado = ficou na fila e não saiu. O motivo vem em erro (desde 30/11);
+  // nos antigos, sem motivo, o título fora dos abertos indica que foi pago.
+  const rotuloExpirado = a => (a.erro ? /em aberto/.test(a.erro) : !a.aberto) ? "pago antes de enviar" : "passou da hora, não enviado";
   const SELO = {
     pendente: ["at", "para enviar"], enviando: ["info", "enviando…"], enviado: ["ok", "enviado"], erro: ["ri", "falhou"],
-    sem_email: ["at", "sem e-mail"], expirado: ["cz", "não foi (passou)"], ignorado: ["cz", "tirado da fila"],
+    sem_email: ["at", "sem e-mail"], ignorado: ["cz", "tirado da fila"],
   };
-  const selo = a => { const [c, t] = SELO[a.status] || ["cz", a.status]; return `<span class="ls-selo is-${c}">${t}</span>`; };
+  const selo = a => { const [c, t] = a.status === "expirado" ? ["cz", rotuloExpirado(a)] : SELO[a.status] || ["cz", a.status]; return `<span class="ls-selo is-${c}">${t}</span>`; };
   const ETAPA_IC = { antes: "bell", dia: "calendar-clock", atraso1: "alarm-clock", atraso2: "siren" };
   const prazo = a => (a.etapa === "antes" ? `vence em ${dataBr(a.vencimento)}` : a.etapa === "dia" ? "vence hoje" : `venceu em ${dataBr(a.vencimento)}`);
   const origem = a => (a.origem === "contrato" ? `Contrato ${a.contrato_numero || ""}`.trim() : `Orçamento ${a.orcamento_numero || (a.orcamento_id ? "#" + a.orcamento_id : "")}`.trim());
@@ -294,5 +297,6 @@
     },
     // Os avisos de um título (o painel do "Em atraso" mostra o histórico).
     doTitulo(cod) { return lista0().filter(a => a.omie_titulo === Number(cod)); },
+    rotuloExpirado,
   };
 })();

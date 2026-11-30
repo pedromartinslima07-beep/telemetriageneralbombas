@@ -85,6 +85,11 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
 - **Uma vez só**: `UNIQUE (omie_titulo, etapa, vencimento)`. O aviso pendente
   cuja etapa passou, ou cujo título foi baixado no Omie ou marcado pago aqui,
   vira `expirado` e não sai atrasado.
+  Desde 30/11/2026 o motivo fica em `cobranca_avisos.erro` ("o título não
+  está mais em aberto" ou "a etapa passou sem envio"), e a tela mostra
+  **"pago antes de enviar"** ou **"passou da hora, não enviado"** (antes era
+  "não foi (passou)" para os dois). Aviso antigo sem motivo: título fora dos
+  abertos conta como pago.
 
 ### A fila e o envio
 

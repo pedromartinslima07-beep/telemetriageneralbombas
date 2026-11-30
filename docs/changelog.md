@@ -19323,3 +19323,12 @@ orçamento), `src/routes/cliente.routes.js` (o cliente não vê),
 - `admin.js?v=452`, `admin.css?v=425`, `admin-financeiro.js?v=11`,
   `admin-nota.js?v=11`, `admin-orc-doc.js?v=7`, `admin-orc-lista.js?v=6`,
   `admin-nav.js?v=18`, `admin-condominio.js?v=20`.
+
+## 2026-11-30 — Avisos de cobrança: rótulo do aviso que não saiu
+
+O selo "não foi (passou)" juntava dois casos. Agora o aviso `expirado` diz
+qual foi: **"pago antes de enviar"** (o título saiu dos abertos) ou **"passou
+da hora, não enviado"** (a etapa mudou sem ninguém enviar). O motivo é gravado
+em `cobranca_avisos.erro` quando a fila expira o aviso (`montarFila`); sem
+migration. O painel do título em "Em atraso" usa o mesmo rótulo. Detalhe em
+[cobranca-avisos.md](modulos/cobranca-avisos.md).
