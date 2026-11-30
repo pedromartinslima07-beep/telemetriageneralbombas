@@ -8,12 +8,13 @@ aliases:
   - Compromissos
   - Faturamento dos contratos do Omie
 ---
-# Fluxo: agenda da empresa (🟡 fase A pronta, 18/11/2026 · concluir, "só esta" e a agenda do turno, 27/11/2026)
+# Fluxo: agenda da empresa (🟡 fase A pronta, 18/11/2026 · concluir, "só esta" e a agenda do turno, 27/11/2026 · faturamento leva ao Financeiro, 30/11/2026)
 
 Pedido do Pedro: uma agenda "de verdade", que reúna tudo o que a empresa tem a
 fazer, *"desde manutenções até pagamento de funcionários"*, mais o que vem do
-Omie, como o faturamento das preventivas no começo do mês. Branch
-`feature/admin-condominio`, sem deploy. O "porquê" das escolhas está em
+Omie, como o faturamento das preventivas no começo do mês. No ar desde
+20/11/2026 (fase A) e 27/11/2026 (concluir, "só esta", agenda do turno). O
+"porquê" das escolhas está em
 [decisions.md](../../memory-bank/decisions.md) (seção "Agenda da empresa").
 
 ## O que entra na agenda
@@ -24,7 +25,7 @@ Omie, como o faturamento das preventivas no começo do mês. Branch
 | Retorno de O.S. | "Retorno pedido na OS-…" no dia sugerido pelo técnico | `ordens_servico.retorno_sugerido_em` (finalizada, `necessario_retorno`) | gestão |
 | Contrato | "Contrato de X termina" no `fim_em` | `contratos` (ativos) | gestão |
 | Preventivas | "Preventivas de novembro: N feitas, M a fazer", no dia 1 | `chamados` com `plano_manutencao_id` e `competencia` | gestão |
-| Faturamento Omie | "Conferir e faturar os contratos: 77 de 81", no dia proposto do lote (`omie.faturamento_dia` ou o próximo dia útil, desde a 097; abre o lote: ver [omie-integracao.md](omie-integracao.md)) | cópia do Omie (`omie_contratos`, `omie_contrato_notas`) | só o **admin** |
+| Faturamento Omie | "Conferir e faturar os contratos: 77 de 81", no dia proposto do lote (`omie.faturamento_dia` ou o próximo dia útil, desde a 097). Desde 30/11/2026 **leva ao Financeiro → Faturar** (`#/financeiro/faturar/contratos`), onde o lote mora como página: ver [redesenho-admin.md](redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026) e [omie-integracao.md](omie-integracao.md) | cópia do Omie (`omie_contratos`, `omie_contrato_notas`) | só o **admin** |
 
 **O operador tem a agenda desde 27/11/2026, só com as visitas** (pedido do
 Pedro: "pode ter acesso a essa agenda mas só com as visitas" … "e chamados").
@@ -49,11 +50,17 @@ Arquivo `public/admin-agenda.js`, no molde do `admin-condominio.js`.
 - Clique no item: desde 27/11/2026 abre o **cartão** (ver "Concluir e mexer
   numa vez só" abaixo), que tem o "Abrir": retorno abre a O.S.; contrato abre
   a ficha do condomínio na aba Contrato; preventivas abrem a tela Preventivas;
-  faturamento abre o painel do mês; visita de chamado abre o chamado.
-- **Painel do faturamento**: "77 de 81 contratos ativos com nota no mês", valor
-  faturado de valor esperado, a lista dos contratos sem nota com o motivo
-  provável ("vigência acabou e o contrato continua ativo no Omie") e o botão
-  "Atualizar agora".
+  faturamento leva ao Financeiro → Faturar; visita de chamado abre o chamado.
+- **O faturamento não abre mais janela na Agenda (30/11/2026).** Até 19/11 era
+  um painel de acompanhamento ("77 de 81 contratos ativos com nota no mês",
+  valor faturado de esperado, os sem nota com o motivo provável); de 20/11 a
+  29/11, a janela do lote (conferir, tirar, faturar). O Pedro não achava como
+  emitir as notas, e o lote virou a aba **Faturar** do Financeiro. O "Abrir"
+  do item chama `_agAbrirFaturamento(comp)` → `GBLote.abrir(comp)` →
+  `GBFinanceiro.ir("faturar", { comp, sub: "contratos" })`. O painel antigo
+  dentro de `_agAbrirFaturamento` só aparece se o `admin-faturamento-lote.js`
+  não carregar. Lá o lote também tem, desde 30/11, **Ocultar** e **Encerrar no
+  Omie** para contrato de quem não é mais cliente (migration 112).
 
 ## Concluir e mexer numa vez só (27/11/2026, migration 111)
 
@@ -150,8 +157,9 @@ operador e "Ver a semana" embaixo do "Hoje na agenda" do trilho do Turno.
 | `POST /agenda/feitos` | feito do retorno de O.S. e do contrato |
 | `GET /agenda/faturamento?competencia=AAAA-MM` | retrato do faturamento do mês (admin) |
 | `POST /agenda/faturamento/atualizar` | copia de novo do Omie (admin; respeita 2 min) |
+| `/agenda/faturamento/lote…` | o lote (montar, tirar, ocultar, encerrar, confirmar, boleto, liberar): moram na rota da agenda, mas a tela é o Financeiro → Faturar. Ver [api.md](../api.md) |
 
-## O Omie: só leitura
+## O Omie e o faturamento dos contratos
 
 > ⚠️ **Superado em 20/11/2026.** O texto abaixo era a leitura de 18/11. Desde
 > a fase 2 do Omie o sistema **fatura os contratos pelo lote** (`FaturarContrato`,
@@ -174,13 +182,19 @@ dois lados daria nota em dobro; por isso o lote confere o que o Omie já faturou
   Primeira volta 3 min após o boot. Sem `OMIE_APP_KEY` o job não roda.
 - ⚠️ **"Consumo redundante"**: o Omie recusa a mesma consulta repetida em
   menos de ~1 min. Por isso a tela lê a cópia no banco, nunca a API direto.
-- "Esperado no mês" = contrato com situação `10` no Omie. Os significados de
-  `90`, `99` e `00` não foram confirmados (pela contagem parecem suspenso,
-  encerrado e em elaboração).
+- "Esperado no mês" = contrato com situação `10` no Omie, menos os ocultos do
+  lote sem nota no mês (migration 112). Os códigos, confirmados na doc da API
+  em 30/11/2026 (`servicos/contrato/`, `cCodSit`): `00` em elaboração, `10`
+  ativo, `90` suspenso, `99` cancelado (é o que o "Encerrar no Omie" grava).
 
 **Achado do levantamento:** os 4 contratos ativos sem nota em novembro
 (2024/00072, 00080, 00088, 00105) têm vigência vencida desde 2025. Ou
 acabaram e continuam "ativos" no Omie, ou foram renovados sem registro.
+✅ **Resolvido com o Pedro:** são Iconyc (00072, 00088) e Praça 144 (00080,
+00105), que **não são mais clientes** (27/11/2026). Desde 30/11/2026 dá para
+tirá-los do lote sem abrir o Omie: **Ocultar** (só no sistema) ou **Encerrar
+no Omie** (situação `99`). Ver
+[omie-integracao.md](omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
 
 ## ⚠️ Armadilhas
 
