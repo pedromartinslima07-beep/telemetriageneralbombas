@@ -1112,7 +1112,8 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Migration 115 em produção (30/11/2026, antes do push) ✅
 - [x] Push (30/11/2026) ✅
 - [x] APK 1.2 com o "Corrigir a O.S." gerado (30/11/2026, versionCode 3) ✅
-- [ ] Instalar o APK 1.2 nos celulares (até lá, `/app/` pela web)
+- [x] APK 1.3 gerado (30/11/2026, versionCode 4): leva também a 2ª tentativa do "Failed to fetch" ✅
+- [ ] Instalar o APK 1.3 nos celulares (substitui o 1.2; até lá, `/app/` pela web)
 - [ ] Depois de usar: decidir se a porta abre também fotos e resultado
 - Ver [ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115)
 

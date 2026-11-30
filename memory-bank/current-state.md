@@ -140,7 +140,7 @@ do Turno. 116 ✅ teste e produção (30/11/2026). Ver
 Token de técnico vale 365 dias (servidor, já vale para o APK instalado); o
 `authRequired` derruba técnico apagado em até 1 min. O "Failed to fetch" da
 primeira requisição (aba Mês, login) ganhou uma segunda tentativa no `api()`
-do app (só GET e login) — **só com APK novo** — e `keepAliveTimeout` de 75 s no
+do app (só GET e login) — no **APK 1.3**, gerado 30/11, falta instalar — e `keepAliveTimeout` de 75 s no
 `server.js`. Ver
 [app-mobile.md](../docs/modulos/app-mobile.md#failed-to-fetch-na-primeira-vez-e-o-login-de-7-dias-30112026).
 

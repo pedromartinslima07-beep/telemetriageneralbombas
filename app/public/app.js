@@ -18,7 +18,7 @@ const IS_CAPACITOR = window.location.protocol === "capacitor:";
 // esta linha que diz se o celular já está na versão nova.
 // ⚠️ Ao gerar APK novo: suba este número E o `versionName`/`versionCode` de
 // `android/app/build.gradle`, juntos.
-const APP_VERSAO = "1.2";
+const APP_VERSAO = "1.3";
 
 // ⚠️ "FORA DA FILA" SÃO DOIS ESTADOS DESDE A MIGRATION 083 (04/09/2026):
 // `fechado` (serviço feito) e `cancelado` (serviço desistido, cancelado no

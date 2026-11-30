@@ -958,7 +958,7 @@ Dois incômodos do técnico, consertados juntos:
     `POST /auth/login`. Gravação não repete: um POST que chegou e perdeu só a
     resposta não pode ir duas vezes. O `verify-otp` também fica de fora (o
     código já estaria queimado). O corte por `timeoutMs` (abort) não repete.
-    **Só com APK novo.**
+    **Só com APK novo** — entrou no **APK 1.3** (30/11/2026, versionCode 4).
   - **Servidor (`server.js`):** `keepAliveTimeout` 75 s e `headersTimeout`
     80 s. O padrão do Node (5 s) abre uma corrida com o proxy, cujo erro volta
     sem CORS e, no app, vira "Failed to fetch". Vale no deploy.
