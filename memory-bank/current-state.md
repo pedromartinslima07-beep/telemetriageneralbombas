@@ -1688,3 +1688,11 @@ situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
 "Nova nota" no Financeiro: registro `orcamentos` com origem `nota` (NT-…), o
 editor de itens e a página da nota de sempre, tudo no Financeiro. O cliente
 não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+
+### Itens editados só na nota (30/11/2026)
+
+"Editar na nota" no papel da nota: descrição, serviços, quantidade e unitário
+mudam na nota sem tocar o orçamento (`nota_rascunho.itens_editados`). O total
+da nota vira a soma editada; se o orçamento mudar, a edição deixa de valer e a
+página avisa. Sem migration. Nenhuma nota real emitida com edição ainda.
+[Detalhe](../docs/modulos/nota-fiscal.md#itens-editados-só-na-nota-30112026).

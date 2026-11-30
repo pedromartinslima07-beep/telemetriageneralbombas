@@ -430,6 +430,34 @@ vai para a última.
   dependeria da configuração de casas decimais do Omie, que não dá para
   conferir sem emitir.
 
+## Itens editados só na nota (30/11/2026)
+
+Pedido do Pedro: editar a nota sem mexer no orçamento que o cliente aprovou.
+No papel da nota, **"editar na nota"** troca as células por campos:
+descrição e lista de serviços (NFS-e), quantidade e unitário. O total de cada
+linha e o da nota acompanham a digitação; **Salvar na nota** grava.
+
+- **Onde mora:** `nota_rascunho.itens_editados = { base, lista }`, pelo
+  `PUT /nota/rascunho { itens }`. O orçamento e as linhas dele não mudam.
+- **O que muda:** `_conferir` aplica a lista por cima dos itens calculados
+  (já rateados), e o **total da nota passa a ser a soma editada** — a
+  cobrança (parcelas, boleto), a assinatura dos impostos e a OS/pedido da
+  emissão saem disso. Com edição, a frase do rateio some e entra "Itens
+  editados só na nota. O OR-… continua como foi aprovado (R$ …)".
+- **DANFE:** a descrição é a do produto no Omie; edita só quantidade e
+  unitário.
+- **Quando deixa de valer:** `base` é o hash dos itens que o orçamento
+  produz (linha, descrição, serviços, produto, quantidade, unitário já
+  rateado, tipo). Mudou um deles, a prévia devolve `itens_editados: "velho"`,
+  a nota volta a seguir o orçamento e a página avisa. Mudança no orçamento
+  que não muda a nota (ex.: o unitário de uma linha só, com total manual)
+  mantém a edição.
+- **Voltar:** "Voltar a seguir o orçamento" (`itens: null`). "Descartar
+  rascunho" também desfaz.
+- Nota sem orçamento (113) não tem o botão: os itens dela já são da nota.
+
+Teste: `scripts/testes/nota-itens-editados.test.js` (14/14).
+
 ## Cliente no Omie
 
 1. `condominios.omie_cliente_codigo` (cache da 090), se já houver.

@@ -277,6 +277,62 @@ function totalDoOrcamentoCent(orc, cobraveis) {
   return cobraveis.reduce((a, l) => a + _cent(l.valor_unitario) * Number(l.quantidade), 0);
 }
 
+// ── Itens editados só na nota (30/11/2026) ──────────────────────────────────
+// Pedido do Pedro: editar descrição, quantidade e unitário NA NOTA, sem mudar
+// o orçamento (que o cliente aprovou). A edição mora no rascunho
+// (`nota_rascunho.itens_editados = { base, lista }`), item por item na ordem
+// dos itens calculados, e vale só enquanto o orçamento produzir os MESMOS
+// itens (`base`): mudou uma linha, o tipo, o produto ou o total manual, a
+// edição para de valer e a página avisa. Sem isso uma linha nova no orçamento
+// ficaria fora da nota sem ninguém ver.
+// DANFE: a descrição é a do produto do Omie, então só quantidade e unitário.
+function _baseItens(tipo, itens) {
+  const base = JSON.stringify({
+    t: tipo,
+    i: itens.map(i => [i.id, i.descricao, i.ficha_tecnica || null, i.omie_produto_codigo || null, Number(i.quantidade), i.unitCent]),
+  });
+  return crypto.createHash("sha1").update(base).digest("hex").slice(0, 16);
+}
+
+function _aplicarEditados(tipo, itens, base, ed) {
+  if (!ed || !Array.isArray(ed.lista)) return { estado: null, itens };
+  if (ed.base !== base || ed.lista.length !== itens.length) return { estado: "velho", itens };
+  return {
+    estado: "ativo",
+    itens: itens.map((i, k) => {
+      const e = ed.lista[k];
+      const q = Number(e.quantidade);
+      const u = Number(e.unitCent);
+      return {
+        ...i,
+        ...(tipo === "nfse" ? { descricao: e.descricao, ficha_tecnica: e.ficha_tecnica || null } : {}),
+        quantidade: q, unitCent: u, totalCent: Math.round(q * u),
+      };
+    }),
+  };
+}
+
+// A lista que veio da página, conferida. `calc` = os itens calculados agora.
+function _lerEditados(tipo, lista, calc) {
+  if (!Array.isArray(lista) || lista.length !== calc.length) {
+    throw new NotaErro(409, "Os itens da nota mudaram enquanto você editava. Recarregue a página e edite de novo.");
+  }
+  return lista.map((e, k) => {
+    const q = Number(String(e?.quantidade ?? "").replace(",", "."));
+    if (!Number.isFinite(q) || q <= 0 || q > 1e6 || Math.round(q * 10000) !== q * 10000) throw new NotaErro(400, `Item ${k + 1}: quantidade inválida.`);
+    const v = Number(String(e?.valor_unitario ?? "").replace(",", "."));
+    const u = Math.round(v * 100);
+    if (!Number.isFinite(v) || u <= 0 || u > 1e11) throw new NotaErro(400, `Item ${k + 1}: unitário inválido.`);
+    if (tipo === "nfe") return { quantidade: q, unitCent: u };
+    const descricao = String(e?.descricao ?? "").trim();
+    if (!descricao) throw new NotaErro(400, `Item ${k + 1}: a descrição não pode ficar vazia.`);
+    if (descricao.length > 500) throw new NotaErro(400, `Item ${k + 1}: descrição longa demais (até 500 caracteres).`);
+    const ficha = String(e?.ficha_tecnica ?? "").trim();
+    if (ficha.length > 3000) throw new NotaErro(400, `Item ${k + 1}: a lista de serviços passou de 3.000 caracteres.`);
+    return { descricao, ficha_tecnica: ficha || null, quantidade: q, unitCent: u };
+  });
+}
+
 // ── Carregar e conferir ─────────────────────────────────────────────────────
 async function _carregar(orcId, db = pool) {
   const r = await db.query(
@@ -347,7 +403,7 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
     };
   });
   const cobraveis = linhasCobraveis(comNatureza);
-  const totalCent = totalDoOrcamentoCent(orc, cobraveis);
+  let totalCent = totalDoOrcamentoCent(orc, cobraveis);
   const efetiva = (l) => l.natureza || l.natureza_sugerida;
   const pecas = cobraveis.filter(l => efetiva(l) === "peca");
   const temPeca = pecas.length > 0;
@@ -378,14 +434,24 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
   else if (tipo === "nfe" && pecas.some(l => !l.omie_produto_codigo)) { bloqueio = "Escolha o produto do Omie de cada peça."; bloqueioPendencia = true; }
   else if (tipo === "nfe" && pecas.some(l => l.produto?.inativo)) { bloqueio = "Um dos produtos escolhidos está inativo no Omie — escolha outro."; bloqueioPendencia = true; }
 
-  const pag = montarPagamento(orc, totalCent, pagamento);
-  if (!bloqueio && pag.erro) bloqueio = pag.erro;
-
   let itens = [];
   if (totalCent > 0) {
     if (tipo === "nfe") itens = ratearNfe(pecas, totalCent);
     else if (cobraveis.length) itens = ratear(cobraveis, totalCent);
   }
+  // Itens editados só na nota (30/11/2026): por cima dos calculados, enquanto
+  // o orçamento não mudar. O total da nota passa a ser a soma deles — e a
+  // cobrança (parcelas, boleto) é montada depois, já com esse total.
+  const itensBase = _baseItens(tipo, itens);
+  const ed = _aplicarEditados(tipo, itens, itensBase, orc.nota_rascunho && orc.nota_rascunho.itens_editados);
+  const totalCalcCent = totalCent;
+  if (ed.estado === "ativo") {
+    itens = ed.itens;
+    totalCent = itens.reduce((a, i) => a + i.totalCent, 0);
+  }
+
+  const pag = montarPagamento(orc, totalCent, pagamento);
+  if (!bloqueio && pag.erro) bloqueio = pag.erro;
   const base = (ls) => ls.reduce((a, l) => a + _cent(l.valor_unitario) * Number(l.quantidade), 0);
   const somaLinhasCent = base(cobraveis);
   const servicoCent = tipo === "nfe" ? base(cobraveis.filter(l => efetiva(l) !== "peca")) : 0;
@@ -413,7 +479,14 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
     total: totalCent / 100,
     // NFS-e: o valor manual do orçamento sobrepõe a soma. DANFE: além disso,
     // o serviço some como linha e entra no preço das peças.
-    rateado: tipo === "nfe" ? totalCent !== base(pecas) : orc.valor != null && somaLinhasCent !== totalCent,
+    rateado: ed.estado === "ativo" ? false
+      : tipo === "nfe" ? totalCent !== base(pecas) : orc.valor != null && somaLinhasCent !== totalCent,
+    // "ativo": a nota usa os itens editados nela; "velho": havia edição, mas
+    // o orçamento mudou depois e ela deixou de valer (a nota voltou a seguir
+    // o orçamento); null: sem edição.
+    itens_editados: ed.estado,
+    itens_base: itensBase,
+    total_do_orcamento: totalCalcCent / 100,
     servico_embutido: servicoCent / 100,
     pagamento: {
       parcelas: pag.parcelas, do_orcamento: pag.do_orcamento, forma_pagamento: orc.forma_pagamento || null, lista: pag.lista,
@@ -514,15 +587,25 @@ const _RASC_EDITAVEL = (orc) => !orc.nota_status || orc.nota_status === "erro";
 
 // Salva o que a página tem (cobrança, e-mails, informações adicionais) por
 // cima do rascunho, sem apagar a simulação de impostos.
-async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adicional } = {}) {
-  const { orc } = await _carregar(orcId);
+async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adicional, itens } = {}) {
+  const { orc, linhas } = await _carregar(orcId);
   if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "A nota deste orçamento já foi pedida ao Omie: o rascunho não muda mais.");
+  // Itens editados só na nota: null volta a seguir o orçamento. A lista é
+  // conferida contra os itens que o orçamento produz agora (sem a edição).
+  let itensEditados;
+  if (itens === null) itensEditados = null;
+  else if (itens !== undefined) {
+    const calc = _conferir({ ...orc, nota_rascunho: null }, linhas, null, null, new Map(), null);
+    if (!calc.itens.length) throw new NotaErro(409, "Nenhum item com valor para editar.");
+    itensEditados = { base: calc.itens_base, lista: _lerEditados(calc.tipo, itens, calc.itens) };
+  }
   let nome = usuario?.nome || null;
   if (!nome && usuario?.id) nome = (await pool.query("SELECT nome FROM usuarios WHERE id = $1", [usuario.id])).rows[0]?.nome || null;
   const patch = { salvo_em: new Date().toISOString(), salvo_por: usuario?.id || null, salvo_por_nome: nome };
   if (pagamento !== undefined) patch.pagamento = pagamento;
   if (emails !== undefined) patch.emails = emails == null ? null : String(emails).slice(0, 1000);
   if (info_adicional !== undefined) patch.info_adicional = info_adicional == null ? null : String(info_adicional).slice(0, 1500);
+  if (itensEditados !== undefined) patch.itens_editados = itensEditados;
   await pool.query(
     `UPDATE orcamentos SET nota_rascunho = COALESCE(nota_rascunho, '{}'::jsonb) || $2::jsonb WHERE id = $1`,
     [orcId, JSON.stringify(patch)]

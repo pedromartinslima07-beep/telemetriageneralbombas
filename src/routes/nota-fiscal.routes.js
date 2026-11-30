@@ -7,7 +7,7 @@
 //   GET  /admin/orcamentos/avulsos/:id/nota            prévia (não fala com o Omie)
 //   POST /admin/orcamentos/avulsos/:id/nota/previa     prévia com o que está marcado no modal
 //   POST /admin/orcamentos/avulsos/:id/nota/emitir     emite (exige OMIE_EMISSAO=1)
-//   PUT  /admin/orcamentos/avulsos/:id/nota/rascunho   salva cobrança, e-mails e informações adicionais (104)
+//   PUT  /admin/orcamentos/avulsos/:id/nota/rascunho   salva cobrança, e-mails, informações adicionais (104) e itens editados só na nota
 //   DELETE /admin/orcamentos/avulsos/:id/nota/rascunho descarta o rascunho
 //   POST /admin/orcamentos/avulsos/:id/nota/impostos   impostos antes de emitir (SimularImpostos, só leitura no Omie)
 //   POST /admin/orcamentos/avulsos/:id/nota/atualizar  relê o status no Omie (e gera o boleto pendente)
@@ -98,6 +98,8 @@ router.put("/orcamentos/avulsos/:id/nota/rascunho", authRequired, gestaoOnly, as
     if (b.pagamento !== undefined) campos.pagamento = _pagamento(b.pagamento);
     if (b.emails !== undefined) campos.emails = b.emails == null ? null : String(b.emails);
     if (b.info_adicional !== undefined) campos.info_adicional = b.info_adicional == null ? null : String(b.info_adicional);
+    // Itens editados só na nota (30/11/2026): lista na ordem da página, ou null.
+    if (b.itens !== undefined) campos.itens = b.itens === null ? null : Array.isArray(b.itens) ? b.itens.slice(0, 200) : [];
     return res.json(await nota.salvarRascunho(id, req.user, campos));
   } catch (err) { return _falha(res, "PUT nota/rascunho", err); }
 });

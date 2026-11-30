@@ -946,6 +946,10 @@ Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md), seção "A página da nota".
   `assinatura` dos itens para a qual vale), `salvo_em`, `salvo_por`,
   `salvo_por_nome`. Gravado por merge (`||`), então salvar a cobrança não
   apaga a simulação. Não é apagado depois de emitida.
+  Desde 30/11/2026 também `itens_editados` ({ `base`, `lista` }): os itens
+  editados só na nota (descrição, serviços, quantidade, unitário, na ordem dos
+  itens calculados), válidos enquanto o orçamento produzir os mesmos itens
+  (`base`, hash deles). `null` = segue o orçamento. Sem migration (é JSONB).
 
 ✅ **Aplicada em teste e em produção em 23/11/2026** (conferida no `information_schema`).
 

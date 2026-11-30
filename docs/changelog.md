@@ -19365,3 +19365,14 @@ O clique dos dois links do trilho era ligado em `#avModalBody` a cada
 Com dois listeners, o clique ligava e desligava no mesmo instante e nada
 acontecia. Agora liga uma vez só (`data-av-total-ligado`). Só front
 (`public/admin.js`).
+
+## 2026-11-30 — Nota: editar os itens só na nota
+
+"Editar na nota" no papel da nota fiscal: descrição, lista de serviços,
+quantidade e unitário mudam na nota, e o orçamento aprovado fica como está.
+Grava em `nota_rascunho.itens_editados` (`PUT /nota/rascunho { itens }`); a
+prévia, o total, a cobrança, os impostos e a emissão usam os itens editados.
+Se o orçamento mudar os itens depois, a edição deixa de valer e a página avisa.
+DANFE: só quantidade e unitário. Sem migration. Teste
+`scripts/testes/nota-itens-editados.test.js` (14/14). Detalhe em
+[nota-fiscal.md](modulos/nota-fiscal.md).

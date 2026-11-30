@@ -27,6 +27,10 @@ let _nfpSalvoEm = null;   // hora do último rascunho salvo
 let _nfpSalvando = null;  // timer do salvar
 let _nfpImpErro = null;   // por que os impostos não vieram
 let _nfpCarregando = null; // id sendo carregado agora (trava pedido repetido)
+// Itens editados só na nota (30/11/2026): { id, lista: [{ descricao,
+// ficha_tecnica, quantidade, valor_unitario }] } enquanto a tabela está em
+// edição — os campos como texto, do jeito que se digita.
+let _nfpEdit = null;
 
 const _NFP_STATUS = {
   processando: ["Processando", "is-proc"],
@@ -385,7 +389,26 @@ function _nfpPapelHtml(editavel, pend, bloq) {
   // Sem itens calculados (o que falta no orçamento impede a conta), o papel
   // mostra as linhas do orçamento, marcadas.
   let linhas;
-  if ((p.itens || []).length) {
+  const editando = _nfpEditando();
+  if (editando) {
+    // Itens editados só na nota (30/11/2026): os campos no lugar das células.
+    linhas = p.itens.map((i, k) => {
+      const e = _nfpEdit.lista[k];
+      return `
+      <tr class="nfp-ed-l">
+        ${nfe ? `<td class="nfp-cod">${_nfpEsc(i.codigo || "—")}</td>` : ""}
+        <td>${nfe
+          ? `${_nfpEsc(i.descricao)}<div class="nfp-ficha">A descrição é a do produto no Omie.</div>`
+          : `<input type="text" class="input nfp-ed-desc" data-nfp-ed="descricao" data-k="${k}" maxlength="500" value="${_nfpEsc(e.descricao)}" aria-label="Descrição do item ${k + 1}">
+             <textarea class="input nfp-ed-ficha" data-nfp-ed="ficha_tecnica" data-k="${k}" rows="${Math.min(12, Math.max(2, String(e.ficha_tecnica || "").split("\n").length + 1))}" maxlength="3000" placeholder="Um serviço por linha (opcional)" aria-label="Serviços do item ${k + 1}">${_nfpEsc(e.ficha_tecnica)}</textarea>`}</td>
+        ${nfe ? `<td class="nfp-num">${_nfpEsc(i.ncm || "—")}</td><td class="nfp-num">${_nfpEsc(i.cfop || "")}</td>` : ""}
+        <td class="n"><input type="text" class="input nfp-ed-num" data-nfp-ed="quantidade" data-k="${k}" inputmode="decimal" value="${_nfpEsc(e.quantidade)}" aria-label="Quantidade do item ${k + 1}"></td>
+        <td class="n"><input type="text" class="input nfp-ed-num" data-nfp-ed="valor_unitario" data-k="${k}" inputmode="decimal" value="${_nfpEsc(e.valor_unitario)}" aria-label="Unitário do item ${k + 1}"></td>
+        <td class="n"><b data-nfp-ed-tot="${k}">${_nfpEdTotal(e)}</b></td>
+        ${imp ? "<td></td>" : ""}
+      </tr>`;
+    }).join("");
+  } else if ((p.itens || []).length) {
     linhas = p.itens.map((i, k) => `
       <tr${faltaDe.has(String(i.linha_id)) ? ' class="is-falta"' : ""}>
         ${nfe ? `<td class="nfp-cod">${_nfpEsc(i.codigo || "—")}</td>` : ""}
@@ -409,6 +432,8 @@ function _nfpPapelHtml(editavel, pend, bloq) {
       </tr>`).join("");
   }
   const notas = [];
+  if (p.itens_editados === "ativo" && !editando) notas.push(`Itens editados só na nota. O ${_nfpEsc(p.orcamento?.numero || "orçamento")} continua como foi aprovado (${_nfpMoeda(p.total_do_orcamento)}). ${editavel ? `<button type="button" class="nfp-lk" data-nfp="itens-voltar">Voltar a seguir o orçamento</button>` : ""}`);
+  if (p.itens_editados === "velho" && editavel && !editando) notas.push(`<b>O orçamento mudou depois que a nota foi editada:</b> a edição deixou de valer e a nota voltou a seguir o orçamento. Confira e edite de novo, se precisar.`);
   if (nfe && p.servico_embutido > 0) notas.push(`O serviço (${_nfpMoeda(p.servico_embutido)}) não sai como linha: entra no preço das peças, na proporção de cada uma.`);
   if (p.rateado && !(nfe && p.servico_embutido > 0)) notas.push(`O orçamento tem valor total manual: ele foi distribuído entre ${nfe ? "as peças" : "as linhas"}, na proporção de cada uma.`);
   if ((p.linhas || []).some(l => !l.cobravel)) notas.push("Linhas sem valor não entram na nota.");
@@ -441,12 +466,16 @@ function _nfpPapelHtml(editavel, pend, bloq) {
       </div>
       <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>${_nfpEsc(end || "—")}</b></div></div>
 
-      <h4 class="pp-h">${nfe ? "Produtos" : "Serviços"}${editavel ? `<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a>` : ""}</h4>
+      <h4 class="pp-h">${nfe ? "Produtos" : "Serviços"}${editavel && !editando ? `<span class="nfp-lks">${!_nfpDireta() && (p.itens || []).length ? `<button type="button" class="nfp-lk" data-nfp="itens-editar">editar na nota</button>` : ""}<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a></span>` : ""}</h4>
       ${linhas ? `
-        <div class="nfp-tab-wrap"><table class="nfp-tab pp-tab">
+        <div class="nfp-tab-wrap"><table class="nfp-tab pp-tab${editando ? " is-editando" : ""}">
           <thead><tr>${nfe ? "<th>Código</th>" : ""}<th>Descrição</th>${nfe ? "<th>NCM</th><th>CFOP</th>" : ""}<th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th>${imp ? "<th>ICMS</th>" : ""}</tr></thead>
           <tbody>${linhas}</tbody>
         </table></div>` : `<p class="nfp-nota">Nenhuma linha com valor no orçamento.</p>`}
+      ${editando ? `<div class="nfp-ed-pe">
+          <span>Total da nota: <b data-nfp-ed-soma>${_nfpMoeda(_nfpEdSoma())}</b><small>Muda só a nota. O ${_nfpEsc(p.orcamento?.numero || "orçamento")} continua como foi aprovado.</small></span>
+          <span class="nfp-ed-bts"><button type="button" class="btn" data-nfp="itens-cancelar">Cancelar</button><button type="button" class="btn btnAccent" data-nfp="itens-salvar">Salvar na nota</button></span>
+        </div>` : ""}
       ${notas.map(x => `<p class="nfp-nota">${x}</p>`).join("")}
 
       <div class="pp-l pp-tot">
@@ -640,6 +669,69 @@ function _nfpEspelho() {
   ov.addEventListener("click", e => { if (e.target === ov || e.target.closest("[data-esp-fechar]")) fechar(); });
 }
 
+// ── Itens editados só na nota (30/11/2026) ─────────────────────────────────
+// Descrição, serviços, quantidade e unitário mudam AQUI, sem tocar o
+// orçamento. O servidor guarda no rascunho e a nota (prévia, impostos,
+// cobrança, emissão) passa a usar estes itens; se o orçamento mudar depois, a
+// edição deixa de valer e a página avisa.
+function _nfpEditando() {
+  return Boolean(_nfpEdit && _nfpEdit.id === _nfpId && _nfpEstado().editavel && (_nfpDados?.itens || []).length === _nfpEdit.lista.length);
+}
+const _nfpEdQtd = (s) => { const n = Number(String(s ?? "").trim().replace(",", ".")); return Number.isFinite(n) ? n : NaN; };
+const _nfpEdUnit = (s) => { const n = _avParseMoeda(s); return n == null ? NaN : n; };
+function _nfpEdTotalNum(e) {
+  const q = _nfpEdQtd(e.quantidade), u = _nfpEdUnit(e.valor_unitario);
+  return q > 0 && u > 0 ? Math.round(q * Math.round(u * 100)) / 100 : NaN;
+}
+const _nfpEdTotal = (e) => { const t = _nfpEdTotalNum(e); return Number.isFinite(t) ? _nfpMoeda(t) : "—"; };
+const _nfpEdSoma = () => (_nfpEdit?.lista || []).reduce((a, e) => a + (_nfpEdTotalNum(e) || 0), 0);
+
+function _nfpItensEditar() {
+  const itens = _nfpDados?.itens || [];
+  if (!itens.length) return;
+  _nfpEdit = {
+    id: _nfpId,
+    lista: itens.map(i => ({
+      descricao: i.descricao || "", ficha_tecnica: i.ficha_tecnica || "",
+      quantidade: String(i.quantidade).replace(".", ","), valor_unitario: _avFmtMoedaInput(i.valor_unitario),
+    })),
+  };
+  _nfpRender();
+  document.querySelector("[data-nfp-ed]")?.focus();
+}
+
+async function _nfpItensGravar(itens) {
+  const id = _nfpId;
+  _nfpOcupado = "gravando"; _nfpAviso = null; _nfpRender();
+  try {
+    const r = await fetch(`/admin/orcamentos/avulsos/${id}/nota/rascunho`, {
+      method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ itens }),
+    });
+    const j = await lerRespostaJson(r, "Itens da nota");
+    if (!r.ok) throw new Error(j.error || "Não consegui salvar os itens");
+    _nfpEdit = null;
+    _nfpAviso = { txt: itens ? "Itens salvos na nota." : "A nota voltou a seguir o orçamento." };
+  } catch (e) { _nfpAviso = { txt: e.message, erro: true }; }
+  _nfpOcupado = false;
+  if (id !== _nfpId) return;
+  await _nfpCarregar();
+}
+
+function _nfpItensSalvar() {
+  const nfe = _nfpDados?.tipo === "nfe";
+  const lista = _nfpEdit.lista;
+  for (let k = 0; k < lista.length; k++) {
+    const e = lista[k];
+    if (!nfe && !String(e.descricao).trim()) { _nfpAviso = { txt: `Item ${k + 1}: a descrição não pode ficar vazia.`, erro: true }; _nfpRender(); return; }
+    if (!(_nfpEdQtd(e.quantidade) > 0)) { _nfpAviso = { txt: `Item ${k + 1}: quantidade inválida.`, erro: true }; _nfpRender(); return; }
+    if (!(_nfpEdUnit(e.valor_unitario) > 0)) { _nfpAviso = { txt: `Item ${k + 1}: unitário inválido.`, erro: true }; _nfpRender(); return; }
+  }
+  _nfpItensGravar(lista.map(e => ({
+    descricao: String(e.descricao).trim(), ficha_tecnica: String(e.ficha_tecnica).trim(),
+    quantidade: _nfpEdQtd(e.quantidade), valor_unitario: _nfpEdUnit(e.valor_unitario),
+  })));
+}
+
 // ── Ações ──────────────────────────────────────────────────────────────────
 // O rascunho salva sozinho, um instante depois da última mudança.
 function _nfpSalvarDepois(campos, { recarregar = false } = {}) {
@@ -813,7 +905,7 @@ async function _nfpAbrirBoleto(titulo, el) {
 }
 
 async function _nfpDescartar() {
-  if (!confirm("Descartar o rascunho desta nota? Cobrança, e-mails e informações adicionais voltam ao padrão do orçamento.")) return;
+  if (!confirm("Descartar o rascunho desta nota? Cobrança, e-mails, informações adicionais e itens editados voltam ao padrão do orçamento.")) return;
   try {
     const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/rascunho`, { method: "DELETE", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Descartar rascunho");
@@ -855,6 +947,12 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (a === "boletos") _nfpGerarBoletos();
       else if (a === "impostos") _nfpConferir();
       else if (a === "catalogo") _nfpCatalogo(el);
+      else if (a === "itens-editar") _nfpItensEditar();
+      else if (a === "itens-cancelar") { _nfpEdit = null; _nfpAviso = null; _nfpRender(); }
+      else if (a === "itens-salvar") _nfpItensSalvar();
+      else if (a === "itens-voltar") {
+        if (confirm(`Desfazer a edição dos itens? A nota volta a ter os itens e o total do ${_nfpDados?.orcamento?.numero || "orçamento"}.`)) _nfpItensGravar(null);
+      }
       else if (a === "confirmar") {
         const sem = _nfpDados.linhas.filter(l => l.cobravel && !l.natureza && l.natureza_sugerida);
         _nfpGravarLinhas(sem.map(l => [l.id, { natureza: l.natureza_sugerida }]));
@@ -889,6 +987,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   raiz.addEventListener("input", e => {
     let el;
+    if ((el = e.target.closest("[data-nfp-ed]"))) {
+      if (!_nfpEditando()) return;
+      const k = Number(el.dataset.k);
+      const item = _nfpEdit.lista[k];
+      if (!item) return;
+      item[el.dataset.nfpEd] = el.value;
+      const tot = raiz.querySelector(`[data-nfp-ed-tot="${k}"]`);
+      if (tot) tot.textContent = _nfpEdTotal(item);
+      const soma = raiz.querySelector("[data-nfp-ed-soma]");
+      if (soma) soma.textContent = _nfpMoeda(_nfpEdSoma());
+      return;
+    }
     if ((el = e.target.closest("[data-nfp-emails]"))) {
       const av = raiz.querySelector("[data-nfp-sem-email]");
       if (av) av.hidden = Boolean(el.value.trim());
