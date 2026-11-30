@@ -24,6 +24,33 @@ SEFAZ.
 Mesmo com serviço junto, orçamento com peça **não** gera NFS-e. Foi decisão do
 Pedro, não limitação técnica.
 
+## Nota sem orçamento (30/11/2026, migration 113)
+
+Pedido do Pedro: *"sinto falta de conseguir fazer uma nota que não tem
+orçamento"*, de serviço ou de peça, ligada só ao condomínio.
+
+- **Financeiro → "Nova nota"** (no topo de Notas e de Faturar → Orçamentos
+  aprovados) cria um registro `orcamentos` com **`origem = 'nota'`**:
+  numerado **NT-…** (a mesma sequência do OR-, nunca repete), já
+  **aprovado**, Peças/Serviço, sem condições comerciais.
+- Abre o **editor de itens** de sempre (peça ou serviço, a busca do Omie, o
+  total), sem o que é do cliente: envio, PDF, documento, condições, validade,
+  fotos, linha do tempo, tipo de documento e O.S. vinculada. A ação da vez é
+  **Preparar a nota**, que leva à página da nota de sempre (NFS-e ou DANFE
+  pela regra de cima, impostos, parcelas, boleto, e-mail do Omie).
+- **Mora no Financeiro:** endereço `#/financeiro/notas/<id>` (o editor) e
+  `#/financeiro/notas/<id>/nota` (a nota); o menu acende Financeiro e a barra
+  diz "Nota sem orçamento" / "Nota fiscal" (`_gbNotaAberta` em `admin.js`,
+  `_navGrupoDe` em `admin-nav.js`, `_rotaLer` em `admin-condominio.js`).
+  Pedido do Pedro ao ver a primeira versão: o editor estava bom, mas abria
+  "na tela de Orçamentos" (menu aceso em Orçamentos).
+- **Não aparece** na lista de Orçamentos (`admin-orc-lista.js`) nem para o
+  **cliente**: `cliente.routes.js` exclui `origem = 'nota'` da lista, do
+  detalhe, do PDF e da resposta.
+- Informação adicional padrão **vazia** (não há orçamento para citar).
+- Nas Notas do Financeiro, a origem aparece como "Sem orçamento".
+- Teste: `scripts/testes/nota-sem-orcamento.test.js` 11/11.
+
 ## A página da nota (23/11/2026, migration 104)
 
 A nota é um **documento com endereço próprio**: `#/orcamentos/<id>/nota`

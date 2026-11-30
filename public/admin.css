@@ -12664,6 +12664,10 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 .fi-nota-acoes { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
 .fi-nota-erro { margin: 0 18px 12px; font-size: 13px; }
 #fiNotasRoot .fi-nw, #fiNotasRoot .fi-nw .ls-sub { white-space: nowrap; }
+/* Nota sem orçamento (migration 113): o editor do orçamento sem o que é do cliente. */
+.av-nota-direta [data-av-nd-esconde], .av-nota-direta #avEnvioSec, .av-nota-direta .av-tipo-campo,
+.av-nota-direta #avSituacaoMao, .av-nota-direta [data-av-situacao-mao], .av-nota-direta #avFotos, .av-nota-direta label[hidden] { display: none !important; }
+.av-nd-aviso { margin: 0 0 14px; padding: 11px 14px; border-radius: 10px; background: #e6edf8; color: #22325c; font-size: 13.5px; line-height: 1.5; }
 
 /* FATURAR: o lote como página (admin-faturamento-lote.js, #flRoot) */
 .fl-pag { display: flex; flex-direction: column; gap: 14px; min-width: 0; }

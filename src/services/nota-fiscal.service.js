@@ -480,6 +480,8 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
 
 // ── Página da nota: rascunho e impostos (23/11/2026, migration 104) ─────────
 function _infoPadrao(orc) {
+  // Nota sem orçamento (113): não há orçamento para citar na nota.
+  if (orc.origem === "nota") return "";
   return orc.numero ? `Orçamento ${orc.numero}` : "";
 }
 
@@ -1125,6 +1127,7 @@ async function _lerDanfe(orc) {
 }
 
 module.exports = {
+  _infoPadrao, // para o teste da nota sem orçamento
   salvarRascunho,
   descartarRascunho,
   conferirImpostos,

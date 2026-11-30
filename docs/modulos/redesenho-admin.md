@@ -1771,6 +1771,13 @@ da nota; o link real de uma NFS-e de novembro (StatusOS, só leitura).
    está em maiúsculas).
 9. **A seta do próximo mês** desligada explica por quê ao passar o mouse.
 
+### Nova nota, sem orçamento (30/11/2026, migration 113)
+
+Botão **"Nova nota"** em Notas e em Faturar → Orçamentos aprovados. Abre o
+editor de itens dentro do Financeiro (`#/financeiro/notas/<id>`, menu aceso em
+Financeiro) e de lá a página da nota. Ver
+[nota-fiscal.md](nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+
 ### Testado (banco de teste, 30/11/2026)
 
 1440×900 e 375×812, painel novo. Visão geral com a cópia real de novembro

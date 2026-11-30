@@ -45,10 +45,19 @@ function _nfpNaPagina() {
 }
 
 // Abre a página (de um botão ou do endereço).
+// A nota sem orçamento (migration 113): o registro por trás tem origem 'nota'.
+function _nfpDireta() {
+  const o = (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).find(x => Number(x.id) === Number(_nfpId));
+  return !!o && o.origem === "nota";
+}
+
 async function _nfAbrirPagina(orcId, { daRota = false } = {}) {
   orcId = Number(orcId);
   if (!Number.isInteger(orcId) || orcId <= 0) return;
-  const destino = `#/orcamentos/${orcId}/nota`;
+  // Nota sem orçamento (113): mora no Financeiro (menu, barra, endereço).
+  const direta = (typeof _avData !== "undefined" ? _avData : []).some(o => o.id === orcId && o.origem === "nota");
+  if (typeof _gbNotaAberta !== "undefined") _gbNotaAberta = direta ? orcId : null;
+  const destino = direta ? `#/financeiro/notas/${orcId}/nota` : `#/orcamentos/${orcId}/nota`;
   const de = _pgOrigemAtual();
   if (!_nfpNaPagina()) {
     _rotaAplicando = true;
@@ -324,14 +333,14 @@ function _nfpPendHtml(pend) {
           </div>
           <div class="nfp-pend-acoes">
             ${s ? `<button type="button" class="btn btn-sm" data-nfp-usar="${l.id}" data-cod="${_nfpEsc(s.codigo_produto)}">Usar este</button>` : ""}
-            <button type="button" class="btn btn-sm" data-nfp-linha="${l.id}" data-buscar>${s ? "Escolher outro" : "Escolher no orçamento"}</button>
+            <button type="button" class="btn btn-sm" data-nfp-linha="${l.id}" data-buscar>${s ? "Escolher outro" : _nfpDireta() ? "Escolher nos itens" : "Escolher no orçamento"}</button>
           </div>
         </li>`;
     }
     return `
       <li class="nfp-pend-it">
         <div class="nfp-pend-txt"><b>Produto inativo no Omie</b><span>${_nfpEsc(l.descricao)} · <span class="nfp-cod">${_nfpEsc(l.produto?.codigo || l.omie_produto_codigo)}</span></span></div>
-        <div class="nfp-pend-acoes"><button type="button" class="btn btn-sm" data-nfp-linha="${l.id}" data-buscar>Trocar no orçamento</button></div>
+        <div class="nfp-pend-acoes"><button type="button" class="btn btn-sm" data-nfp-linha="${l.id}" data-buscar>${_nfpDireta() ? "Trocar nos itens" : "Trocar no orçamento"}</button></div>
       </li>`;
   }).join("");
   const cat = _nfpDados.catalogo;
@@ -340,7 +349,7 @@ function _nfpPendHtml(pend) {
         ${cat.sincronizando ? "" : `<button type="button" class="nfp-lk" data-nfp="catalogo">Atualizar catálogo</button>`}</p>` : "";
   return `
     <div class="nfp-pend">
-      <p class="nfp-nota nfp-pend-sub">Resolva aqui; fica gravado no orçamento.</p>
+      <p class="nfp-nota nfp-pend-sub">Resolva aqui; fica gravado ${_nfpDireta() ? "nos itens da nota" : "no orçamento"}.</p>
       <ul class="nfp-pend-lista">${itens}</ul>
       ${catTxt}
     </div>`;
@@ -432,7 +441,7 @@ function _nfpPapelHtml(editavel, pend, bloq) {
       </div>
       <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>${_nfpEsc(end || "—")}</b></div></div>
 
-      <h4 class="pp-h">${nfe ? "Produtos" : "Serviços"}${editavel ? `<a class="nfp-lk" href="#/orcamentos/${_nfpId}">editar no orçamento</a>` : ""}</h4>
+      <h4 class="pp-h">${nfe ? "Produtos" : "Serviços"}${editavel ? `<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a>` : ""}</h4>
       ${linhas ? `
         <div class="nfp-tab-wrap"><table class="nfp-tab pp-tab">
           <thead><tr>${nfe ? "<th>Código</th>" : ""}<th>Descrição</th>${nfe ? "<th>NCM</th><th>CFOP</th>" : ""}<th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th>${imp ? "<th>ICMS</th>" : ""}</tr></thead>
@@ -535,7 +544,7 @@ function _nfpCobrancaHtml(editavel) {
     .map(q => `<option value="${q}"${q === pg.parcelas ? " selected" : ""}>${q === 1 ? "À vista" : q + "x no boleto"}</option>`).join("");
   const bancos = (pg.bancos || []).map(b => `<option value="${_nfpEsc(b.id)}"${b.id === pg.banco ? " selected" : ""}>${_nfpEsc(b.nome)}</option>`).join("");
   const nomeBanco = (pg.bancos || []).find(b => b.id === pg.banco)?.nome || "";
-  const doOrc = pg.forma_pagamento ? `No orçamento: "${_nfpEsc(pg.forma_pagamento)}"${pg.parcelas !== pg.do_orcamento ? " (alterado aqui)" : ""}` : "O orçamento não diz a forma de pagamento.";
+  const doOrc = pg.forma_pagamento ? `No orçamento: "${_nfpEsc(pg.forma_pagamento)}"${pg.parcelas !== pg.do_orcamento ? " (alterado aqui)" : ""}` : _nfpDireta() ? "Escolha a condição de pagamento." : "O orçamento não diz a forma de pagamento.";
   const dica = !pg.boleto ? "Sem boleto: a nota sai com as parcelas, e o boleto fica para gerar depois."
     : pg.remessa ? `No ${_nfpEsc(nomeBanco)} o boleto só vale depois da remessa, tirada no Omie.`
     : `O ${_nfpEsc(nomeBanco)} registra o boleto sozinho.`;

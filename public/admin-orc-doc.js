@@ -36,7 +36,9 @@
   let ultimoId = undefined;
   const fotos = { orcId: null, dados: null, carregando: false, erro: null, subindo: 0 };
 
-  const modoDoc = o => !!o && o.id != null && o.status !== "rascunho" && editandoId !== o.id;
+  // A nota sem orçamento (origem 'nota', migration 113) não tem documento para
+  // o cliente: abre sempre no formulário (os itens).
+  const modoDoc = o => !!o && o.id != null && o.status !== "rascunho" && o.origem !== "nota" && editandoId !== o.id;
 
   // ── Fotos: dados ─────────────────────────────────────────────────────────
   async function carregarFotos(forcar) {
@@ -289,7 +291,7 @@
         // saiu do cabeçalho e virou o .pg-voltar acima da caixa.
         head.appendChild(box);
       }
-      box.innerHTML = o.id == null || o.status === "rascunho" ? ""
+      box.innerHTML = o.id == null || o.status === "rascunho" || o.origem === "nota" ? ""
         : doc
           ? `<button type="button" class="btn btn-sm" data-od="editar">Editar</button>`
           : `<span class="av-head-modo">Editando</span><button type="button" class="btn btn-sm" data-od="documento">Ver documento</button>`;

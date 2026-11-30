@@ -269,12 +269,22 @@ document.addEventListener("click", (e) => {
   if (acao) { e.preventDefault(); acao(); }
 });
 
+// A NOTA SEM ORÇAMENTO MORA NO FINANCEIRO (30/11/2026, migration 113). Ela
+// usa a página do orçamento (os itens) e a da nota, mas o menu acende
+// Financeiro, a barra diz "Nota" e o endereço é #/financeiro/notas/<id>.
+// Quem abre uma das duas páginas marca aqui ANTES do showSection.
+let _gbNotaAberta = null; // id do registro (origem 'nota') aberto agora, ou null
+function _gbEhNotaAberta(secao) {
+  return !!_gbNotaAberta && (secao === "orcamento-detalhe" || secao === "nota-detalhe");
+}
+
 function showSection(name) {
   document.querySelectorAll(".section").forEach(s => s.classList.remove("is-active"));
   document.querySelector(`.section[data-section="${name}"]`)?.classList.add("is-active");
   document.querySelectorAll(".nav-item[data-section]").forEach(n => n.classList.remove("active"));
   document.querySelector(`.nav-item[data-section="${name}"]`)?.classList.add("active");
-  const title = _sectionTitles[name] || name;
+  const title = _gbEhNotaAberta(name) ? (name === "nota-detalhe" ? "Nota fiscal" : "Nota sem orçamento")
+    : (_sectionTitles[name] || name);
   const t1 = document.getElementById("topbarTitle");        // mobile
   const t2 = document.getElementById("topbarTitleDesktop"); // desktop
   if (t1) t1.textContent = title;
@@ -12853,6 +12863,8 @@ function _avMontarPagina() {
 
 function _avIrParaPagina(o) {
   const de = _pgOrigemAtual();
+  const direta = o.origem === "nota";
+  _gbNotaAberta = direta ? o.id : null;
   _avMontarPagina();
   if (!_avNaPagina()) {
     _rotaAplicando = true;
@@ -12860,14 +12872,21 @@ function _avIrParaPagina(o) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
     window.scrollTo?.(0, 0);
   }
-  const destino = `#/orcamentos/${o.id ?? "novo"}`;
+  const destino = direta ? `#/financeiro/notas/${o.id}` : `#/orcamentos/${o.id ?? "novo"}`;
+  const voltarPara = direta ? "Financeiro" : _sectionTitles.orcamentos;
   const pag = document.getElementById("orcPagina");
-  if (_avAbrindoPelaRota) { _avEmpurrouHistorico = false; _pgVoltarFixo(pag, "av", _sectionTitles.orcamentos); return; }
+  // O menu e a barra acompanham (a página pode já estar aberta, sem showSection).
+  if (typeof _navSincronizar === "function") _navSincronizar();
+  for (const tid of ["topbarTitle", "topbarTitleDesktop"]) {
+    const t = document.getElementById(tid);
+    if (t) t.textContent = direta ? "Nota sem orçamento" : _sectionTitles["orcamento-detalhe"];
+  }
+  if (_avAbrindoPelaRota) { _avEmpurrouHistorico = false; _pgVoltarFixo(pag, "av", voltarPara); return; }
   if (location.hash !== destino) {
-    if (location.hash.startsWith("#/orcamentos/")) history.replaceState(history.state, "", destino);
+    if (location.hash.startsWith("#/orcamentos/") || location.hash.startsWith("#/financeiro/notas/")) history.replaceState(history.state, "", destino);
     else { history.pushState(_pgEstado(de), "", destino); _avEmpurrouHistorico = true; }
   }
-  _pgVoltarFixo(pag, "av", _sectionTitles.orcamentos);
+  _pgVoltarFixo(pag, "av", voltarPara);
 }
 
 // Chegou pelo endereço (F5, voltar/avançar, link colado).
@@ -13008,6 +13027,11 @@ function _avRenderPainel() {
   if (modal.style.display !== "flex") modal.style.display = "flex";
 
   const o = _avSelecionado;
+  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): o mesmo editor de itens,
+  // sem o que é do cliente (envio, PDF, condições, linha do tempo, tipo de
+  // documento). Nasce aprovado; a ação da vez é sempre a nota.
+  const notaDireta = o.origem === "nota";
+  wrap.classList.toggle("av-nota-direta", notaDireta);
   // Render completo reconstrói o formulário a partir do estado — o que
   // estivesse digitado e não salvo já se perdeu aqui, então não há pendência
   // a avisar. (O `_avGarantirRegistro` existe justamente para NÃO passar por
@@ -13051,7 +13075,7 @@ function _avRenderPainel() {
   const clienteFrase = [
     clienteNome ? `<b>${_waEscaparHtml(clienteNome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
     o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
-    _waEscaparHtml(tipoLabels[tipoAtivo] || tipoAtivo),
+    notaDireta ? "" : _waEscaparHtml(tipoLabels[tipoAtivo] || tipoAtivo),
   ].filter(Boolean).join(" · ");
 
   // A AÇÃO DA VEZ, no cabeçalho (26/11/2026). A situação deixou de ser um
@@ -13061,7 +13085,9 @@ function _avRenderPainel() {
   // ⚠️ #avBtnEmail existe UMA vez: _avAtualizarDestinatario o desliga
   // quando não há e-mail, e o envio abre pelo data-av-action.
   const st = o.status || "rascunho";
-  const acaoDaVez = st === "rascunho"
+  const acaoDaVez = notaDireta
+    ? `<button type="button" class="btn${o.nota_status ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
+    : st === "rascunho"
     ? `<button type="button" class="btn btnAccent" id="avBtnEmail" data-av-action="enviar-email">Enviar ao cliente</button>`
     : st === "enviado"
       ? `<button type="button" class="btn" id="avBtnEmail" data-av-action="enviar-email">Reenviar</button>
@@ -13084,7 +13110,7 @@ function _avRenderPainel() {
         <div class="av-cab-txt">
           <div class="av-cab-l1">
             <span class="av-modal-num" id="avModalTitulo">${_waEscaparHtml(o.numero || "Novo orçamento")}</span>
-            <span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>
+            ${notaDireta ? `<span class="orc-status-pill orc-status-ok">Nota sem orçamento</span>` : `<span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>`}
           </div>
           <div class="av-cab-sub">${clienteFrase}
             <button type="button" class="av-lk-mudo" data-av-cliente-abrir aria-expanded="${clienteAberto}" aria-controls="avClientePainel">${clienteAberto && !semCliente ? "fechar" : (semCliente ? "escolher" : "trocar")}</button>
@@ -13093,11 +13119,13 @@ function _avRenderPainel() {
       </div>
       <div class="av-cab-acoes">
         <span class="av-salvo" id="avSalvo" aria-live="polite"></span>
-        <button type="button" class="btn" data-av-action="gerar-pdf">PDF</button>
+        ${notaDireta ? "" : `<button type="button" class="btn" data-av-action="gerar-pdf">PDF</button>`}
         ${acaoDaVez}
       </div>
     </div>
-    ${_avLinhaTempo(o)}
+    ${notaDireta
+      ? `<div class="av-nd-aviso"><b>Nota sem orçamento.</b> Este documento não vai ao cliente. Escolha o condomínio, lance os itens (peça ou serviço) e clique em <b>Preparar a nota</b>.</div>`
+      : _avLinhaTempo(o)}
 
     <div class="av-layout">
       <div class="av-col-form">
@@ -13123,7 +13151,7 @@ function _avRenderPainel() {
         <div class="av-setup">
           <div class="av-setup-col">
             <div class="ap-section av-cliente-painel" id="avClientePainel"${clienteAberto ? "" : " hidden"}>
-              <div class="ap-section-title">Cliente e tipo</div>
+              <div class="ap-section-title">${notaDireta ? "Cliente" : "Cliente e tipo"}</div>
               <!-- O Tipo morava no trilho; veio para junto do cliente porque
                    os dois são escolhas feitas uma vez, no começo. O select e
                    o id são os mesmos. -->
@@ -13156,7 +13184,7 @@ function _avRenderPainel() {
                     ${condoOptions}
                   </select>
                 </label>
-                <label class="orc-form-label">O.S. vinculada
+                <label class="orc-form-label" ${notaDireta ? "hidden" : ""}>O.S. vinculada
                   <select id="avInputOs" class="select">
                     <option value="">Nenhuma</option>
                   </select>
@@ -13183,7 +13211,7 @@ function _avRenderPainel() {
               </div>
             </div>
 
-            <div class="ap-section">
+            <div class="ap-section" data-av-nd-esconde>
               <div class="ap-section-title">Constatação</div>
               <textarea id="avInputConstatacao" class="input" rows="2" maxlength="1000"
                 style="resize:vertical;font-size:14px;line-height:1.5;padding:10px 12px;min-height:64px;width:100%;"
@@ -13207,7 +13235,7 @@ function _avRenderPainel() {
 
       <aside class="av-rail">
         <div>
-          <div class="av-total-lbl">Total do orçamento</div>
+          <div class="av-total-lbl">${notaDireta ? "Total da nota" : "Total do orçamento"}</div>
           <!-- O valor manual é editado NO LUGAR do total, e não num campo extra
                que abria embaixo: o número que o operador quer trocar é este, e
                um segundo campo rotulado "Valor total (manual)" deixava dois
@@ -13292,7 +13320,7 @@ function _avRenderPainel() {
         <!-- PARA O CLIENTE (26/11/2026): as condições comerciais saíram do pé
              do formulário. Ficam lidas aqui, ao lado dos itens, e abrem no
              mesmo lugar. Os campos e os ids são os mesmos de antes. -->
-        <section class="av-rail-sec">
+        <section class="av-rail-sec" data-av-nd-esconde>
           <div class="av-rail-h">Para o cliente</div>
           ${_avValidadeKv(o, validadeVal)}
           <div class="av-rail-kv"><span>Pagamento</span><b>${_waEscaparHtml(o.forma_pagamento || "Via boleto bancário")}</b></div>
@@ -13403,7 +13431,7 @@ function _avRenderPainel() {
 
         <div class="av-rail-danger av-rail-pe">
           <button type="button" data-av-situacao-mao>Corrigir situação à mão</button>
-          <button type="button" data-av-action="deletar">Excluir orçamento</button>
+          <button type="button" data-av-action="deletar">${notaDireta ? "Excluir esta nota" : "Excluir orçamento"}</button>
         </div>
       </aside>
     </div>`;
@@ -15040,7 +15068,7 @@ async function _avAcao(acao, opts = {}) {
   }
 
   if (acao === "deletar") {
-    if (!confirm("Excluir este orçamento e todos seus itens?")) return;
+    if (!confirm(_avSelecionado?.origem === "nota" ? "Excluir esta nota (ainda não emitida) e todos os itens?" : "Excluir este orçamento e todos seus itens?")) return;
     try {
       // ⚠️ ATÉ 03/09/2026 ISTO NÃO OLHAVA A RESPOSTA. Desse 500 ou não, a lista
       // local era filtrada, o modal fechava e a tela redesenhava: o orçamento
@@ -15166,7 +15194,7 @@ function _avAtualizarResumos() {
     const partes = [
       nome ? `<b>${_waEscaparHtml(nome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
       !avulso && o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
-      _waEscaparHtml(tipoSel?.selectedOptions[0]?.textContent || ""),
+      o.origem === "nota" ? "" : _waEscaparHtml(tipoSel?.selectedOptions[0]?.textContent || ""),
     ].filter(Boolean).join(" · ");
     sub.innerHTML = partes + " ";
     if (bt) sub.appendChild(bt);

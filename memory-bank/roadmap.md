@@ -1174,6 +1174,7 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Ocultar do lote e Encerrar no Omie; dobro chega desmarcado ✅ (teste, Omie simulado; migration 112)
 - [x] 112 em produção (30/11/2026, antes do push) ✅
 - [ ] Primeiro "Encerrar no Omie" de verdade num dos antigos (Iconyc/Praça 144), conferindo no Omie
+- [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
 - [ ] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099)
 - Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
 

@@ -518,6 +518,11 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 | GET | `/admin/condominios/:id/orcamentos-pendentes` | adminOnly — os orçamentos **aprovados** daquele prédio que ainda esperam execução. Alimenta o bloco "Serviço já autorizado" do modal de novo chamado. ⚠️ **"Pendente" aqui é a chave `livre` de `execucao()`**, não o `status`: com chamado aberto o serviço está andando, com chamado fechado já foi feito — oferecer os dois convidaria a abrir um segundo chamado para o mesmo serviço. **Chamado cancelado volta a ser pendente** desde 10/09/2026: a condição era `NOT EXISTS` sobre `chamados`, e cancelado é um chamado que existe — o orçamento sumia do aviso justamente porque o serviço deixou de ser feito. **Serve as DUAS telas** (modal do admin e diálogo de novo chamado do operador): um endpoint só para o operador foi escrito e descartado no mesmo dia, porque as duas versões da regra já discordavam. **Sem valor**, mesma regra do `GET /operador/orcamentos` |
 | GET/POST/PATCH/DELETE | `/admin/whatsapp/contatos[/:id]` | adminOnly (pré-cadastro) |
 
+**Nota sem orçamento (migration 113):** `POST /admin/orcamentos/avulsos` aceita
+`origem: "nota"` → cria `NT-…` já `aprovado`, `tipo: "pecas"`, sem condições
+comerciais (outra `origem` é 400). As rotas `/cliente/orcamentos*` nunca
+devolvem `origem = 'nota'` (lista, detalhe, PDF e resposta dão 404).
+
 ⚠️ **`GET /admin/orcamentos` e `GET /admin/orcamentos/avulsos` devolvem DOIS
 nomes de condomínio** (02/09/2026): `condominio_nome` é o **nome de exibição**
 — `COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome)`, o mesmo que

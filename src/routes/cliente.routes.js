@@ -904,6 +904,7 @@ router.get("/orcamentos", authRequired, clienteOnly, async (req, res) => {
        FROM orcamentos o
        WHERE o.condominio_id = $1
          AND o.status = ANY($2::text[])
+         AND o.origem IS DISTINCT FROM 'nota' -- nota sem orçamento (113) não é do cliente
        ORDER BY
          CASE WHEN o.status = 'enviado' THEN 0 ELSE 1 END,
          COALESCE(o.enviado_em, o.criado_em) DESC
@@ -943,7 +944,7 @@ router.get("/orcamentos/:id", authRequired, clienteOnly, async (req, res) => {
                 0
               ) AS valor_total
          FROM orcamentos o
-        WHERE o.id = $1`,
+        WHERE o.id = $1 AND o.origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
@@ -1016,7 +1017,7 @@ router.post("/orcamentos/:id/responder", authRequired, clienteOnly, async (req, 
 
   try {
     const r = await pool.query(
-      `SELECT id, status, condominio_id FROM orcamentos WHERE id = $1`,
+      `SELECT id, status, condominio_id FROM orcamentos WHERE id = $1 AND origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
@@ -1134,7 +1135,7 @@ router.get("/orcamentos/:id/pdf", authRequired, clienteOnly, async (req, res) =>
 
   try {
     const r = await pool.query(
-      `SELECT id, numero, status, condominio_id FROM orcamentos WHERE id = $1`,
+      `SELECT id, numero, status, condominio_id FROM orcamentos WHERE id = $1 AND origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });

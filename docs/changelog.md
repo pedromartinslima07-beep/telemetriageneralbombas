@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 113 | nota_sem_orcamento | `orcamentos.origem` aceita `'nota'` (a nota sem orçamento, NT-…). ✅ Teste e produção (30/11/2026) |
 | 112 | lote_ocultos_encerrar | tabelas **`omie_contratos_ocultos`** ("Ocultar do lote", só no sistema) e **`omie_contratos_alteracoes`** (rastro do "Encerrar no Omie"). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; conferida no `information_schema`). Ver a entrada de 30/11/2026 abaixo |
 | 111 | agenda_ocorrencias | tabelas **`compromisso_ocorrencias`** (o que muda numa vez só da série, achada pelo início original, e o feito de qualquer compromisso) e **`agenda_feitos`** (feito do retorno de O.S. e do contrato). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 107 | guias_emissores | `guias_tributos.emissor_chave` (quem cobra: `cnpj:` / `arr:` / `bol:`) e a tabela **`guias_emissores`** (fornecedor/categoria/conta do Omie por emissor, para conta que não é tributo). ✅ **Aplicada em teste e em produção em 24/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 24/11/2026 abaixo |
@@ -19302,3 +19303,23 @@ Sem migration. Detalhe em
 - A seta do próximo mês explica por que está desligada.
 - `admin.css?v=422`, `admin-financeiro.js?v=10`, `admin-faturamento-lote.js?v=10`,
   `admin-cobranca.js?v=5`.
+
+## 2026-11-30 — Nota sem orçamento
+
+**Migration 113.** `src/routes/admin.routes.js` (`origem: 'nota'` no POST de
+orçamento), `src/routes/cliente.routes.js` (o cliente não vê),
+`src/services/nota-fiscal.service.js` (informação adicional vazia),
+`public/admin.js` (o editor em modo nota e o "mora no Financeiro"),
+`public/admin-orc-doc.js`, `public/admin-orc-lista.js`, `public/admin-nota.js`,
+`public/admin-nav.js`, `public/admin-condominio.js` (rota
+`#/financeiro/notas/<id>`), `public/admin-financeiro.js` ("Nova nota"),
+`public/admin.css`, `public/admin.html`, `scripts/testes/nota-sem-orcamento.test.js`
+(11/11). Detalhe em
+[modulos/nota-fiscal.md](modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+
+- "Nova nota" no Financeiro: escolhe o condomínio, lança peça ou serviço e
+  vai para a página da nota de sempre. Tudo dentro do Financeiro (menu,
+  barra, endereço). Não vai ao cliente nem aparece em Orçamentos.
+- `admin.js?v=452`, `admin.css?v=425`, `admin-financeiro.js?v=11`,
+  `admin-nota.js?v=11`, `admin-orc-doc.js?v=7`, `admin-orc-lista.js?v=6`,
+  `admin-nav.js?v=18`, `admin-condominio.js?v=20`.

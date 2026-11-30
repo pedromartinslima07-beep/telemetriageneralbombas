@@ -1682,3 +1682,9 @@ rota nova `GET /admin/financeiro/resumo`. No ar desde 30/11 (`f3aef97`).
 "Ocultar" tira o contrato do lote só no sistema; "Encerrar no Omie" muda a
 situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
 112. [Detalhe](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
+### Nota sem orçamento (30/11/2026)
+
+"Nova nota" no Financeiro: registro `orcamentos` com origem `nota` (NT-…), o
+editor de itens e a página da nota de sempre, tudo no Financeiro. O cliente
+não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).

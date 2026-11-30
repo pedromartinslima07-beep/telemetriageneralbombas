@@ -375,7 +375,7 @@
     const orc = notasOrc()
       .filter(o => ["erro", "processando"].includes(o.nota_status) || ymd(o.nota_emitida_em || o.nota_solicitada_em).slice(0, 7) === comp)
       .map(o => ({
-        k: "o" + o.id, tipo: "orcamento", id: o.id,
+        k: "o" + o.id, tipo: "orcamento", id: o.id, direta: o.origem === "nota",
         numero: o.nota_numero || "", doc: o.nota_tipo === "nfe" ? "DANFE" : "NFS-e",
         predio: nomeOrc(o), condominio_id: o.condominio_id, ref: o.numero || "",
         data: ymd(o.nota_emitida_em || o.nota_solicitada_em), valor: Number(o.nota_valor || o.valor_total) || 0,
@@ -451,6 +451,7 @@
         canceladas: "Nenhuma nota cancelada neste mês.",
       },
       icVazio: "file-text",
+      acoes: () => botaoNovaNota(),
       frase: (d, estado) => {
         if (estado !== "pronto") return `As notas de ${mesNome(st.comp)}, de contrato e de orçamento.`;
         const ok = d.filter(x => x.sit === "emitida");
@@ -466,7 +467,7 @@
         { chave: "predio", h: "Prédio", ord: x => x.predio.toLowerCase(),
           td: x => `<b>${x.condominio_id ? `<button type="button" class="ls-lk is-forte" data-fi-condo="${x.condominio_id}">${esc(x.predio)}</button>` : esc(x.predio)}</b>${x.erro ? `<span class="ls-sub ls-txt-ri">${esc(x.erro)}</span>` : ""}` },
         { chave: "origem", h: "Origem", cls: "ls-c-om fi-nw", w: "176px", ord: x => x.tipo,
-          td: x => `${x.tipo === "contrato" ? "Contrato" : "Orçamento"} <span class="ls-mono">${esc(x.ref)}</span>${x.pelo ? `<span class="ls-sub">${esc(x.pelo)}</span>` : ""}` },
+          td: x => `${x.tipo === "contrato" ? "Contrato" : x.direta ? "Sem orçamento" : "Orçamento"} <span class="ls-mono">${esc(x.ref)}</span>${x.pelo ? `<span class="ls-sub">${esc(x.pelo)}</span>` : ""}` },
         { chave: "sit", h: "Situação", w: "120px", ord: x => x.sit,
           td: x => `<span class="ls-selo is-${x.tom}">${esc(x.sitTxt)}</span>` },
         { chave: "receb", h: "Recebimento", cls: "ls-c-om", w: "160px", ord: x => recebimentoDe(x)?.ord ?? null,
@@ -477,7 +478,7 @@
       classeLinha: x => (x.sit === "erro" ? "is-risco" : x.sit === "cancelada" ? "is-inativo" : ""),
       exportar: [
         ["Nota", x => x.numero], ["Tipo", x => x.doc], ["Emitida", x => dataBr(x.data)], ["Prédio", x => x.predio],
-        ["Origem", x => (x.tipo === "contrato" ? "Contrato " : "Orçamento ") + x.ref], ["Situação", x => x.sitTxt],
+        ["Origem", x => (x.tipo === "contrato" ? "Contrato " : x.direta ? "Sem orçamento " : "Orçamento ") + x.ref], ["Situação", x => x.sitTxt],
         ["Recebimento", x => recebimentoDe(x)?.txt || ""],
         ["Valor", x => x.valor],
       ],
@@ -509,13 +510,14 @@
       estado: () => (typeof _avData === "undefined" || !Array.isArray(_avData) ? "carregando" : "pronto"),
       visoes: [["todos", "Todos", () => true]],
       vazios: { todos: "Todo orçamento aprovado já tem nota." },
+      acoes: () => botaoNovaNota(),
       icVazio: "circle-check",
       frase: (d, estado) => (estado !== "pronto" ? "" : d.length
         ? `<b>${pl(d.length, "orçamento", "orçamentos")}</b> · <b>${moeda(d.reduce((s, o) => s + (Number(o.valor_total) || 0), 0))}</b>. Cada um vira uma nota: só serviço sai NFS-e; com peça, DANFE com o serviço rateado nas peças.`
         : "Todo orçamento aprovado já tem nota."),
       colunas: [
         { chave: "num", h: "Orçamento", w: "140px", ord: o => o.numero || "",
-          td: o => `<b class="ls-mono">${esc(o.numero || "#" + o.id)}</b>` },
+          td: o => `<b class="ls-mono">${esc(o.numero || "#" + o.id)}</b>${o.origem === "nota" ? `<span class="ls-sub">sem orçamento</span>` : ""}` },
         { chave: "predio", h: "Prédio", ord: o => nomeOrc(o).toLowerCase(),
           td: o => `<b>${esc(nomeOrc(o))}</b>` },
         // Aprovado aqui dentro não tem data de resposta (30/11/2026): cai na
@@ -569,7 +571,7 @@
          ${x.url ? `<a class="ls-bt is-p" href="${esc(x.url)}" target="_blank" rel="noopener">${ico("file-down")}Abrir o PDF</a>` : ""}`;
     return `
       <div class="ls-l-cab">
-        <div class="ls-l-sup">${ico(ehC ? "file-signature" : "file-text")}<span>${ehC ? "Nota de contrato" : "Nota de orçamento"}</span></div>
+        <div class="ls-l-sup">${ico(ehC ? "file-signature" : "file-text")}<span>${ehC ? "Nota de contrato" : x.direta ? "Nota sem orçamento" : "Nota de orçamento"}</span></div>
         <h2>${esc(x.predio)}</h2>
         <div class="ls-l-selo"><span class="ls-selo is-${x.tom}">${esc(x.sitTxt)}</span><span class="ls-mudo">${moeda(x.valor)}</span></div>
       </div>
@@ -580,7 +582,7 @@
         ["Tipo", esc(x.doc)],
         ["Emitida em", dataBr(x.data) || "—"],
         ["Valor", `<span class="ls-mono">${moeda(x.valor)}</span>`],
-        [ehC ? "Contrato" : "Orçamento", `<span class="ls-mono">${esc(x.ref || "—")}</span>`],
+        [ehC ? "Contrato" : x.direta ? "Registro" : "Orçamento", `<span class="ls-mono">${esc(x.ref || "—")}</span>`],
         ehC ? ["Saiu", esc(x.pelo)] : null,
       ]))}
       ${recebimento(x)}`;
@@ -597,6 +599,27 @@
       if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
     } catch (e) {
       if (w) w.close();
+      alert(e.message);
+    } finally { el.disabled = false; }
+  }
+
+  // ── Nova nota (sem orçamento, migration 113) ──
+  // Cria o registro (origem 'nota', já aprovado) e abre o editor de itens, que
+  // pede o condomínio e os itens; de lá, "Preparar a nota" leva à página da
+  // nota de sempre. Nada vai ao cliente.
+  const botaoNovaNota = () => `<button type="button" class="ls-bt is-pri" data-fi-nova-nota>${ico("plus")}Nova nota</button>`;
+  async function novaNota(el) {
+    el.disabled = true;
+    try {
+      const r = await fetch("/admin/orcamentos/avulsos", {
+        method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ origem: "nota", tipo: "pecas" }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Não consegui criar a nota.");
+      if (typeof _avData !== "undefined" && Array.isArray(_avData)) _avData.unshift({ ...j, valor_total: 0 });
+      if (typeof _cfAbrirOrcamento === "function") await _cfAbrirOrcamento(j.id);
+    } catch (e) {
       alert(e.message);
     } finally { el.disabled = false; }
   }
@@ -716,6 +739,7 @@
   document.addEventListener("click", (e) => {
     if (!e.target.closest('.section[data-section="financeiro"]')) return;
     let el;
+    if ((el = e.target.closest("[data-fi-nova-nota]"))) { novaNota(el); return; }
     if ((el = e.target.closest("[data-fi-aba]"))) {
       if (st.aba !== el.dataset.fiAba) { st.aba = el.dataset.fiAba; render(); window.scrollTo(0, 0); }
       return;

@@ -1801,13 +1801,20 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
 // POST /admin/orcamentos/avulsos — criar novo
 router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => {
   const { condominio_id, numero, os_id, tipo, constatacao, forma_pagamento, prazo_entrega, garantia, disponibilidade, valido_ate, data_documento,
-          cliente_nome, cliente_documento, cliente_endereco, cliente_email } = req.body || {};
+          cliente_nome, cliente_documento, cliente_endereco, cliente_email, origem } = req.body || {};
   const TIPOS_VALIDOS = ["pecas", "limpeza_reservatorio", "dedetizacao", "limpeza_dedetizacao"];
   if (tipo != null && !TIPOS_VALIDOS.includes(tipo)) return res.status(400).json({ error: "tipo inválido" });
+  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): origem 'nota' nasce
+  // APROVADA, numerada NT-…, sempre Peças/Serviço. Não aparece na lista de
+  // Orçamentos nem para o cliente; existe para a página da nota ter de onde
+  // ler as linhas. Ver docs/modulos/nota-fiscal.md.
+  const notaDireta = origem === "nota";
+  if (origem != null && !notaDireta) return res.status(400).json({ error: "origem inválida" });
   try {
-    // número sequencial automático: OR-000001, OR-000002…
+    // número sequencial automático: OR-000001, OR-000002… (a nota direta usa a
+    // mesma sequência com NT-, para nunca repetir número)
     const numSeq = (await pool.query(
-      "SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n"
+      `SELECT '${notaDireta ? "NT-" : "OR-"}' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`
     )).rows[0].n;
     const num = numero ? String(numero).trim().slice(0, 30) : numSeq;
     const r = await pool.query(
@@ -1836,6 +1843,13 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
         cliente_email ? String(cliente_email).slice(0, 255) : null,
       ]
     );
+    if (notaDireta) {
+      const u = await pool.query(
+        `UPDATE orcamentos SET origem = 'nota', status = 'aprovado', aprovado_em = NOW(), tipo = 'pecas',
+                               forma_pagamento = NULL, prazo_entrega = NULL, garantia = NULL, disponibilidade = NULL
+          WHERE id = $1 RETURNING *`, [r.rows[0].id]);
+      return res.status(201).json(u.rows[0]);
+    }
     return res.status(201).json(r.rows[0]);
   } catch (err) {
     console.error("[admin] POST /orcamentos/avulsos:", err);

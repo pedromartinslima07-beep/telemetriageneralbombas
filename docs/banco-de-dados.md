@@ -756,6 +756,16 @@ chamado P4 órfão do mês (senão ele fica no roteiro pedindo um serviço que j
 aconteceu); guardar o id permite reabri-lo. Chamado **com técnico** não entra
 nessa conta: ali o serviço está andando e a rota recusa com 409.
 
+## 113 — nota sem orçamento (30/11/2026)
+
+Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+✅ Teste (30/11/2026). ⏳ **Produção: rodar ANTES do push** (o código grava `origem = 'nota'`).
+
+Só o CHECK de `orcamentos.origem` muda: ganha **`'nota'`** (`'admin'`,
+`'ia'`, `'os'`, `'bancada'`, `'nota'`). A nota sem orçamento é um
+`orcamentos` com essa origem, numerado `NT-…` pela mesma
+`orcamento_numero_seq`, criado já `aprovado`. O cliente nunca a vê.
+
 ## 112 — lote: ocultar e encerrar no Omie (30/11/2026)
 
 Fluxo em [omie-integracao.md](modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).

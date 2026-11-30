@@ -31,7 +31,9 @@
     avCarregando: false, orcCarregando: false, avOk: false, orcOk: false, avDesenhou: false, orcDesenhou: false,
     itens: new Map(), buscando: new Set(),
   };
-  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []);
+  // A nota sem orçamento (origem 'nota', migration 113) mora no Financeiro,
+  // não aqui: ela não é proposta ao cliente.
+  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).filter(o => o.origem !== "nota");
   const pedidosOs = () => (typeof _orcData !== "undefined" && Array.isArray(_orcData) ? _orcData : []);
   const podeGravar = () => typeof _myRole === "undefined" || _myRole === "admin";
 

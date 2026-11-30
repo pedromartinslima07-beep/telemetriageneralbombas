@@ -58,6 +58,11 @@ function _rotaLer() {
   if (partes[0] === "os" && partes[1]) {
     return { secao: "os-detalhe", osId: Number(partes[1]) };
   }
+  // #/financeiro/notas/58 e /58/nota → a nota sem orçamento (30/11/2026,
+  // migration 113): as mesmas páginas, com o Financeiro aceso.
+  if (partes[0] === "financeiro" && partes[1] === "notas" && /^\d+$/.test(partes[2] || "")) {
+    return partes[3] === "nota" ? { secao: "nota-detalhe", orcId: Number(partes[2]) } : { secao: "orcamento-detalhe", orcId: Number(partes[2]) };
+  }
   // #/orcamentos/58/nota → página da nota fiscal (23/11/2026).
   if (partes[0] === "orcamentos" && partes[1] && partes[2] === "nota") {
     return { secao: "nota-detalhe", orcId: Number(partes[1]) };
