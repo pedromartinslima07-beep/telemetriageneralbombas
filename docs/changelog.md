@@ -19482,3 +19482,14 @@ Migration **116**. Teste `scripts/testes/orcamentos-solicitados.test.js`
 Sem migration. Testado no banco de teste: login de técnico (365 dias) e de
 admin (7), técnico apagado recebendo 401, e a aba Mês carregando com a
 primeira chamada derrubada de propósito.
+
+## 2026-11-30 — Admin: o menu antigo piscava no F5
+
+No painel novo, a cada F5 o menu lateral antigo (umas 20 opções) aparecia por
+um instante antes do menu novo. O aside antigo continua no HTML (fonte dos
+badges e do nome do usuário) e só era escondido pelo `admin-nav.js` no
+`DOMContentLoaded`, depois de todos os scripts com `defer`; a tela de
+carregamento sumia antes, assim que o `/admin/me` respondia. Agora o
+`admin.css` esconde o `#sidebar` desde o primeiro desenho quando a página é a
+do painel novo (`html[data-painel="novo"]`), e o `_ocultarLoader` do
+`admin.js` espera o `DOMContentLoaded`. O admin legado não muda. Sem migration.

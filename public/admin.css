@@ -11393,6 +11393,13 @@ a.os-link { color: var(--text); }
    ════════════════════════════════════════════════════════════════════════ */
 
 .sidebar.sidebar-antiga { display: none !important; }
+/* ⚠️ NO PAINEL NOVO O MENU ANTIGO NASCE ESCONDIDO (30/11/2026). Quem põe a
+   classe acima é o admin-nav.js, no DOMContentLoaded — depois de TODOS os
+   scripts com defer. Até lá o aside antigo (umas 20 opções) aparecia inteiro
+   por um instante a cada F5 ("o menu lateral pisca cheio de coisa"), sempre
+   que o carregamento sumia antes de o menu novo ser montado. O aside continua
+   no DOM: é a fonte da verdade dos badges e do nome do usuário. */
+html[data-painel="novo"] #sidebar { display: none !important; }
 
 /* Ícones da biblioteca (lucide) nas peças novas */
 .gb-sb svg.lucide, .gb-cmdk svg.lucide, .gb-menu svg.lucide, .hj svg.lucide,

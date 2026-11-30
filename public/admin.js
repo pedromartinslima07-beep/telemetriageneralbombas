@@ -69,6 +69,15 @@ async function lerRespostaJson(resp, contexto) {
 function _ocultarLoader() {
   const el = document.getElementById("appLoader");
   if (!el) return;
+  // ⚠️ NÃO ANTES DE A CASCA ESTAR MONTADA (30/11/2026). O /admin/me pode
+  // responder enquanto os outros scripts com defer ainda baixam, e o menu novo
+  // (admin-nav.js) só é montado no DOMContentLoaded. Tirar o carregamento antes
+  // mostrava a casca pela metade por um instante a cada F5. O setTimeout deixa
+  // os ouvintes do DOMContentLoaded (o do admin-nav.js) rodarem primeiro.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_ocultarLoader, 0), { once: true });
+    return;
+  }
   el.classList.add("fade-out");
   setTimeout(() => el.remove(), 260);
 }
