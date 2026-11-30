@@ -266,7 +266,8 @@ async function incluirContaPagar(payload) {
 
 // ⚠️ GRAVA NO OMIE: anexa um arquivo a um registro (geral/anexo/). A doc pede
 // o arquivo "compactado (zip) e convertido em base 64" e o MD5 "do arquivo
-// enviado na tag cArquivo" — quem chama manda o zip e o MD5 do zip.
+// enviado na tag cArquivo" — quem chama manda o zip em base64 e o MD5 DESSE
+// TEXTO base64 (o MD5 do zip é recusado; conferido em 30/11/2026).
 // `cTabela` da conta a pagar é "conta-pagar" (com hífen).
 async function incluirAnexo({ cCodIntAnexo, cTabela, nId, cNomeArquivo, cTipoArquivo, cArquivo, cMd5 }) {
   const j = await chamar("geral/anexo/", "IncluirAnexo", { cCodIntAnexo, cTabela, nId, cNomeArquivo, cTipoArquivo, cArquivo, cMd5 });

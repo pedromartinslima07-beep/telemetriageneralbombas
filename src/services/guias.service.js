@@ -539,10 +539,14 @@ async function _anexar(id, omieCodigo) {
   try {
     const nome = (a.arquivo_nome || `guia-${id}.pdf`).replace(/[^\w.\-]+/g, "_").slice(0, 90);
     const zip = zipUmArquivo(/\.pdf$/i.test(nome) ? nome : nome + ".pdf", a.arquivo);
+    // O MD5 é do TEXTO base64 que vai em cArquivo, não do zip: o Omie recusou
+    // o do zip em 30/11/2026 ("MD5 [...] é inválido. Esperado o MD5 [...]"),
+    // e o esperado bateu com o MD5 do base64 nas três guias.
+    const cArquivo = zip.toString("base64");
     await omie.incluirAnexo({
       cCodIntAnexo: `GBGUIA${id}`.slice(0, 20), cTabela: "conta-pagar", nId: Number(omieCodigo),
       cNomeArquivo: /\.pdf$/i.test(nome) ? nome : nome + ".pdf", cTipoArquivo: "pdf",
-      cArquivo: zip.toString("base64"), cMd5: crypto.createHash("md5").update(zip).digest("hex"),
+      cArquivo, cMd5: crypto.createHash("md5").update(cArquivo).digest("hex"),
     });
     await pool.query(`UPDATE guias_tributos SET anexo_ok=TRUE, anexo_erro=NULL, atualizado_em=NOW() WHERE id=$1`, [id]);
     return { ok: true };

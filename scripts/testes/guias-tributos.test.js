@@ -270,10 +270,10 @@ async function main() {
       const z = Buffer.from(an.cArquivo, "base64");
       const tamNome = z.readUInt16LE(26), tam = z.readUInt32LE(18);
       const dentro = z.slice(30 + tamNome, 30 + tamNome + tam);
-      zipOk = z.readUInt32LE(0) === 0x04034b50 && dentro.equals(pdfDas) && an.cMd5 === crypto.createHash("md5").update(z).digest("hex")
+      zipOk = z.readUInt32LE(0) === 0x04034b50 && dentro.equals(pdfDas) && an.cMd5 === crypto.createHash("md5").update(an.cArquivo).digest("hex")
         && z.readUInt32LE(14) === (zlib.crc32 ? zlib.crc32(pdfDas) : z.readUInt32LE(14));
     }
-    ok("anexo: tabela conta-pagar, id do Omie, zip com o PDF e MD5 do zip", an && an.cTabela === "conta-pagar" && an.nId === 7000 && zipOk && lz.j.guia.omie.anexo_ok, an && { ...an, cArquivo: "…" });
+    ok("anexo: tabela conta-pagar, id do Omie, zip com o PDF e MD5 do base64 (cArquivo)", an && an.cTabela === "conta-pagar" && an.nId === 7000 && zipOk && lz.j.guia.omie.anexo_ok, an && { ...an, cArquivo: "…" });
     ok("lançar de novo: 409", (await chama("POST", `/admin/guias/${g.id}/lancar`, ADM)).s === 409 && omieSim.incluidos.length === 1);
     ok("lançada não se edita: 409", (await chama("PATCH", `/admin/guias/${g.id}`, ADM, { valor: 1 })).s === 409);
 

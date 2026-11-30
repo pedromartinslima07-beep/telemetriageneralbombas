@@ -19394,3 +19394,11 @@ menos de 10 caracteres; o app marca Observações como obrigatória e leva até
 ela antes de finalizar. O APK antigo só vê a mensagem do servidor ao
 finalizar. Testes que finalizam O.S. passam a gravar a descrição. Detalhe em
 [ordens-servico.md](modulos/ordens-servico.md).
+
+## 2026-11-30 — Guias: o anexo do PDF passa no Omie
+
+O `IncluirAnexo` recusava o anexo de toda guia ("MD5 [...] é inválido"): o
+MD5 ia calculado sobre o zip, e o Omie quer o do texto base64 de `cArquivo`.
+Conferido com as três guias de 30/11 em produção. A conta a pagar já estava
+criada; "Anexar de novo" resolve. Sem migration. Detalhe em
+[guias-tributos.md](modulos/guias-tributos.md#o-md5-do-anexo-30112026).

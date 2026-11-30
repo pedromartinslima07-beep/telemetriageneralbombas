@@ -65,7 +65,8 @@ também não está confirmado.
    (`financas/contapagar` `IncluirContaPagar`, tipo `BOL`, com a linha no
    mesmo formato que a importação por código de barras do Omie grava). Depois
    anexa o PDF (`geral/anexo` `IncluirAnexo`, tabela `conta-pagar`, o PDF num
-   zip e o MD5 do zip). Anexo que falha não desfaz a conta a pagar: o painel
+   zip em base64 e o MD5 **do texto base64**, não do zip; ver
+   [o MD5 do anexo](#o-md5-do-anexo-30112026)). Anexo que falha não desfaz a conta a pagar: o painel
    mostra "Anexar de novo".
 
 ## Conta que não é tributo: a regra pelo emissor (24/11/2026)
@@ -209,6 +210,15 @@ módulo 11 e valor em reais**, não módulo 10.
   da documentação do Omie. Proposta: a primeira guia real é lançada com o
   Omie aberto ao lado, para conferir a conta a pagar e o anexo. Se o anexo
   recusar, o suspeito é o MD5 (a doc não diz se é do zip ou do arquivo).
+  → Era mesmo; ver abaixo.
+
+### O MD5 do anexo (30/11/2026)
+
+As três primeiras guias reais (30/11) criaram a conta a pagar, mas o anexo
+voltou `MD5 [...] é inválido. Esperado o MD5 [...]`. Recalculado com os PDFs
+de produção: o MD5 esperado é o do **texto base64** que vai em `cArquivo` (o
+zip já em base64), e mandávamos o do zip. Corrigido em
+`src/services/guias.service.js`; "Anexar de novo" anexa sem lançar de novo.
 
 ## O que falta
 
