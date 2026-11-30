@@ -351,6 +351,13 @@ Omie; [omie-integracao.md](modulos/omie-integracao.md#3-contas-a-receber-quem-pa
   Os números do A receber contam só os títulos do sistema, menos os marcados
   como pagos. Só lê o banco (`src/services/financeiro.service.js`); 400 com
   competência inválida.
+- `GET /admin/financeiro/notas-contrato/:omie_nfse/link` (30/11/2026, só admin)
+  → `{ link }` da NFS-e de contrato: a OS de origem da nota
+  (`omie_contrato_notas.omie_os`) vai ao `StatusOS` do Omie (só leitura) e o
+  `cUrlNfse` fica guardado 6 h em memória. 404 se a nota não existe ou a cópia
+  não tem a OS; 502 se o Omie não responder. No resumo do mês, cada nota de
+  contrato traz `tem_link` e, se saiu pelo lote, `titulo` `{ vencimento,
+  valor, status, nosso_numero }`.
 - `POST /admin/cobranca/atualizar` → refaz a sincronização inteira do Omie
   (a mesma do "Atualizar do Omie" dos contratos, só leitura lá; intervalo
   mínimo de 2 min → `{ pulado: true }`); 502 se o Omie não responder.

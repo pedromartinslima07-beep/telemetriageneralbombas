@@ -15,6 +15,7 @@
 // do Omie aparece em Notas, mas o título dela não entra no A receber.
 
 const { pool } = require("../db");
+const omie = require("./omie.service");
 
 function _hojeSP() {
   return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -33,14 +34,16 @@ const _PREDIO = `
 
 async function notasDeContrato(competencia) {
   const r = await pool.query(
-    `SELECT n.omie_nfse, n.numero_nfse, n.emitida_em, n.valor, n.status, n.omie_contrato,
+    `SELECT n.omie_nfse, n.numero_nfse, n.emitida_em, n.valor, n.status, n.omie_contrato, n.omie_os,
+            fi.titulo_vencimento, fi.titulo_valor, fi.titulo_status, fi.boleto_bancario,
             c.numero AS contrato_numero, c.valor_mensal,
             COALESCE(NULLIF(cl.nome_fantasia, ''), cl.razao_social) AS cliente_nome,
             cd.id AS condominio_id, COALESCE(NULLIF(cd.nome_fantasia, ''), cd.nome) AS condominio_nome,
-            EXISTS (SELECT 1 FROM omie_faturamento_itens fi
-                     WHERE fi.omie_contrato = n.omie_contrato AND fi.competencia = n.competencia
-                       AND fi.status = 'faturado') AS pelo_sistema
+            (fi.id IS NOT NULL) AS pelo_sistema
        FROM omie_contrato_notas n
+       -- A nota que saiu pelo lote: o item traz o título (vencimento, situação, boleto).
+       LEFT JOIN omie_faturamento_itens fi ON fi.omie_contrato = n.omie_contrato AND fi.competencia = n.competencia
+                                         AND fi.status = 'faturado'
        LEFT JOIN omie_contratos c ON c.omie_codigo = n.omie_contrato
        LEFT JOIN omie_clientes cl ON cl.omie_codigo = c.omie_cliente
        ${_PREDIO}
@@ -60,6 +63,13 @@ async function notasDeContrato(competencia) {
     condominio_id: x.condominio_id || null,
     condominio_nome: x.condominio_nome || null,
     pelo_sistema: !!x.pelo_sistema,
+    tem_link: !!x.omie_os,
+    // Só a nota que saiu pelo sistema tem o título copiado; a feita pela tela
+    // do Omie fica sem (o recebimento dela mora no Omie).
+    titulo: x.titulo_vencimento || x.titulo_status ? {
+      vencimento: x.titulo_vencimento, valor: x.titulo_valor == null ? null : Number(x.titulo_valor),
+      status: x.titulo_status || null, nosso_numero: x.boleto_bancario || null,
+    } : null,
   }));
 }
 
@@ -104,9 +114,38 @@ async function receber() {
   };
 }
 
+// O link da NFS-e de uma nota de contrato (30/11/2026): a nota guarda a OS de
+// onde saiu (omie_contrato_notas.omie_os) e o StatusOS do Omie devolve o
+// cUrlNfse. Só leitura. Guardado 6 h em memória: o Omie recusa a mesma
+// consulta repetida em menos de ~1 min, e o link não muda.
+const _links = new Map(); // omie_nfse → { url, em }
+const LINK_MS = 6 * 60 * 60 * 1000;
+
+class FinanceiroErro extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function linkNotaContrato(omieNfse) {
+  const cod = Number(omieNfse);
+  if (!Number.isSafeInteger(cod) || cod <= 0) throw new FinanceiroErro(400, "Nota inválida.");
+  const g = _links.get(cod);
+  if (g && Date.now() - g.em < LINK_MS) return { link: g.url };
+  const r = await pool.query(`SELECT omie_os FROM omie_contrato_notas WHERE omie_nfse = $1`, [cod]);
+  if (!r.rowCount) throw new FinanceiroErro(404, "Nota não está na cópia do Omie.");
+  const os = Number(r.rows[0].omie_os);
+  if (!os) throw new FinanceiroErro(404, "A cópia desta nota não tem a OS de origem; abra pela tela do Omie.");
+  let st;
+  try { st = await omie.statusOs(os); }
+  catch (e) { throw new FinanceiroErro(502, "O Omie não respondeu: " + e.message); }
+  const url = ((st && st.ListaRpsNfse) || []).map(x => x.cUrlNfse).find(Boolean) || null;
+  if (!url) throw new FinanceiroErro(404, "O Omie não devolveu o link desta NFS-e.");
+  _links.set(cod, { url, em: Date.now() });
+  return { link: url };
+}
+
 async function resumoDoMes(competencia) {
   const [notas, rec] = await Promise.all([notasDeContrato(competencia), receber()]);
   return { competencia, notas_contrato: notas, receber: rec };
 }
 
-module.exports = { resumoDoMes, notasDeContrato, receber };
+module.exports = { resumoDoMes, notasDeContrato, receber, linkNotaContrato, FinanceiroErro };

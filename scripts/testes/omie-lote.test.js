@@ -77,7 +77,7 @@ const espera = ms => new Promise(res => setTimeout(res, ms));
 const BASE = 910000000000001;
 const C = { a: BASE, contaFora: BASE + 1, vencido: BASE + 2, comNota: BASE + 3, tirar: BASE + 4,
             naoPendente: BASE + 5, queda: BASE + 6, queda2: BASE + 7, recusa: BASE + 8,
-            ocultar: BASE + 9, encerrar: BASE + 10 };
+            ocultar: BASE + 9, encerrar: BASE + 10, comecou: BASE + 11 };
 const CLI = BASE + 50;
 const SICREDI = 5960922842, OUTRA = 5959994751;
 const comp = lote.competenciaAtual();
@@ -182,6 +182,15 @@ async function main() {
   process.env.OMIE_EMISSAO = "";
   // os dois ficam fora do resto do teste
   await pool.query(`DELETE FROM omie_contratos WHERE omie_codigo = ANY($1::bigint[])`, [[C.ocultar, C.encerrar]]);
+
+  // ── Primeira cobrança: começou depois do dia de faturamento (30/11/2026) ──
+  await ctr(C.comecou);
+  await pool.query(`UPDATE omie_contratos SET vigencia_inicio = $2::date WHERE omie_codigo = $1`, [C.comecou, `${comp}-15`]);
+  m = await lote.montar(comp);
+  ok("começou depois do dia de faturamento: entra com o aviso de primeira cobrança",
+    de(C.comecou)?.estado === "entra" && de(C.comecou).avisos.some(a => a.tipo === "inicio"));
+  ok("começou antes: sem o aviso", !de(C.a)?.avisos.some(a => a.tipo === "inicio"));
+  await pool.query(`DELETE FROM omie_contratos WHERE omie_codigo = $1`, [C.comecou]);
 
   // ── As travas da confirmação ─────────────────────────────────────────────
   const vai = [C.a, C.naoPendente, C.queda, C.queda2, C.recusa];

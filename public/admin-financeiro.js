@@ -88,14 +88,18 @@
     st.buscando[comp] = (async () => {
       const novo = { ...(st.mes[comp] || {}), em: Date.now(), erro: null };
       try {
-        const [r1, r2] = await Promise.all([
+        // O lote só do mês corrente: é ele que separa quem está pronto de quem
+        // pede conferência, para a linha "Faturar os contratos" (30/11/2026).
+        const [r1, r2, r3] = await Promise.all([
           fetch(`/admin/financeiro/resumo?competencia=${comp}`, { headers: authHeaders() }),
           fetch(`/agenda/faturamento?competencia=${comp}`, { headers: authHeaders() }),
+          comp === compAtual() ? fetch(`/agenda/faturamento/lote?competencia=${comp}`, { headers: authHeaders() }).catch(() => null) : null,
         ]);
-        const [j1, j2] = await Promise.all([r1.json().catch(() => ({})), r2.json().catch(() => ({}))]);
+        const [j1, j2, j3] = await Promise.all([r1.json().catch(() => ({})), r2.json().catch(() => ({})), r3 && r3.ok ? r3.json().catch(() => null) : null]);
         if (!r1.ok) throw new Error(j1.error || "Não consegui ler o resumo do mês.");
         novo.resumo = j1;
         novo.retrato = r2.ok ? j2 : null;
+        novo.lote = j3 && Array.isArray(j3.itens) ? j3 : null;
       } catch (e) {
         novo.erro = e.message;
       }
@@ -153,7 +157,9 @@
     if (id === "faturar") {
       const n = numeros();
       const lote = window.GBLote?.resumo?.();
-      const nContr = lote && lote.comp === st.comp ? lote.n : n.pendentes.length;
+      const lm = doMes().lote;
+      const nContr = lote && lote.comp === st.comp ? lote.n
+        : lm ? lm.itens.filter(i => i.estado === "entra" || i.estado === "erro").length : n.pendentes.length;
       const t = (ehAdmin() && st.comp === compAtual() ? nContr : 0) + n.semNota.length;
       return t ? `<span class="fi-cont is-alerta">${t}</span>` : "";
     }
@@ -214,15 +220,15 @@
             : `${pl(notasOrc().filter(o => o.nota_status === "emitida" && ymd(o.nota_emitida_em || o.nota_solicitada_em).slice(0, 7) === st.comp).length, "nota de orçamento", "notas de orçamento")}`}</small>
         </button>
         ${adm ? `
-        <button type="button" class="fi-kpi" data-fi-ir="receber" data-fi-sub="titulos" data-fi-visao="avencer">
+        <button type="button" class="fi-kpi" data-fi-ir="receber" data-fi-sub="titulos" data-fi-visao="avencer" title="Conta só os títulos das notas que o sistema emitiu (orçamentos e o lote dos contratos). Nota feita direto na tela do Omie não entra: o recebimento dela fica no Omie.">
           <span>A receber em 30 dias</span>
           <b>${carregando ? esq : rec ? moeda(rec.avencer_30.valor) : "—"}</b>
-          <small>${rec ? `${pl(rec.avencer_30.n, "título", "títulos")} do sistema a vencer` : m.erro ? "não consegui ler" : "carregando…"}</small>
+          <small>${rec ? `${pl(rec.avencer_30.n, "título", "títulos")} · só notas emitidas pelo sistema` : m.erro ? "não consegui ler" : "carregando…"}</small>
         </button>
-        <button type="button" class="fi-kpi${rec && rec.vencido.n ? " is-risco" : ""}" data-fi-ir="receber" data-fi-sub="titulos" data-fi-visao="cobrar">
+        <button type="button" class="fi-kpi${rec && rec.vencido.n ? " is-risco" : ""}" data-fi-ir="receber" data-fi-sub="titulos" data-fi-visao="cobrar" title="Conta só os títulos das notas que o sistema emitiu (orçamentos e o lote dos contratos). Nota feita direto na tela do Omie não entra: o recebimento dela fica no Omie.">
           <span>${rec && rec.vencido.n ? ico("alarm-clock") : ""}Vencido</span>
           <b>${carregando ? esq : rec ? moeda(rec.vencido.valor) : "—"}</b>
-          <small>${rec ? (rec.vencido.n ? `${pl(rec.vencido.n, "título", "títulos")} · o mais antigo há ${pl(rec.vencido.dias_max, "dia", "dias")}` : "nada vencido") : m.erro ? "não consegui ler" : "carregando…"}</small>
+          <small>${rec ? (rec.vencido.n ? `${pl(rec.vencido.n, "título", "títulos")} · o mais antigo há ${pl(rec.vencido.dias_max, "dia", "dias")} · só notas emitidas pelo sistema` : "nada vencido nas notas emitidas pelo sistema") : m.erro ? "não consegui ler" : "carregando…"}</small>
         </button>
         <button type="button" class="fi-kpi" data-fi-ir="pagar">
           <span>A pagar em ${mes}</span>
@@ -240,15 +246,28 @@
         <button type="button" class="ls-bt${pri ? " is-pri" : ""}" ${ir ? `data-fi-ir="${ir}"` : ""} ${visao ? `data-fi-visao="${visao}"` : ""} ${sub2 ? `data-fi-sub="${sub2}"` : ""} ${acao ? `data-fi-acao="${acao}"` : ""}>${bt}${pri ? ico("arrow-right") : ""}</button>
       </li>`);
 
-    if (adm && atual && n.pendentes.length) {
+    // Só os PRONTOS chamam para faturar (30/11/2026): contrato com aviso (nota
+    // em dobro, primeira cobrança, sem preventiva) não deve ser empurrado —
+    // ele vira uma linha de conferir, separada.
+    const loteM = m.lote;
+    const doLote = loteM ? loteM.itens.filter(i => i.estado === "entra" || i.estado === "erro") : null;
+    const prontos = doLote ? doLote.filter(i => !(i.avisos || []).length) : null;
+    const conferir = doLote ? doLote.filter(i => (i.avisos || []).length) : null;
+    const nomeLote = i => i.condominio_nome || i.cliente || i.numero;
+    if (adm && atual && (prontos ? prontos.length : n.pendentes.length)) {
       const hoje = new Date().getDate();
       const tag = n.diaFat && hoje === n.diaFat ? `<span class="fi-tag is-hoje">HOJE</span>`
         : n.diaFat && hoje > n.diaFat ? `<span class="fi-tag is-at">desde o dia ${n.diaFat}</span>` : "";
-      const lote = window.GBLote?.resumo?.();
-      const conferir = lote && lote.comp === st.comp && lote.conferir ? ` · ${pl(lote.conferir, "pede", "pedem")} conferência antes` : "";
+      const qtd = prontos ? prontos.length : n.pendentes.length;
+      const valor = prontos ? prontos.reduce((s, i) => s + (Number(i.valor) || 0), 0) : n.pendentesValor;
       linha({ ic: "receipt", tom: tag ? "hoje" : "", tit: `Faturar os contratos de ${mes}`, tag,
-        sub: `${pl(n.pendentes.length, "contrato sem nota", "contratos sem nota")} · ${moeda(n.pendentesValor)}${conferir}`,
+        sub: `${pl(qtd, "contrato pronto", "contratos prontos")} · ${moeda(valor)}`,
         bt: "Conferir e faturar", pri: true, ir: "faturar", sub2: "contratos" });
+    }
+    if (adm && atual && conferir && conferir.length) {
+      linha({ ic: "triangle-alert", tom: "at", tit: `${pl(conferir.length, "contrato de " + mes + " pede", "contratos de " + mes + " pedem")} conferência`,
+        sub: esc(conferir.slice(0, 3).map(nomeLote).join(", ") + (conferir.length > 3 ? ` e mais ${conferir.length - 3}` : "")) + " · leia o aviso antes de faturar",
+        bt: "Conferir", ir: "faturar", sub2: "contratos" });
     }
     if (n.semNota.length) {
       const antigo = n.semNota.map(o => ymd(o.respondido_em || o.aprovado_em)).filter(Boolean).sort()[0];
@@ -348,6 +367,7 @@
         data: ymd(o.nota_emitida_em || o.nota_solicitada_em), valor: Number(o.nota_valor || o.valor_total) || 0,
         sit: o.nota_status, sitTxt: (SIT[o.nota_status] || [o.nota_status])[0], tom: (SIT[o.nota_status] || [, "info"])[1],
         erro: o.nota_status === "erro" ? o.nota_erro : "",
+        url: o.nota_url || null,
       }));
     const ctr = ((doMes().resumo || {}).notas_contrato || []).map(x => ({
       k: "c" + x.omie_nfse, tipo: "contrato", omie_contrato: x.omie_contrato,
@@ -356,6 +376,7 @@
       ref: x.contrato_numero || "", data: ymd(x.emitida_em), valor: x.valor,
       sit: x.cancelada ? "cancelada" : "emitida", sitTxt: x.cancelada ? "Cancelada" : "Emitida", tom: x.cancelada ? "info" : "ok",
       pelo: x.pelo_sistema ? "pelo sistema" : "pela tela do Omie",
+      omie_nfse: x.omie_nfse, tem_link: x.tem_link, titulo: x.titulo,
     }));
     return [...orc, ...ctr];
   }
@@ -418,12 +439,18 @@
         ["Origem", x => (x.tipo === "contrato" ? "Contrato " : "Orçamento ") + x.ref], ["Situação", x => x.sitTxt],
         ["Valor", x => x.valor],
       ],
+      // O painel ao lado (30/11/2026): a nota de contrato tinha só o contrato
+      // para abrir. Agora as duas mostram a nota, o link e o recebimento.
+      detalhe: detalheNota,
+      icLado: "file-text",
+      ladoVazio: "Escolha uma nota na lista.",
       aoAbrir: k => abrirNota(k),
       aoClicar: e => {
-        const el = e.target.closest("[data-fi-condo]");
-        if (el) { if (typeof abrirFichaCondominio === "function") abrirFichaCondominio(Number(el.dataset.fiCondo), "notas"); return true; }
-        const tr = e.target.closest("[data-ls-linha]");
-        if (tr && !e.target.closest("a, button, input, select, label")) { abrirNota(tr.dataset.lsLinha); return true; }
+        let el;
+        if ((el = e.target.closest("[data-fi-condo]"))) { if (typeof abrirFichaCondominio === "function") abrirFichaCondominio(Number(el.dataset.fiCondo), "notas"); return true; }
+        if ((el = e.target.closest("[data-fi-nfse]"))) { abrirNfseContrato(Number(el.dataset.fiNfse), el); return true; }
+        if ((el = e.target.closest("[data-fi-pagina]"))) { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(el.dataset.fiPagina)); return true; }
+        if ((el = e.target.closest("[data-fi-contrato]"))) { if (window.GBOmie?.abrir) window.GBOmie.abrir(Number(el.dataset.fiContrato)); return true; }
         return false;
       },
     });
@@ -466,6 +493,66 @@
         return false;
       },
     });
+  }
+
+  // ── o painel da nota ──
+  const sec = (t, html) => `<section class="ls-sec"><h3>${t}</h3>${html}</section>`;
+  const fatos = arr => `<dl class="ls-fatos">${arr.filter(Boolean).map(([k, v, largo]) => `<div${largo ? ` class="is-largo"` : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+  function recebimento(x) {
+    if (x.tipo !== "contrato") return "";
+    const t = x.titulo;
+    if (!t) return sec("Recebimento", `<p class="ls-nada">Esta nota saiu pela tela do Omie: o título e o boleto dela ficam no Omie, e ela não entra no A receber daqui.</p>`);
+    const st = String(t.status || "").toUpperCase();
+    const selo = st === "RECEBIDO" || st === "LIQUIDADO" ? `<span class="ls-selo is-ok">recebido</span>`
+      : st === "ATRASADO" ? `<span class="ls-selo is-ri">vencido</span>`
+      : st === "CANCELADO" ? `<span class="ls-selo is-cz">cancelado</span>`
+      : `<span class="ls-selo is-info">${esc((t.status || "em aberto").toLowerCase())}</span>`;
+    return sec("Recebimento", fatos([
+      ["Situação", selo],
+      ["Vencimento", dataBr(t.vencimento) || "—"],
+      t.valor != null ? ["Valor do título", `<span class="ls-mono">${moeda(t.valor)}</span>`] : null,
+      t.nosso_numero ? ["Nosso número", `<span class="ls-mono">${esc(t.nosso_numero)}</span>`] : null,
+    ]));
+  }
+  function detalheNota(x) {
+    const ehC = x.tipo === "contrato";
+    const acoes = ehC
+      ? `${x.tem_link ? `<button type="button" class="ls-bt is-p is-pri" data-fi-nfse="${x.omie_nfse}">${ico("file-down")}Abrir a NFS-e</button>` : ""}
+         <button type="button" class="ls-bt is-p" data-fi-contrato="${x.omie_contrato}">${ico("file-signature")}Abrir o contrato</button>`
+      : `<button type="button" class="ls-bt is-p is-pri" data-fi-pagina="${x.id}">${ico("receipt")}Abrir a página da nota</button>
+         ${x.url ? `<a class="ls-bt is-p" href="${esc(x.url)}" target="_blank" rel="noopener">${ico("file-down")}Abrir o PDF</a>` : ""}`;
+    return `
+      <div class="ls-l-cab">
+        <div class="ls-l-sup">${ico(ehC ? "file-signature" : "file-text")}<span>${ehC ? "Nota de contrato" : "Nota de orçamento"}</span></div>
+        <h2>${esc(x.predio)}</h2>
+        <div class="ls-l-selo"><span class="ls-selo is-${x.tom}">${esc(x.sitTxt)}</span><span class="ls-mudo">${moeda(x.valor)}</span></div>
+      </div>
+      <div class="oc-bts fi-nota-acoes">${acoes}</div>
+      ${x.erro ? `<p class="ls-txt-ri fi-nota-erro">${esc(x.erro)}</p>` : ""}
+      ${sec("Nota", fatos([
+        ["Número", `<span class="ls-mono">${esc(x.numero || "—")}</span>`],
+        ["Tipo", esc(x.doc)],
+        ["Emitida em", dataBr(x.data) || "—"],
+        ["Valor", `<span class="ls-mono">${moeda(x.valor)}</span>`],
+        [ehC ? "Contrato" : "Orçamento", `<span class="ls-mono">${esc(x.ref || "—")}</span>`],
+        ehC ? ["Saiu", esc(x.pelo)] : null,
+      ]))}
+      ${recebimento(x)}`;
+  }
+  // O link da NFS-e de contrato: a janela abre no clique (senão o bloqueador
+  // de pop-up segura) e recebe o endereço quando o servidor responde.
+  async function abrirNfseContrato(nfse, el) {
+    const w = window.open("", "_blank");
+    el.disabled = true;
+    try {
+      const r = await fetch(`/admin/financeiro/notas-contrato/${nfse}/link`, { headers: authHeaders() });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Não consegui o link da nota.");
+      if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
+    } catch (e) {
+      if (w) w.close();
+      alert(e.message);
+    } finally { el.disabled = false; }
   }
 
   function abrirNota(k) {

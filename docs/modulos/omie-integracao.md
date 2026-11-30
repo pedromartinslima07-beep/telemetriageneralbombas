@@ -325,6 +325,10 @@ do lote". *"Seria bom ter como resolver elas."*
   sobra).
 - **Aviso de nota em dobro chega DESMARCADO** no lote: só vai se o Pedro
   marcar. "Marcar todos" marca também.
+- **Aviso "primeira cobrança"** (30/11/2026, sem migration): contrato cuja
+  vigência começou **depois do dia de faturamento** do mês (Habitat Bradesco:
+  começou 09/11, fatura dia 1) costuma ter a primeira cobrança no mês
+  seguinte. Vira aviso e também chega desmarcado. `omie-lote.test.js` 62/62.
 - ⚠️ **Nunca chamado de verdade.** O primeiro "Encerrar no Omie" é real (o
   Omie não tem ambiente de teste): fazer num dos quatro antigos e conferir no
   Omie que a situação mudou e os itens ficaram iguais.

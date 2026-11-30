@@ -121,6 +121,13 @@ router.get("/financeiro/resumo", ...guarda, async (req, res) => {
   catch (err) { _falha(res, "resumo do financeiro", err); }
 });
 
+// GET /admin/financeiro/notas-contrato/:omie_nfse/link — o link da NFS-e de
+// contrato (StatusOS no Omie, só leitura; guardado 6 h).
+router.get("/financeiro/notas-contrato/:nfse/link", ...guarda, async (req, res) => {
+  try { res.json(await financeiro.linkNotaContrato(req.params.nfse)); }
+  catch (err) { _falha(res, "link da nota de contrato", err); }
+});
+
 // A cópia dos atrasados depende da dos contratos, clientes e do lote (é ela
 // que liga o título ao contrato): atualizar é refazer a sincronização toda,
 // a mesma do "Atualizar do Omie" dos contratos (com o intervalo mínimo dela).

@@ -69,6 +69,8 @@
   }
   // Ocultar (só no sistema) e Encerrar no Omie (grava lá; pede confirmação).
   const ehDobro = i => (i.avisos || []).some(a => a.tipo === "dobro");
+  // Chega desmarcado: nota em dobro e primeira cobrança antes da hora (30/11/2026).
+  const foraDoPadrao = i => (i.avisos || []).some(a => a.tipo === "dobro" || a.tipo === "inicio");
   function resolver(i, { ocultar = true } = {}) {
     const d = st.dados;
     const enc = `<button type="button" class="ls-bt is-p is-ghost" data-fl-encerrar="${i.omie_codigo}" ${d.emissao_ligada && !d.rodando ? "" : "disabled title=\"Escrita no Omie desligada neste ambiente (OMIE_EMISSAO)\""}>Encerrar no Omie</button>`;
@@ -141,7 +143,7 @@
         <thead><tr><th class="fl-ck"><input type="checkbox" data-fl-todos ${lote.length && marc.length === lote.length ? "checked" : ""} ${st.confirmando || d.rodando ? "disabled" : ""} aria-label="Marcar todos"></th>
           <th>Prédio e contrato</th><th class="fl-c-om">Conta</th><th class="fl-num">Valor</th><th class="fl-acao"><span class="sr-only">Ação</span></th></tr></thead>
         <tbody>
-          ${conferir.length ? grupo(`Confira antes de faturar (${conferir.length}): leia o aviso embaixo do nome.${conferir.some(ehDobro) ? " Os de nota em dobro já vêm desmarcados." : ""}`, 5, "is-at") + conferir.map(linhaLote).join("") : ""}
+          ${conferir.length ? grupo(`Confira antes de faturar (${conferir.length}): leia o aviso embaixo do nome.${conferir.some(foraDoPadrao) ? " Os de nota em dobro e de primeira cobrança já vêm desmarcados." : ""}`, 5, "is-at") + conferir.map(linhaLote).join("") : ""}
           ${prontos.length ? grupo(`Prontos (${prontos.length})`) + prontos.map(linhaLote).join("") : ""}
         </tbody></table>`;
 
@@ -231,7 +233,7 @@
     st.dados = j;
     const noLote = j.itens.filter(i => i.estado === "entra" || i.estado === "erro").map(i => i.omie_codigo);
     // Aviso de nota em dobro chega DESMARCADO (30/11/2026): só vai se marcar.
-    const dobro = new Set(j.itens.filter(ehDobro).map(i => i.omie_codigo));
+    const dobro = new Set(j.itens.filter(foraDoPadrao).map(i => i.omie_codigo));
     const padrao = c => !dobro.has(c);
     // Primeira carga: todos marcados, menos os de dobro. Depois: mantém as
     // marcas de quem segue no lote; quem entrou agora segue o padrão.

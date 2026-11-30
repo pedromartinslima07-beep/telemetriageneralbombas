@@ -182,6 +182,15 @@ async function montar(competencia) {
       plano_ligacao: c.plano_ligacao,
       plano_ativo: c.plano_ativo,
       vigente: c.ativo && !(c.vigencia_fim && _data(c.vigencia_fim) < inicioMes),
+      // O contrato que começou DEPOIS do dia de faturamento deste mês tem a
+      // primeira cobrança no mês seguinte (Habitat Bradesco: começou 09/11,
+      // fatura dia 1 → dezembro). Vira aviso, não trava (30/11/2026).
+      comeca_depois: (() => {
+        const ini = _data(c.vigencia_inicio);
+        if (!ini) return null;
+        const diaFat = new Date(ano, mes - 1, Math.min(Math.max(Number(c.dia_faturamento) || 1, 1), 28), 12);
+        return ini > diaFat ? c.vigencia_inicio : null;
+      })(),
     };
 
     let estado, motivo = null, tipo = null;
@@ -279,6 +288,9 @@ function _avisar(itens) {
       }
     }
     if (!_vaiCobrar(i)) continue;
+    if (i.comeca_depois) {
+      i.avisos.push({ tipo: "inicio", texto: `O contrato começou em ${_dataBr(i.comeca_depois)}, depois do dia de faturamento deste mês: a primeira cobrança costuma ser no mês seguinte. Confira antes de faturar.` });
+    }
     if (i.plano_ligacao === "sem-plano" || (i.plano_ligacao === "manual" && i.plano_id && i.plano_ativo === false)) {
       i.avisos.push({ tipo: "sem_preventiva", texto: "O prédio não tem preventiva ativa no sistema: o contrato cobra e ninguém está escalado para ir." });
     } else if (i.plano_ligacao === "escolher") {

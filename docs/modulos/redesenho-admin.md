@@ -1722,6 +1722,35 @@ contagem; não havia como ver outro mês.
 - CSS: bloco `fi-*` e `.fl-pag` no `admin.css` (o `fn-*` da etapa 5 saiu; o
   `.fn` ficou como raiz e entrou na exceção do raio zero).
 
+### Os três mais graves da segunda revisão (30/11/2026)
+
+Revisão pedida pelo Pedro depois de usar a tela; ele mandou resolver os três
+mais graves:
+
+1. **"Vencido R$ 0,00" enganava.** O A receber só conta títulos de nota que o
+   sistema emitiu (decisão de 20/11) e, em novembro, as 77 notas de contrato
+   saíram pela tela do Omie. Os dois números dizem agora "só notas emitidas
+   pelo sistema", com a explicação inteira ao passar o mouse.
+2. **"Faturar os contratos" empurrava quem não devia ir.** A linha contava os
+   "sem nota" e chamava para faturar o Joaquim Floriano (nota em dobro com o
+   RPS) e o Habitat (começou em 09/11, primeira cobrança em dezembro). A Visão
+   geral passa a ler o lote do mês corrente: "Faturar" conta só os **prontos**
+   (sem aviso); os com aviso viram a linha "N contratos pedem conferência",
+   com os nomes. O lote ganhou o aviso **primeira cobrança** (contrato que
+   começou depois do dia de faturamento do mês), que também chega
+   desmarcado, como o de dobro.
+3. **A nota de contrato não abria.** Notas ganhou o **painel ao lado**: nota
+   de contrato com "Abrir a NFS-e" (link do Omie pela OS da nota, rota nova),
+   "Abrir o contrato" e o **recebimento** (vencimento, situação, nosso número
+   quando saiu pelo lote; quando saiu pela tela do Omie, o aviso de que o
+   título fica no Omie). Nota de orçamento com "Abrir a página da nota" e
+   "Abrir o PDF".
+
+Testes: `financeiro.test.js` 10/10 (novo), `omie-lote` 62/62,
+`lote-avisos-preventiva` 28/28. Na tela (banco de teste): a Visão geral com
+"2 contratos de novembro pedem conferência" no lugar do "Faturar"; o painel
+da nota; o link real de uma NFS-e de novembro (StatusOS, só leitura).
+
 ### Testado (banco de teste, 30/11/2026)
 
 1440×900 e 375×812, painel novo. Visão geral com a cópia real de novembro

@@ -19268,3 +19268,20 @@ lista de orçamentos não mandava essa coluna: a nota de orçamento não caía e
 mês nenhum. Em produção eram duas, de 24/11 (NF-e 803 do OR-000329 e NFS-e 90
 do OR-000314). A rota passa a mandar `nota_emitida_em`, `nota_solicitada_em` e
 `nota_valor`. Sem migration.
+
+## 2026-11-30 — Financeiro: os três mais graves da segunda revisão
+
+`public/admin-financeiro.js`, `public/admin-faturamento-lote.js`,
+`public/admin.css`, `public/admin.html`, `src/services/financeiro.service.js`,
+`src/services/omie-lote.service.js`, `src/routes/cobranca.routes.js`,
+`scripts/testes/financeiro.test.js` (novo), `scripts/testes/omie-lote.test.js`.
+Sem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#os-três-mais-graves-da-segunda-revisão-30112026).
+
+- "A receber" e "Vencido" dizem que contam só as notas emitidas pelo sistema.
+- "Faturar os contratos" conta só os prontos; os com aviso viram "pedem
+  conferência". Aviso novo no lote: primeira cobrança (chega desmarcado).
+- Notas ganhou o painel ao lado: NFS-e de contrato abre pelo link do Omie
+  (rota nova `GET /admin/financeiro/notas-contrato/:omie_nfse/link`), com o
+  recebimento quando a nota saiu pelo lote.
+- `admin.css?v=420`, `admin-financeiro.js?v=8`, `admin-faturamento-lote.js?v=9`.
