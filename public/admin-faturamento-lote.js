@@ -141,14 +141,14 @@
         <thead><tr><th class="fl-ck"><input type="checkbox" data-fl-todos ${lote.length && marc.length === lote.length ? "checked" : ""} ${st.confirmando || d.rodando ? "disabled" : ""} aria-label="Marcar todos"></th>
           <th>Prédio e contrato</th><th class="fl-c-om">Conta</th><th class="fl-num">Valor</th><th class="fl-acao"><span class="sr-only">Ação</span></th></tr></thead>
         <tbody>
-          ${conferir.length ? grupo(`Pedem conferência (${conferir.length}) · o aviso está na linha; ninguém sai do lote sozinho`, 5, "is-at") + conferir.map(linhaLote).join("") : ""}
+          ${conferir.length ? grupo(`Confira antes de faturar (${conferir.length}): leia o aviso embaixo do nome.${conferir.some(ehDobro) ? " Os de nota em dobro já vêm desmarcados." : ""}`, 5, "is-at") + conferir.map(linhaLote).join("") : ""}
           ${prontos.length ? grupo(`Prontos (${prontos.length})`) + prontos.map(linhaLote).join("") : ""}
         </tbody></table>`;
 
     return `
       <div class="fl-faixa">
         <div><span>Vão nesta leva</span><b>${marc.length}</b><small>${moeda(totalMarc)}</small></div>
-        <div class="${conferir.length ? "is-at" : ""}"><span>Pedem conferência</span><b>${conferir.length}</b><small>aviso na linha</small></div>
+        <div class="${conferir.length ? "is-at" : ""}"><span>Conferir antes</span><b>${conferir.length}</b><small>aviso embaixo do nome</small></div>
         <div><span>Fora do lote</span><b>${fora.length + tirados.length}</b><small>${tirados.length ? `${tirados.length} tirado${tirados.length === 1 ? "" : "s"} por você` : "motivo na linha"}</small></div>
         <div class="${comNota === d.resumo.esperados && d.resumo.esperados ? "is-ok" : ""}"><span>Com nota no mês</span><b>${comNota} de ${d.resumo.esperados}</b><small>${d.resumo.faturados} pelo sistema · ${d.resumo.com_nota_omie} pela tela do Omie</small></div>
       </div>

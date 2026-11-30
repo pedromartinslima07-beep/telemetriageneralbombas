@@ -19254,6 +19254,7 @@ lote" — resolver sem abrir o Omie. Detalhe em
 - **Ocultar** (só no sistema) e **Encerrar no Omie** (`AlterarContrato` com
   `cCodSit: "99"`, contrato inteiro de volta) nas linhas do lote.
 - Contrato com aviso de **nota em dobro** chega desmarcado.
+- O grupo "Pedem conferência · ninguém sai do lote sozinho" virou "Confira antes de faturar (N): leia o aviso embaixo do nome" (o Pedro não entendeu a frase, e ela ficou errada com o dobro desmarcado).
 - Rotas `POST /agenda/faturamento/lote/ocultar` e `/encerrar`.
 - `omie-lote.test.js` 60/60; `agenda` 49/49, `lote-avisos-preventiva` 28/28,
   `omie-contratos` 22/22, `omie-cobranca` 27/27, `painel-novo` 35/35.
