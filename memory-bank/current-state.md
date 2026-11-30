@@ -1695,4 +1695,11 @@ não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orça
 mudam na nota sem tocar o orçamento (`nota_rascunho.itens_editados`). O total
 da nota vira a soma editada; se o orçamento mudar, a edição deixa de valer e a
 página avisa. Sem migration. Nenhuma nota real emitida com edição ainda.
+
+### E-mail do cliente novo do Omie (30/11/2026)
+
+A página da nota procura o cliente no Omie pelo CNPJ quando o prédio ainda não
+tem o código, grava o código e traz os e-mails (antes só na emissão, e a
+primeira nota de cliente novo saía "sem e-mail"). Caso LK2.
+[Detalhe](../docs/modulos/nota-fiscal.md#cliente-no-omie).
 [Detalhe](../docs/modulos/nota-fiscal.md#itens-editados-só-na-nota-30112026).

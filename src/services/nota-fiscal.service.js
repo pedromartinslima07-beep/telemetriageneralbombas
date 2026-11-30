@@ -533,6 +533,8 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
   }
   conf.catalogo = cat;
   conf.emails = await destinatarios(orc);
+  // O cliente pode ter sido achado no Omie agora, pelo CNPJ (destinatarios).
+  if (orc.condominio_id && orc.omie_cliente_codigo && conf.cliente && !conf.cliente.omie_codigo) conf.cliente.omie_codigo = orc.omie_cliente_codigo;
   // A página da nota (23/11/2026): cabeçalho do orçamento, destinatário
   // completo, o rascunho salvo e a simulação de impostos ainda válida.
   conf.orcamento = { id: orc.id, numero: orc.numero || null, status: orc.status, condominio_id: orc.condominio_id || null };
@@ -712,9 +714,35 @@ function _lerSimulacao(r) {
 // src/services/omie-emails.service.js). Nota já emitida: os que foram.
 // Cliente já no Omie: os da nota mais recente dele lá. Sem cliente no Omie
 // (prédio que vai ser criado agora): o e-mail do cadastro do prédio.
+// O cliente no Omie pelo CPF/CNPJ, ANTES da primeira nota (30/11/2026).
+// Até aqui o código do Omie só era gravado no prédio na emissão
+// (_garantirCliente), e os e-mails só eram lidos com o código: cliente novo,
+// cadastrado no Omie à mão, aparecia "sem e-mail" justo na primeira nota (LK2).
+// Só leitura no Omie (ListarClientes). Achado num prédio, o código fica
+// gravado nele — é o mesmo vínculo que a emissão faria. Não achado, a
+// resposta fica guardada por 10 min para não perguntar a cada abertura.
+const _semClienteOmie = new Map();
+async function _codigoOmiePeloDocumento(orc) {
+  const doc = String(orc.condominio_id ? orc.condo_cnpj : orc.cliente_documento || "").replace(/\D/g, "");
+  if (doc.length !== 11 && doc.length !== 14) return null;
+  const visto = _semClienteOmie.get(doc);
+  if (visto && Date.now() - visto < 10 * 60e3) return null;
+  let achado = null;
+  try { achado = await omie.acharClientePorDocumento(doc); }
+  catch (e) { console.error(`[nota] orcamento=${orc.id} não consegui procurar o cliente no Omie:`, e.message); return null; }
+  const cod = achado && achado.codigo_cliente_omie ? Number(achado.codigo_cliente_omie) : null;
+  if (!cod) { _semClienteOmie.set(doc, Date.now()); return null; }
+  if (orc.condominio_id) {
+    await pool.query(`UPDATE condominios SET omie_cliente_codigo = $2 WHERE id = $1 AND omie_cliente_codigo IS NULL`, [orc.condominio_id, cod]);
+    orc.omie_cliente_codigo = cod;
+  }
+  return cod;
+}
+
 async function destinatarios(orc) {
   if (orc.nota_emails) return { lista: emailsOmie.separar(orc.nota_emails), fonte: "emitida" };
-  const cod = orc.condominio_id ? orc.omie_cliente_codigo : null;
+  let cod = orc.condominio_id ? orc.omie_cliente_codigo : null;
+  if (!cod) cod = await _codigoOmiePeloDocumento(orc);
   if (cod) {
     const r = await emailsOmie.doCliente(Number(cod));
     if (r.emails.length) return { lista: r.emails, fonte: r.fonte, numero: r.numero || null, data: r.data || null, erro: r.erro || null };

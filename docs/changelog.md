@@ -19376,3 +19376,13 @@ Se o orçamento mudar os itens depois, a edição deixa de valer e a página avi
 DANFE: só quantidade e unitário. Sem migration. Teste
 `scripts/testes/nota-itens-editados.test.js` (14/14). Detalhe em
 [nota-fiscal.md](modulos/nota-fiscal.md).
+
+## 2026-11-30 — Nota: e-mail do cliente novo do Omie antes da primeira nota
+
+O código do cliente no Omie só ia para o prédio na emissão, e os e-mails só
+eram lidos com ele: cliente cadastrado no Omie à mão aparecia "Nenhum e-mail
+achado no Omie" na primeira nota (LK2). A página da nota agora procura o
+cliente pelo CPF/CNPJ (`ListarClientes`, só leitura), grava o código no prédio
+e traz os e-mails. Sem migration. Teste
+`scripts/testes/nota-cliente-omie.test.js` (7/7). Detalhe em
+[nota-fiscal.md](modulos/nota-fiscal.md#cliente-no-omie).

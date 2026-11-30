@@ -473,6 +473,17 @@ endereço dele é texto livre, e inventar bairro e CEP seria pôr dado errado em
 documento fiscal. Se não existir no Omie, a emissão para com a instrução de
 cadastrar lá.
 
+**Antes da primeira nota (30/11/2026).** Até aqui o código do Omie só ia para
+o prédio na emissão, e os e-mails da nota só eram lidos com o código: cliente
+novo, cadastrado no Omie à mão (LK2), aparecia "Nenhum e-mail achado no Omie"
+justo na primeira nota. Agora a página da nota (`destinatarios` →
+`_codigoOmiePeloDocumento`) faz o passo 2 já ao abrir: `ListarClientes` pelo
+CPF/CNPJ, só leitura. Achado num prédio, o código fica gravado nele (o mesmo
+vínculo que a emissão faria) e a página traz os e-mails e diz "já
+cadastrado". Avulso: só os e-mails, nada gravado. Não achado, a resposta fica
+guardada por 10 min; Omie fora do ar não impede a página de abrir. Teste:
+`scripts/testes/nota-cliente-omie.test.js` (7/7).
+
 ## Retomável e sem duplicar
 
 - `cCodIntOS` / `codigo_pedido_integracao` `= ORC-<id>`, determinístico.
