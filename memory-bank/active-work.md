@@ -13,14 +13,13 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
-> 🟡 **Financeiro pelo caminho do dinheiro (30/11/2026) — no código, sem
-> commit.** Cinco abas (Visão geral · Faturar · Notas · A receber · A pagar) e
+> 🟢 **Financeiro pelo caminho do dinheiro (30/11/2026) — na main e no ar**
+> (`f3aef97`). Cinco abas (Visão geral · Faturar · Notas · A receber · A pagar) e
 > o mês; o lote dos contratos virou página; notas de contrato na lista; a
 > vencer no A receber. Sem migration. `admin-financeiro.js`,
 > `admin-faturamento-lote.js`, `admin-cobranca.js`, `admin-guias.js`,
 > `admin.css`, `admin.html`, `financeiro.service.js`, `omie-receber.service.js`,
-> `cobranca.routes.js`. Testado no banco de teste. Falta: commit/push e ver
-> com títulos reais. Ver
+> `cobranca.routes.js`. Testado no banco de teste. Falta: ver com títulos reais. Ver
 > [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
 
 > 🟢 **Agenda: concluir, "só esta" e a agenda do turno (27/11/2026) — na

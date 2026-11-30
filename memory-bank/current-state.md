@@ -1674,5 +1674,5 @@ migration. Só no APK 1.1. [Detalhe](../docs/modulos/app-mobile.md#a-estrutura-n
 Visão geral · Faturar · Notas · A receber · A pagar, com o mês. O lote dos
 contratos virou página (Faturar), a lista de notas passou a ter as de
 contrato, e o A receber junta atrasados, a vencer e avisos. Sem migration;
-rota nova `GET /admin/financeiro/resumo`. Ainda não commitado.
+rota nova `GET /admin/financeiro/resumo`. No ar desde 30/11 (`f3aef97`).
 [Detalhe](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
