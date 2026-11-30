@@ -185,6 +185,12 @@ router.get("/", authRequired, gestaoOnly, async (req, res) => {
          FROM chamados ch
          WHERE ch.plano_manutencao_id = pm.id
            AND ch.status NOT IN ('fechado', 'cancelado')
+           -- ⚠️ MES FUTURO NAO HERDA O CHAMADO ABERTO (30/11/2026). Mesmo
+           -- corte do GET /operador/preventivas: o chamado aberto hoje e do
+           -- ciclo corrente, e o plano so cai no mes seguinte porque o job ja
+           -- rolou proxima_em. Sem isto dezembro herdava o estado de novembro.
+           -- (Sem crase nos comentarios: template literal. Ver CLAUDE.md.)
+           AND ${COMP}::date <= date_trunc('month', CURRENT_DATE)::date
          ORDER BY ch.id DESC
          LIMIT 1
        ) cha ON TRUE

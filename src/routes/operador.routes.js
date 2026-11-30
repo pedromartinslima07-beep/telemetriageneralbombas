@@ -970,6 +970,14 @@ router.get("/preventivas", authRequired, adminOnly, async (req, res) => {
            FROM chamados ch
           WHERE ch.plano_manutencao_id = pm.id
             AND ch.status NOT IN ('fechado', 'cancelado')
+            -- ⚠️ MES FUTURO NAO HERDA O CHAMADO ABERTO (30/11/2026). O chamado
+            -- aberto de hoje e do ciclo corrente (ou divida); o plano so aparece
+            -- no mes seguinte porque o job ja rolou proxima_em. Sem este corte,
+            -- dezembro mostrava a devolucao de novembro do Collori. O Pedro:
+            -- "pq esta aparecendo em dezembro que foi devolvida".
+            -- Com cha nulo, a devolucao (dev) tambem some sozinha.
+            -- (Sem crase nos comentarios: template literal. Ver CLAUDE.md.)
+            AND $1::date <= date_trunc('month', CURRENT_DATE)::date
           ORDER BY ch.id DESC LIMIT 1
        ) cha ON TRUE
        -- ⚠️ DEPENDE DO cha E POR ISSO VEM DEPOIS DELE (mesma regra do ose com

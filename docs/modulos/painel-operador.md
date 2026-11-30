@@ -2126,6 +2126,15 @@ aberto**, lida de `historico_chamados` (`campo_alterado = 'devolvido'`, migratio
   `.fala`: relato de pessoa ganha bloco citado; frase de sistema, não.
 - **Sem repetir o nome** quando quem devolveu é quem continua escalado — em duas
   linhas seguidas, leria como dois técnicos diferentes.
+- ⚠️ **Mês futuro não herda o chamado aberto (30/11/2026).** Em dezembro, a
+  preventiva do Collori aparecia "Devolvida" por uma devolução feita em
+  novembro. O plano está em dezembro porque o job rolou o `proxima_em` ao abrir
+  o chamado de novembro, e o `LATERAL` do chamado aberto pegava esse chamado sem
+  olhar o mês. Agora, com o mês olhado depois do corrente, o chamado aberto é
+  ignorado. A devolução e o estado (escalada/a caminho/em campo) ficam no mês
+  dele, e o mês futuro mostra "a fazer". O mesmo corte vale para a lista de
+  Preventivas do admin (`GET /planos-manutencao`). Mês corrente e passados não
+  mudam: chamado antigo aberto continua sendo dívida.
 
 ### No app do técnico
 

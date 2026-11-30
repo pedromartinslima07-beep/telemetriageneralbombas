@@ -19505,3 +19505,16 @@ nem texto "Carregando…" visível, com teto de 7 s contado do início da págin
 qualquer tela de abertura (`#/orcamentos`, `#/agenda`…). Medido no banco de
 teste: Hoje sai em ~1,6 s já com fila, saudação com nome e badges; as outras
 telas entre 0,8 e 3 s. Admin legado sem mudança.
+
+## 2026-11-30 — Preventivas: mês futuro não herda a devolução do mês corrente
+
+Em `/operador/painel/preventivas`, olhando dezembro, a preventiva do Collori
+aparecia "Devolvida" por uma devolução de novembro. O job rola `proxima_em`
+para o ciclo seguinte quando abre o chamado. Por isso o plano entra em dezembro,
+e o `LATERAL` do chamado aberto (`cha`), que alimenta o estado e a devolução,
+pegava o chamado de novembro sem olhar a competência. Agora o `cha` só existe
+quando a competência é a corrente ou uma passada, em `GET /operador/preventivas`
+e em `GET /planos-manutencao`. Testado nas duas rotas no banco de teste:
+dezembro passou de 1 "escalada" herdada para 3 "a fazer", e novembro ficou
+igual. Sem migration. Ver
+[painel-operador.md](modulos/painel-operador.md#a-devolução-no-selo-e-na-linha).
