@@ -19493,3 +19493,15 @@ carregamento sumia antes, assim que o `/admin/me` respondia. Agora o
 `admin.css` esconde o `#sidebar` desde o primeiro desenho quando a página é a
 do painel novo (`html[data-painel="novo"]`), e o `_ocultarLoader` do
 `admin.js` espera o `DOMContentLoaded`. O admin legado não muda. Sem migration.
+
+## 2026-11-30 — Admin: a logo só sai com a tela de abertura pronta
+
+Mesmo com o menu certo, a tela de carregamento (a logo) saía antes dos dados:
+o Hoje aparecia em esqueleto ("Boa noite, Painel", fila cinza, menu sem os
+números) e se rearrumava 1-2 s depois, à vista. Agora o `_ocultarLoader`
+(`public/admin.js`) espera também a seção ativa não ter nada `aria-busy="true"`
+nem texto "Carregando…" visível, com teto de 7 s contado do início da página
+(rede lenta ou endpoint travado não prendem ninguém na logo). Vale para
+qualquer tela de abertura (`#/orcamentos`, `#/agenda`…). Medido no banco de
+teste: Hoje sai em ~1,6 s já com fila, saudação com nome e badges; as outras
+telas entre 0,8 e 3 s. Admin legado sem mudança.

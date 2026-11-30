@@ -78,8 +78,29 @@ function _ocultarLoader() {
     document.addEventListener("DOMContentLoaded", () => setTimeout(_ocultarLoader, 0), { once: true });
     return;
   }
+  // ⚠️ NEM ANTES DE A TELA DE ABERTURA TER OS DADOS (30/11/2026). Com a casca
+  // pronta, o Hoje ainda abria em esqueleto ("Boa noite, Painel", fila cinza,
+  // menu sem os números) e se rearrumava 1-2 s depois, já à vista. Agora o
+  // carregamento espera a tela ativa não ter mais nada "aria-busy" nem
+  // "Carregando…". Teto de _LOADER_TETO_MS contado do início da página: rede
+  // lenta ou endpoint travado não prendem ninguém na logo.
+  if (_telaAbrindo() && performance.now() < _LOADER_TETO_MS) {
+    setTimeout(_ocultarLoader, 80);
+    return;
+  }
   el.classList.add("fade-out");
   setTimeout(() => el.remove(), 260);
+}
+const _LOADER_TETO_MS = 7000;
+// A tela que vai aparecer ainda está buscando o que mostra?
+function _telaAbrindo() {
+  const sec = document.querySelector(".section.is-active");
+  if (!sec) return true; // nenhuma tela escolhida ainda (o admin-nav.js escolhe)
+  if (sec.querySelector('[aria-busy="true"]')) return true;
+  for (const e of sec.querySelectorAll(".mc-empty, .cfg-empty, td, span")) {
+    if (e.children.length === 0 && e.offsetParent !== null && /^Carregando/.test(e.textContent.trim())) return true;
+  }
+  return false;
 }
 // Fallback: garante que o loader some mesmo se o fetch travar
 const _loaderTimeout = setTimeout(_ocultarLoader, 4000);
