@@ -95,7 +95,7 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   boleto. Se essa leitura falhar, os atrasados seguem copiados.
 - O job `cobranca-avisos.job.js` (a cada 30 min, `cobranca.avisos_intervalo_min`)
   monta a fila do dia. A tela também refaz a fila quando abre.
-- **Financeiro → Avisos** (só o admin, só o painel novo, `#/financeiro/avisos`):
+- **Financeiro → Avisos** (desde 30/11/2026 **A receber → Avisos de cobrança**, `#/financeiro/receber/avisos`; o endereço antigo leva lá; só o admin, só o painel novo):
   chips Para enviar · Sem e-mail · Enviados · Todos; envio em lote pela
   seleção ou "Enviar N avisos"; no painel, "Ver o e-mail" (a prévia exata),
   o destinatário editável, "Enviar este", "Tirar da fila"; "Regras" abre os

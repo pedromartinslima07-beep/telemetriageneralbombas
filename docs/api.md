@@ -329,7 +329,11 @@ gravada na ordem da lista e sem repetir; PATCH sem o campo não mexe).
 **Cobrança** (`/admin/cobranca`, **só admin** (`masterAdminOnly`), migration
 099 — os títulos em atraso **das notas que o sistema emitiu**; nada grava no
 Omie; [omie-integracao.md](modulos/omie-integracao.md#3-contas-a-receber-quem-pagou-quem-atrasou)):
-- `GET /admin/cobranca` → `{ titulos, sincronizacao, hoje }`. Cada título:
+- `GET /admin/cobranca` → `{ titulos, sincronizacao, hoje }`. Com `?avencer=1`
+  (30/11/2026, Financeiro → A receber) junta os títulos **a vencer**
+  (`omie_receber_avencer`); cada título traz `situacao` (`atrasado`｜`avencer`)
+  e, no a vencer, `dias` ≤ 0. Boleto e "marcar como pago" valem para os dois.
+  Cada título:
   `omie_codigo`, `origem` (`orcamento`｜`contrato`), `orcamento_id`, `contrato`
   `{ omie_codigo, numero, competencia }`, `documento`, `parcela`,
   `numero_nf`, `valor`, `emissao`, `vencimento`, `dias` (de atraso, no relógio
@@ -338,6 +342,15 @@ Omie; [omie-integracao.md](modulos/omie-integracao.md#3-contas-a-receber-quem-pa
   telefone2, contato }`, `condominio` `{ id, nome, telefone, responsavel }`
   (o do orçamento; no contrato, elo à mão ou CNPJ único) e `pago` (a marca à
   mão, ou null). Só lê o banco.
+- `GET /admin/financeiro/resumo?competencia=AAAA-MM` (30/11/2026, só admin) →
+  `{ competencia, notas_contrato: [...], receber: { hoje, vencido: { n, valor,
+  dias_max }, avencer_30: { n, valor }, proximos: [...] } }`. As notas de
+  contrato do mês vêm da cópia do Omie (`omie_contrato_notas`), com
+  `numero`, `emitida_em`, `valor`, `cancelada`, `contrato_numero`,
+  `cliente_nome`, `condominio_id/nome` e `pelo_sistema` (saiu pelo lote).
+  Os números do A receber contam só os títulos do sistema, menos os marcados
+  como pagos. Só lê o banco (`src/services/financeiro.service.js`); 400 com
+  competência inválida.
 - `POST /admin/cobranca/atualizar` → refaz a sincronização inteira do Omie
   (a mesma do "Atualizar do Omie" dos contratos, só leitura lá; intervalo
   mínimo de 2 min → `{ pulado: true }`); 502 se o Omie não responder.

@@ -210,8 +210,22 @@ async function sincronizar({ listar = _listarAtrasadosOmie, listarAVencer = _lis
 // A lista da tela, a partir da cópia. O prédio: o do orçamento; no contrato,
 // o elo à mão ou o CNPJ que bate com um prédio só (a regra de
 // omie-contratos.service.js).
-async function listar() {
+// `avencer: true` (Financeiro → A receber, 30/11/2026) junta os títulos do
+// sistema ainda a vencer (omie_receber_avencer) aos atrasados, cada um com
+// `situacao` ("atrasado" | "avencer"). Sem a opção, só os atrasados — o
+// contrato de antes, que os testes e o "Pede ação" usam.
+async function listar({ avencer = false } = {}) {
   const hoje = _hojeSP();
+  const fonte = avencer
+    ? `(SELECT omie_codigo, omie_cliente, origem, orcamento_id, omie_contrato, competencia, documento, parcela, numero_nf,
+               valor, emissao, vencimento, conta_corrente, boleto_numero, 'atrasado'::text AS situacao
+          FROM omie_receber_atrasados
+        UNION ALL
+        SELECT v.omie_codigo, v.omie_cliente, v.origem, v.orcamento_id, v.omie_contrato, v.competencia, v.documento, v.parcela, v.numero_nf,
+               v.valor, v.emissao, v.vencimento, v.conta_corrente, v.boleto_numero, 'avencer'::text AS situacao
+          FROM omie_receber_avencer v
+         WHERE NOT EXISTS (SELECT 1 FROM omie_receber_atrasados x WHERE x.omie_codigo = v.omie_codigo))`
+    : `(SELECT *, 'atrasado'::text AS situacao FROM omie_receber_atrasados)`;
   const [r, sinc] = await Promise.all([pool.query(`
     SELECT a.*, ($1::date - a.vencimento)::int AS dias,
            -- ⚠️ "documento" já é coluna do título (a.*): o CNPJ do cliente vem
@@ -220,7 +234,7 @@ async function listar() {
            ct.numero AS contrato_numero,
            p.pago_em AS marcado_pago_em, p.observacao AS marcado_obs, p.marcado_em, u.nome AS marcado_por_nome,
            COALESCE(o.condominio_id, v.condominio_id, CASE WHEN auto.n = 1 THEN auto.condominio_id END) AS condominio_id
-      FROM omie_receber_atrasados a
+      FROM ${fonte} a
       LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
       LEFT JOIN omie_contratos ct ON ct.omie_codigo = a.omie_contrato
       LEFT JOIN orcamentos o ON o.id = a.orcamento_id
@@ -243,6 +257,7 @@ async function listar() {
     const c = x.condominio_id ? condos.get(x.condominio_id) : null;
     return {
       omie_codigo: Number(x.omie_codigo),
+      situacao: x.situacao,
       origem: x.origem,
       orcamento_id: x.orcamento_id,
       contrato: x.omie_contrato ? { omie_codigo: Number(x.omie_contrato), numero: x.contrato_numero || null, competencia: x.competencia } : null,
@@ -267,7 +282,12 @@ async function listar() {
 }
 
 async function _titulo(codigo) {
-  const r = await pool.query(`SELECT omie_codigo, boleto_numero FROM omie_receber_atrasados WHERE omie_codigo = $1`, [codigo]);
+  // Atrasado ou a vencer (o A receber lista os dois desde 30/11/2026).
+  const r = await pool.query(
+    `SELECT omie_codigo, boleto_numero FROM omie_receber_atrasados WHERE omie_codigo = $1
+     UNION ALL
+     SELECT omie_codigo, boleto_numero FROM omie_receber_avencer WHERE omie_codigo = $1
+     LIMIT 1`, [codigo]);
   if (!r.rowCount) throw new CobrancaErro(404, "Título não está na lista de cobrança (pode ter sido pago no Omie).");
   return r.rows[0];
 }

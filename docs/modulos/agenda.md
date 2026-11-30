@@ -153,11 +153,17 @@ operador e "Ver a semana" embaixo do "Hoje na agenda" do trilho do Turno.
 
 ## O Omie: só leitura
 
-⚠️ **O sistema não emite as notas das preventivas.** Conferido pela API em
-18/11/2026: elas saem pelo **faturamento de contratos do próprio Omie** (151
-contratos cadastrados lá, 81 ativos, todos com faturamento no dia 1; 71 notas
-emitidas no mesmo dia em 03/11). Emitir pelos dois lados daria nota em dobro.
-A agenda **acompanha**.
+> ⚠️ **Superado em 20/11/2026.** O texto abaixo era a leitura de 18/11. Desde
+> a fase 2 do Omie o sistema **fatura os contratos pelo lote** (`FaturarContrato`,
+> com `OMIE_EMISSAO=1`), e desde 30/11/2026 o lote mora no **Financeiro → Faturar**
+> (`#/financeiro/faturar`); o item "Conferir e faturar os contratos" da agenda
+> leva até lá. Ver [omie-integracao.md](omie-integracao.md#2-o-faturamento-do-dia-1--no-código-20112026-migration-097)
+> e [redesenho-admin.md](redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+Leitura de 18/11/2026: as notas das preventivas saíam pelo **faturamento de
+contratos do próprio Omie** (151 contratos cadastrados lá, 81 ativos, todos com
+faturamento no dia 1; 71 notas emitidas no mesmo dia em 03/11). Emitir pelos
+dois lados daria nota em dobro; por isso o lote confere o que o Omie já faturou.
 
 - `src/services/omie-faturamento.service.js` lê `servicos/contrato`
   `ListarContratos` e `servicos/nfse` `ListarNFSEs` (filtro `dEmiInicial` /
@@ -243,7 +249,7 @@ banco de teste (reunião semanal, pagamento mensal, duas visitas, um lembrete).
 |---|---|---|
 | B | Dia e técnico marcados na preventiva e no chamado; técnico vê a semana no app (a decidir) | migration + APK |
 | C | Contas a pagar e a receber do Omie na agenda | pagamento de funcionário não está no Omie hoje; contas sim |
-| D | ~~Notas das preventivas em lote~~ | **descartada**: o Omie já fatura os contratos |
+| D | Notas das preventivas em lote | ✅ virou o lote do faturamento (20/11) e a aba Faturar do Financeiro (30/11) |
 
 Ver também: [redesenho-admin.md](redesenho-admin.md) ·
 [nota-fiscal.md](nota-fiscal.md) · [banco-de-dados.md](../banco-de-dados.md) ·

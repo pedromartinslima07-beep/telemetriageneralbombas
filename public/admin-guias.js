@@ -577,5 +577,15 @@
       const a = lista0().filter(aLancar);
       return { n: a.length, urgentes: a.filter(urgente).length, valor: a.reduce((s, g) => s + (Number(g.valor) || 0), 0) };
     },
+    // O "A pagar" da Visão geral do Financeiro (30/11/2026): as guias que
+    // vencem no mês (AAAA-MM), lançadas ou não, menos as descartadas.
+    doMes(comp) {
+      if (!st.dados) return null;
+      const m = lista0().filter(g => g.status !== "descartada" && String(g.vencimento || "").slice(0, 7) === comp)
+        .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)));
+      const hoje = new Date().toISOString().slice(0, 10);
+      const prox = m.find(g => String(g.vencimento) >= hoje) || null;
+      return { n: m.length, valor: m.reduce((s, g) => s + (Number(g.valor) || 0), 0), proxima: prox ? { nome: titulo(prox), vencimento: prox.vencimento } : null };
+    },
   };
 })();

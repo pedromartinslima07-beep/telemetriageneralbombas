@@ -2,7 +2,11 @@
 // COBRANÇA — os títulos em atraso que o sistema emitiu (Omie, fase 3, 23/11/2026)
 // ============================================================
 //
-// A aba "Em atraso" do Financeiro, no molde de lista (admin-lista.js). Ver
+// A aba "A receber" do Financeiro (era "Em atraso" até 30/11/2026), no molde
+// de lista (admin-lista.js). Desde 30/11 lista também os títulos A VENCER
+// (GET /admin/cobranca?avencer=1, cada um com situacao "atrasado" | "avencer"):
+// o vencido e o que vai entrar são o mesmo título em momentos diferentes. O
+// "Pede ação" e o resumo continuam contando só os vencidos. Ver
 // docs/modulos/omie-integracao.md.
 //
 // ⚠️ SÓ O QUE O SISTEMA EMITIU (decisão do Pedro, 20/11 e 23/11/2026): o
@@ -43,9 +47,13 @@
     return x;
   };
   const nome = t => t.cliente?.nome || t.condominio?.nome || `Cliente ${t.cliente?.omie_codigo ?? "?"} do Omie`;
-  const aCobrar = t => !t.pago;
+  // Vencido = o título da cópia dos atrasados; a vencer = da cópia dos a vencer.
+  const aVencer = t => t.situacao === "avencer";
+  const aCobrar = t => !t.pago && !aVencer(t);
   const atraso = t => (t.dias === 1 ? "1 dia" : `${t.dias} dias`);
-  const nivel = t => (t.dias > 90 ? "ri" : t.dias > 30 ? "at" : "info");
+  // Quando vence, para o a vencer (dias = hoje - vencimento: 0 ou negativo).
+  const falta = t => (t.dias >= 0 ? "vence hoje" : t.dias === -1 ? "vence amanhã" : `vence em ${-t.dias} dias`);
+  const nivel = t => (aVencer(t) ? "info" : t.dias > 90 ? "ri" : t.dias > 30 ? "at" : "info");
   const origemTxt = t => t.origem === "contrato"
     ? `Contrato ${t.contrato?.numero || ""}${t.contrato?.competencia ? " · " + t.contrato.competencia : ""}`.trim()
     : `Orçamento ${t.orcamento_id ? "#" + t.orcamento_id : ""}`.trim();
@@ -59,7 +67,7 @@
     if (ativa()) lista.desenhar();
     st.pedido = (async () => {
       try {
-        const r = await fetch("/admin/cobranca", { headers: authHeaders() });
+        const r = await fetch("/admin/cobranca?avencer=1", { headers: authHeaders() });
         const j = await lerRespostaJson(r, "Cobrança");
         if (!r.ok) throw new Error(j.error || "Erro ao listar os títulos em atraso");
         st.dados = j.titulos || [];
@@ -173,12 +181,12 @@
       <div class="ls-l-cab">
         <div class="ls-l-sup">${ico("receipt")}<span>${esc(origemTxt(t))}</span></div>
         <h2>${esc(nome(t))}</h2>
-        <div class="ls-l-selo">${t.pago ? `<span class="ls-selo is-ok">pago (marcado aqui)</span>` : `<span class="ls-selo is-${nivel(t)}">${atraso(t)} em atraso</span>`}<span class="ls-mudo">${moeda(t.valor)}</span></div>
+        <div class="ls-l-selo">${t.pago ? `<span class="ls-selo is-ok">pago (marcado aqui)</span>` : aVencer(t) ? `<span class="ls-selo is-info">${falta(t)}</span>` : `<span class="ls-selo is-${nivel(t)}">${atraso(t)} em atraso</span>`}<span class="ls-mudo">${moeda(t.valor)}</span></div>
       </div>
-      ${sec("Cobrar", blocoContato(t))}
+      ${sec(aVencer(t) ? "Cliente" : "Cobrar", blocoContato(t))}
       ${sec("Título", fatos([
         ["Valor", `<span class="ls-mono">${moeda(t.valor)}</span>`],
-        ["Venceu em", dataBr(t.vencimento)],
+        [aVencer(t) ? "Vence em" : "Venceu em", dataBr(t.vencimento)],
         ["Documento", esc(t.documento || "—")],
         ["Parcela", esc(t.parcela || "—")],
         t.numero_nf ? ["Nota fiscal", `<span class="ls-mono">${esc(t.numero_nf)}</span>`] : null,
@@ -203,8 +211,10 @@
     const txt = a => a.status === "enviado"
       ? `enviado ${new Date(a.enviado_em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
       : a.status === "pendente" ? "na fila para enviar" : a.status === "sem_email" ? "sem e-mail" : a.status === "erro" ? "falhou" : "não foi";
+    const naFila = l.some(a => a.status === "pendente" || a.status === "sem_email" || a.status === "erro");
     return sec("Avisos por e-mail", `<ul class="cb-outros">${l.map(a =>
-      `<li><span>${esc(a.etapa_nome)}</span><span class="ls-mudo">${esc(txt(a))}</span></li>`).join("")}</ul>`);
+      `<li><span>${esc(a.etapa_nome)}</span><span class="ls-mudo">${esc(txt(a))}</span></li>`).join("")}</ul>
+      ${naFila ? `<div class="oc-bts"><button type="button" class="ls-bt is-p is-pri" data-cb-avisos>${ico("mail")}Ver e enviar o aviso</button></div>` : ""}`);
   }
 
   // ===== a lista =====
@@ -212,16 +222,17 @@
   const lista = window.GBLista.criar({
     id: "cobranca",
     raiz: "cobLsRoot",
-    titulo: "Em atraso",
-    nomePlural: "os títulos em atraso",
+    titulo: "A receber",
+    nomePlural: "os títulos a receber",
     buscaDica: "Cliente, prédio, nota ou documento",
     dados: ordem,
     chave: t => t.omie_codigo,
-    texto: t => `${nome(t)} ${t.cliente?.razao_social || ""} ${t.condominio?.nome || ""} ${t.documento || ""} ${t.numero_nf || ""} ${t.contrato?.numero || ""} ${doc(t.cliente?.documento)} ${t.banco || ""}`,
+    texto: t => `${nome(t)} ${aVencer(t) ? "a vencer" : "vencido atrasado"} ${t.cliente?.razao_social || ""} ${t.condominio?.nome || ""} ${t.documento || ""} ${t.numero_nf || ""} ${t.contrato?.numero || ""} ${doc(t.cliente?.documento)} ${t.banco || ""}`,
     estado: () => (st.erro && !st.dados ? "erro" : !st.dados ? "carregando" : "pronto"),
     recarregar: () => carregar(),
     visoes: [
-      ["cobrar", "A cobrar", aCobrar],
+      ["cobrar", "Vencidos", aCobrar],
+      ["avencer", "A vencer", t => !t.pago && aVencer(t)],
       ["ate30", "Até 30 dias", t => aCobrar(t) && t.dias <= 30],
       ["ate90", "31 a 90 dias", t => aCobrar(t) && t.dias > 30 && t.dias <= 90, "at", d => d.some(t => aCobrar(t) && t.dias > 30 && t.dias <= 90)],
       ["mais90", "Mais de 90 dias", t => aCobrar(t) && t.dias > 90, "ri", d => d.some(t => aCobrar(t) && t.dias > 90)],
@@ -230,30 +241,34 @@
     ],
     vazios: {
       cobrar: "Nenhum título do sistema em atraso.",
+      avencer: "Nenhum título do sistema a vencer.",
       ate30: "Nenhum título com até 30 dias de atraso.",
       ate90: "Nenhum título entre 31 e 90 dias de atraso.",
       mais90: "Nenhum título com mais de 90 dias de atraso.",
       pagos: "Nenhum título marcado como pago aqui.",
-      todos: "Nenhum título do sistema em atraso. Entram aqui só as notas emitidas pelo sistema (orçamentos e o lote dos contratos).",
+      todos: "Nenhum título a receber. Entram aqui só as notas emitidas pelo sistema (orçamentos e o lote dos contratos).",
     },
     icVazio: "circle-check",
     frase: (d, estado) => {
-      if (estado !== "pronto") return "Os títulos vencidos das notas que o sistema emitiu.";
+      if (estado !== "pronto") return "Os títulos das notas que o sistema emitiu, vencidos e a vencer.";
       const a = d.filter(aCobrar);
+      const av = d.filter(t => !t.pago && aVencer(t));
+      const somaAv = av.reduce((s, t) => s + t.valor, 0);
+      const aVir = av.length ? ` · <b>${moeda(somaAv)}</b> a vencer` : "";
       const soma = a.reduce((s, t) => s + t.valor, 0);
       const clientes = new Set(a.map(t => t.cliente?.omie_codigo || nome(t))).size;
       const quando = st.sinc?.ultima_em ? ` <span class="ls-mudo">· copiado do Omie ${typeof _tempoRelativo === "function" ? _tempoRelativo(st.sinc.ultima_em) : dataBr(st.sinc.ultima_em)}</span>` : "";
       const erro = st.sinc?.ultimo_erro ? ` <span class="ls-txt-ri">· a última cópia falhou</span>` : "";
       return (a.length
         ? [`<b>${pl(a.length, "título", "títulos")}</b>`, `<b>${moeda(soma)}</b> em atraso`, pl(clientes, "cliente", "clientes")].join(" · ")
-        : "Nenhum título do sistema em atraso") + quando + erro;
+        : "Nenhum título do sistema em atraso") + aVir + quando + erro;
     },
     acoes: () => `<button type="button" class="ls-bt viewer-only-hide" data-cb-atualizar>${ico("refresh-cw")}Atualizar do Omie</button>`,
     colunas: [
       { chave: "cliente", h: "Cliente", ord: t => nome(t).toLowerCase(),
         td: t => `<b>${esc(nome(t))}</b><span class="ls-sub">${esc([t.condominio && t.condominio.nome !== nome(t) ? t.condominio.nome : "", tituloTxt(t)].filter(Boolean).join(" · "))}</span>` },
-      { chave: "venc", h: "Venceu", w: "120px", dir: "desc", ord: t => t.dias,
-        td: t => `${dataBr(t.vencimento)}<span class="ls-sub">${t.pago ? "pago em " + dataBr(t.pago.em) : `<span class="ls-txt-${nivel(t) === "info" ? "at" : nivel(t)}">há ${atraso(t)}</span>`}</span>` },
+      { chave: "venc", h: "Vencimento", w: "130px", dir: "desc", ord: t => t.dias,
+        td: t => `${dataBr(t.vencimento)}<span class="ls-sub">${t.pago ? "pago em " + dataBr(t.pago.em) : aVencer(t) ? `<span class="ls-mudo">${falta(t)}</span>` : `<span class="ls-txt-${nivel(t) === "info" ? "at" : nivel(t)}">há ${atraso(t)}</span>`}</span>` },
       { chave: "valor", h: "Valor", cls: "ls-num", w: "120px", dir: "desc", ord: t => t.valor,
         td: t => `<span class="ls-mono">${moeda(t.valor)}</span>` },
       { chave: "banco", h: "Banco", cls: "ls-c-om", w: "100px", ord: t => t.banco || null,
@@ -274,7 +289,8 @@
       ["Parcela", t => t.parcela || ""],
       ["Valor", t => t.valor],
       ["Vencimento", t => dataBr(t.vencimento)],
-      ["Dias de atraso", t => t.dias],
+      ["Situação", t => (t.pago ? "pago (marcado aqui)" : aVencer(t) ? "a vencer" : "vencido")],
+      ["Dias de atraso", t => (aVencer(t) ? "" : t.dias)],
       ["Banco", t => t.banco || ""],
       ["Nosso número", t => t.boleto_numero || ""],
       ["Origem", origemTxt],
@@ -289,6 +305,7 @@
       if ((el = e.target.closest("[data-cb-boleto]"))) { const t = sel(); if (t) abrirBoleto(t, el); return true; }
       if (e.target.closest("[data-cb-pago]")) { const t = sel(); if (t) marcarPago(t); return true; }
       if (e.target.closest("[data-cb-desmarcar]")) { const t = sel(); if (t) desmarcar(t); return true; }
+      if (e.target.closest("[data-cb-avisos]")) { window.GBFinanceiro?.ir("receber", { sub: "avisos" }); return true; }
       if ((el = e.target.closest("[data-cb-ir]"))) { lista.selecionar(Number(el.dataset.cbIr)); return true; }
       if ((el = e.target.closest("[data-cb-condo]"))) { if (typeof abrirFichaCondominio === "function") abrirFichaCondominio(Number(el.dataset.cbCondo)); return true; }
       if ((el = e.target.closest("[data-cb-contrato]"))) { if (el.dataset.cbContrato && window.GBOmie) window.GBOmie.abrir(Number(el.dataset.cbContrato)); return true; }
@@ -313,7 +330,8 @@
     resumo() {
       if (!st.dados) return null;
       const a = lista0().filter(aCobrar);
-      return { n: a.length, valor: a.reduce((s, t) => s + t.valor, 0) };
+      const av = lista0().filter(t => !t.pago && aVencer(t));
+      return { n: a.length, valor: a.reduce((s, t) => s + t.valor, 0), avencer: av.length, valor_avencer: av.reduce((s, t) => s + t.valor, 0) };
     },
   };
 })();

@@ -19206,3 +19206,35 @@ Detalhe em [modulos/agenda.md](modulos/agenda.md#concluir-e-mexer-numa-vez-só-2
 - `admin.css?v=414`, `admin-agenda.js?v=11`, `admin-despacho.js?v=5`,
   `operador.css?v=118`, `operador.js?v=90`, `operador-agenda.js?v=6`. Sem
   endpoint fora de `/agenda` (já é network-first no `sw.js`).
+
+## 2026-11-30 — Financeiro pelo caminho do dinheiro
+
+`public/admin-financeiro.js` (reescrito), `public/admin-faturamento-lote.js`
+(o lote virou página), `public/admin-cobranca.js` (A receber, com os a
+vencer), `public/admin-guias.js` (`doMes`), `public/admin.css`,
+`public/admin.html`; backend `src/services/financeiro.service.js` (novo),
+`src/services/omie-receber.service.js` (`listar({ avencer })`, boleto e pago
+também no a vencer), `src/routes/cobranca.routes.js`. **Sem migration.**
+Pedido do Pedro: não achou como emitir as notas dos contratos e pediu a tela
+"como os sistemas profissionais". Maquete aprovada antes
+(`/dev/_financeiro-preview.html`). Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+- **Cinco abas:** Visão geral · Faturar · Notas · A receber · A pagar, com o
+  mês (‹ › ) à esquerda. Endereços antigos (`notas`, `atraso`, `avisos`,
+  `guias`, `contratos`) levam ao lugar novo.
+- **Visão geral:** faturado, a receber em 30 dias, vencido e a pagar, em R$;
+  a fila "Para fazer" (o antigo "Pede ação") com um botão por linha, e
+  "Faturar os contratos de <mês>" em primeiro, em amarelo, no dia do lote.
+- **Faturar:** o lote dos contratos saiu da janela e virou página, com o
+  rodapé grudado (total, bancos, "Faturar N"); os orçamentos aprovados sem
+  nota ficam ao lado. A Agenda leva até lá. Nada mudou no que grava.
+- **Notas:** passa a listar as notas de contrato do mês (cópia do Omie), não
+  só as de orçamento.
+- **A receber:** Em atraso + Avisos numa aba; os títulos **a vencer** entram
+  na lista. Rota nova `GET /admin/financeiro/resumo`; `GET /admin/cobranca`
+  aceita `?avencer=1`. Ambas em `/admin` (já network-first no `sw.js`).
+- Testes: `omie-lote` 48/48, `omie-cobranca` 27/27, `cobranca-avisos` 40/40;
+  tela no banco de teste (computador e celular).
+- `admin.css?v=418`, `admin-financeiro.js?v=7`, `admin-faturamento-lote.js?v=6`,
+  `admin-cobranca.js?v=4`, `admin-guias.js?v=4`.

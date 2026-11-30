@@ -1677,7 +1677,69 @@ disparados por script, o mesmo caminho do navegador) e o perfil operador (a
 Agenda é só da gestão).
 ---
 
+## Financeiro pelo caminho do dinheiro (30/11/2026)
+
+> Substitui a tela da etapa 5 abaixo. Pedido do Pedro, depois de não achar
+> como emitir as notas dos contratos (a entrada era o número "77 de 83 · ver"
+> da faixa, e o lote abria numa janela): *"analisa essa tela de financeiro e
+> pense em melhorias, deixa como os sistemas profissionais"*. Crítica
+> (impeccable, 24/40) e **maquete aprovada** em `/dev/_financeiro-preview.html`
+> (`public/_financeiro-preview.*`).
+
+**O que estava errado:** a tela crescia uma aba por módulo construído (Notas ·
+Em atraso · Avisos · Guias), não pelo caminho do dinheiro; a emissão mais
+importante do mês estava escondida num número; a lista "Notas fiscais" só
+conhecia notas de orçamento e dizia "Nenhuma nota emitida" num mês com 77 de
+contrato; Em atraso e Avisos eram o mesmo título; a faixa misturava R$ e
+contagem; não havia como ver outro mês.
+
+### Como ficou
+
+`#/financeiro/<aba>[/<sub>]`, em `public/admin-financeiro.js` (reescrito):
+
+| Aba | O que tem | De onde vem |
+|---|---|---|
+| **Visão geral** | Faturado no mês (com a barra do previsto), A receber em 30 dias, Vencido, A pagar no mês — todos em R$, cada um leva à aba certa. A fila **Para fazer** (o antigo "Pede ação"): faturar os contratos do mês (tag "HOJE"/"desde o dia N"), aprovados sem nota, nota com erro, títulos em atraso, avisos na fila, guias a lançar, contratos assinados vencidos/vencendo — um botão por linha. Ao lado: **Entra nos próximos dias** e **Contratos por mês** | `GET /admin/financeiro/resumo` + `GET /agenda/faturamento` + `_avData` + `GBGuias`/`GBCobranca`/`GBAvisos` |
+| **Faturar** | **Contratos do mês**: o lote, agora página (`admin-faturamento-lote.js`, `#flRoot`), com "Pedem conferência" em cima, "Prontos", tirados, fora do lote, faturados e o rodapé grudado com total, bancos e "Faturar N" (a confirmação aparece no próprio rodapé). **Orçamentos aprovados sem nota**: lista com "Emitir nota" (abre a página da nota) | lote: `GET /agenda/faturamento/lote`; orçamentos: `_avData` |
+| **Notas** | **Todas** as notas do mês: de contrato (cópia do Omie, "pela tela do Omie" ou "pelo sistema") e de orçamento; visões Todas · De contrato · De orçamento · Processando · Com erro · Canceladas; exportar | `notas_contrato` do resumo + `_avData` |
+| **A receber** | **Títulos** (vencidos e, novo, **a vencer**; `admin-cobranca.js`) e **Avisos de cobrança** (`admin-cobranca-avisos.js`). No título com aviso na fila, "Ver e enviar o aviso" | `GET /admin/cobranca?avencer=1`, `GET /admin/cobranca/avisos` |
+| **A pagar** | As guias (`admin-guias.js`), igual a antes | `GET /admin/guias` |
+
+- **O mês** (‹ Novembro de 2026 ›) vale para Visão geral, Faturar e Notas; não
+  passa do mês corrente. A receber e A pagar mostram o que está em aberto hoje
+  ("Em aberto hoje" no lugar do seletor).
+- **Endereços antigos** continuam: `#/financeiro/notas` → Notas,
+  `atraso` → A receber/títulos, `avisos` → A receber/avisos, `guias` → A
+  pagar, `contratos` → tela Contratos.
+- **A Agenda** ("Conferir e faturar os contratos") chama `GBLote.abrir`, que
+  agora leva a `#/financeiro/faturar/contratos` (`GBFinanceiro.ir`).
+- **Gerente** vê Visão geral (só o faturado de orçamentos), Faturar (só
+  orçamentos) e Notas (só as de orçamento: o resumo é só do admin).
+- A tela antiga `#/notas` (`renderNotas`) segue por endereço; o Financeiro não
+  hospeda mais o `#nfRoot`.
+- **Nada mudou no que grava:** as travas do lote, a confirmação, tirar,
+  devolver, liberar, gerar boleto, mudar o dia e a lista do mês são as mesmas.
+- CSS: bloco `fi-*` e `.fl-pag` no `admin.css` (o `fn-*` da etapa 5 saiu; o
+  `.fn` ficou como raiz e entrou na exceção do raio zero).
+
+### Testado (banco de teste, 30/11/2026)
+
+1440×900 e 375×812, painel novo. Visão geral com a cópia real de novembro
+(R$ 56.885,16 de R$ 73.869,66, 77 de 83 contratos, 2 a faturar, 7 aprovados
+sem nota). Faturar: marcar/desmarcar e total no rodapé, mudar o dia, **tirar e
+devolver** (gravou no banco de teste e voltou), botão desligado sem
+`OMIE_EMISSAO`. Notas: as 77 de contrato do mês. A receber com dois títulos
+de mentira (um vencido, um a vencer, apagados depois): os quatro números, o
+atalho "A receber em 30 dias" abrindo em "A vencer", o detalhe "vence em 4
+dias". Endereços antigos e a entrada pela Agenda. `omie-lote` 48/48,
+`omie-cobranca` 27/27, `cobranca-avisos` 40/40. **Não visto:** a confirmação
+"Sim, faturar" (o botão fica desligado sem `OMIE_EMISSAO`) e títulos reais.
+
+---
+
 ## Etapa 5 no código: Financeiro numa tela só (19/11/2026)
+
+> ⚠️ **Substituída em 30/11/2026** pela seção acima (Financeiro pelo caminho do dinheiro).
 
 Notas fiscais, Contratos e o faturamento dos contratos no Omie (que só a
 Agenda mostrava) viram **uma tela**, `#/financeiro`, em

@@ -109,8 +109,12 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
 > **Feito, sem faturar nada de verdade ainda.** No dia proposto (o dia
 > configurado em `omie.faturamento_dia`, padrão 1, ou o próximo dia útil) a
 > Agenda mostra "Conferir e faturar os contratos". O painel do mês virou o
-> **lote** (`admin-faturamento-lote.js`, aberto por `_agAbrirFaturamento`, o
-> mesmo da Agenda, do Financeiro e do Hoje): quem entra (com a conta, o valor
+> **lote** (`admin-faturamento-lote.js`). ⚠️ **Desde 30/11/2026 é página, não
+> janela:** mora em **Financeiro → Faturar** (`#/financeiro/faturar/contratos`),
+> com o total, os bancos e o "Faturar N" num rodapé grudado; a Agenda
+> (`_agAbrirFaturamento`) e a Visão geral do Financeiro levam até lá
+> ([redesenho-admin.md](redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)).
+> O que mostra: quem entra (com a conta, o valor
 > e a caixa "vai agora"), quem já tem nota pela tela do Omie, quem ficou de
 > fora e por quê (vigência acabada, conta fora do Sicredi/Bradesco, contrato
 > não ativo, valor zerado), os tirados (com "Devolver"), o envio sem resposta
@@ -295,7 +299,7 @@ encerrar o 2024/00099 no Omie) e nenhuma preventiva sem contrato.
 ### 3. Contas a receber: quem pagou, quem atrasou
 
 > **A cobrança dos atrasados ✅ no código (23/11/2026, migration 099).**
-> Financeiro → **"Em atraso"** (só o admin, `#/financeiro/atraso`,
+> Financeiro → **"Em atraso"** (desde 30/11/2026 **A receber → Títulos**, `#/financeiro/receber/titulos`, que lista também os a vencer; o endereço antigo leva lá) (só o admin, `#/financeiro/atraso`,
 > `admin-cobranca.js` no molde de lista): os títulos vencidos **das notas que
 > o sistema emitiu**, com cliente, prédio, dias de atraso, valor, banco e
 > origem; no painel, telefone do Omie (WhatsApp quando é celular), e-mail,

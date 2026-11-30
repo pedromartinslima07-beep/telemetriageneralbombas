@@ -1668,3 +1668,11 @@ no APK novo. [Detalhe](../docs/modulos/app-mobile.md#preenchi-certo-e-gravou-só
 Abas Hoje · Mês · Histórico · Conta; chamado pelo problema com contato e última
 visita; O.S. em quatro etapas. Campos novos nas rotas do técnico, sem
 migration. Só no APK 1.1. [Detalhe](../docs/modulos/app-mobile.md#a-estrutura-nova-do-app-26112026).
+
+### Financeiro pelo caminho do dinheiro (30/11/2026)
+
+Visão geral · Faturar · Notas · A receber · A pagar, com o mês. O lote dos
+contratos virou página (Faturar), a lista de notas passou a ter as de
+contrato, e o A receber junta atrasados, a vencer e avisos. Sem migration;
+rota nova `GET /admin/financeiro/resumo`. Ainda não commitado.
+[Detalhe](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
