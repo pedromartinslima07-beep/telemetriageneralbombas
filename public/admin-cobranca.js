@@ -234,9 +234,9 @@
     visoes: [
       ["cobrar", "Vencidos", aCobrar],
       ["avencer", "A vencer", t => !t.pago && aVencer(t)],
-      ["ate30", "Até 30 dias", t => aCobrar(t) && t.dias <= 30],
-      ["ate90", "31 a 90 dias", t => aCobrar(t) && t.dias > 30 && t.dias <= 90, "at", d => d.some(t => aCobrar(t) && t.dias > 30 && t.dias <= 90)],
-      ["mais90", "Mais de 90 dias", t => aCobrar(t) && t.dias > 90, "ri", d => d.some(t => aCobrar(t) && t.dias > 90)],
+      ["ate30", "Atraso até 30 dias", t => aCobrar(t) && t.dias <= 30],
+      ["ate90", "Atraso 31 a 90", t => aCobrar(t) && t.dias > 30 && t.dias <= 90, "at", d => d.some(t => aCobrar(t) && t.dias > 30 && t.dias <= 90)],
+      ["mais90", "Atraso acima de 90", t => aCobrar(t) && t.dias > 90, "ri", d => d.some(t => aCobrar(t) && t.dias > 90)],
       ["pagos", "Marcados como pagos", t => !!t.pago, "ok", d => d.some(t => t.pago)],
       ["todos", "Todos", () => true],
     ],

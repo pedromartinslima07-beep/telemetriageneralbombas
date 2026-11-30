@@ -19350,3 +19350,10 @@ Boleto que vence no fim de semana: o Omie o mostra como "VENCE HOJE" no dia
 voltava mais (aconteceu com a NF 90, vencida no domingo 29/11). Agora esse
 estado não expira nada. Teste em `scripts/testes/cobranca-avisos.test.js`
 (42/42). Detalhe em [cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — A receber: chips de atraso com "Atraso" no nome
+
+"Até 30 dias" era lido como "vence nos próximos 30 dias" (ao lado de "A
+vencer" e do card "A receber em 30 dias"). Os recortes dos vencidos viraram
+**Atraso até 30 dias · Atraso 31 a 90 · Atraso acima de 90**. Só o texto
+(`public/admin-cobranca.js`); filtros iguais.
