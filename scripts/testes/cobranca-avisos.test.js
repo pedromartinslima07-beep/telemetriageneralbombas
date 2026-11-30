@@ -170,6 +170,17 @@ async function main() {
   await pool.query(`DELETE FROM cobranca_avisos WHERE omie_titulo = ANY($1::bigint[])`, [Object.values(TIT)]);
   await avisos.montarFila({ leitor: leitorVazio });
 
+  // Boleto do fim de semana (NF 90, 30/11/2026): a cópia traz o título a
+  // vencer, com a data passada e sem "VENCE HOJE". O aviso do dia espera.
+  await pool.query(`UPDATE omie_receber_avencer SET vence_hoje = FALSE WHERE omie_codigo = $1`, [TIT.dia]);
+  const f4 = await avisos.montarFila({ leitor: leitorVazio });
+  q = await fila();
+  ok("entre estados (data passada, sem VENCE HOJE): o aviso do dia não expira", de(TIT.dia)?.status === "pendente", { f4, dia: de(TIT.dia) });
+  await pool.query(`UPDATE omie_receber_avencer SET vence_hoje = TRUE WHERE omie_codigo = $1`, [TIT.dia]);
+  await avisos.montarFila({ leitor: leitorVazio });
+  q = await fila();
+  ok("e volta a valer quando a cópia marca VENCE HOJE", de(TIT.dia)?.status === "pendente" && de(TIT.dia)?.etapa === "dia");
+
   // ── As rotas ───────────────────────────────────────────────────────────────
   const app = express();
   app.use(express.json());

@@ -19341,3 +19341,12 @@ vencimento e mostra o aviso que importa (o da fila, senão o mais adiante); o
 painel lista as etapas em "Avisos desta nota". Só front
 (`public/admin-cobranca-avisos.js`, `.ca-hist` no `admin.css`). Detalhe em
 [cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — Avisos de cobrança: o aviso do dia não morre no fim de semana
+
+Boleto que vence no fim de semana: o Omie o mostra como "VENCE HOJE" no dia
+útil seguinte, mas na virada a cópia pode trazer a data passada sem essa marca.
+`montarFila` lia isso como "nenhuma etapa" e expirava o aviso do dia, que não
+voltava mais (aconteceu com a NF 90, vencida no domingo 29/11). Agora esse
+estado não expira nada. Teste em `scripts/testes/cobranca-avisos.test.js`
+(42/42). Detalhe em [cobranca-avisos.md](modulos/cobranca-avisos.md).

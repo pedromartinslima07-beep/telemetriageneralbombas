@@ -90,6 +90,11 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   **"pago antes de enviar"** ou **"passou da hora, não enviado"** (antes era
   "não foi (passou)" para os dois). Aviso antigo sem motivo: título fora dos
   abertos conta como pago.
+- **Não expira entre estados** (30/11/2026): título a vencer com a data já
+  passada e sem "VENCE HOJE" é a cópia do Omie no meio da virada do boleto do
+  fim de semana. Não é etapa, mas o pendente fica pendente até a próxima cópia
+  dizer "vence hoje" ou "atrasado". Antes ele expirava e, como o aviso nasce uma
+  vez só, nunca voltava (NF 90, vencimento no domingo 29/11).
 - **"Todos" é uma linha por nota** (título + vencimento), desde 30/11/2026:
   o aviso na fila, se houver, senão o da etapa mais adiante, com "· N avisos"
   ao lado. O painel do lado traz "Avisos desta nota", com o histórico das

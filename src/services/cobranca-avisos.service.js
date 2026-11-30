@@ -137,7 +137,15 @@ async function montarFila({ hoje = _hojeSP(), leitor } = {}) {
   // O motivo fica em `erro` para a tela dizer qual foi: título pago (saiu dos
   // abertos) ou a etapa que passou sem ninguém enviar.
   const emAberto = new Set(abertos.map(t => String(t.omie_codigo)));
-  const vencidos = pend.rows.filter(a => etapaHoje.get(String(a.omie_titulo)) !== a.etapa);
+  // Título a vencer com a data já passada e sem "VENCE HOJE": a cópia do Omie
+  // está entre dois estados (o boleto do fim de semana, na virada para o dia
+  // útil, antes de o Omie marcar "VENCE HOJE" ou passar para atrasados). Não é
+  // etapa nenhuma, mas também não é motivo para expirar — o aviso nasce uma
+  // vez só e não voltaria. Espera a próxima cópia (30/11/2026, NF 90).
+  const indefinido = new Set(abertos
+    .filter(t => !t.atrasado && !t.vence_hoje && _dias(hoje, _iso(t.vencimento)) < 0)
+    .map(t => String(t.omie_codigo)));
+  const vencidos = pend.rows.filter(a => etapaHoje.get(String(a.omie_titulo)) !== a.etapa && !indefinido.has(String(a.omie_titulo)));
   const pagos = vencidos.filter(a => !emAberto.has(String(a.omie_titulo))).map(a => a.id);
   const passou = vencidos.filter(a => emAberto.has(String(a.omie_titulo))).map(a => a.id);
   const exp = (ids, motivo) => ids.length
