@@ -19357,3 +19357,11 @@ estado não expira nada. Teste em `scripts/testes/cobranca-avisos.test.js`
 vencer" e do card "A receber em 30 dias"). Os recortes dos vencidos viraram
 **Atraso até 30 dias · Atraso 31 a 90 · Atraso acima de 90**. Só o texto
 (`public/admin-cobranca.js`); filtros iguais.
+
+## 2026-11-30 — Orçamento: "dar desconto" e "definir total à mão" voltam a responder
+
+O clique dos dois links do trilho era ligado em `#avModalBody` a cada
+`_avRenderPainel`, e o elemento sobrevive aos renders (só o conteúdo troca).
+Com dois listeners, o clique ligava e desligava no mesmo instante e nada
+acontecia. Agora liga uma vez só (`data-av-total-ligado`). Só front
+(`public/admin.js`).

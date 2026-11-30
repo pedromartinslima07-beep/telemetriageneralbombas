@@ -13548,16 +13548,23 @@ function _avRenderPainel() {
 
   // O link "definir manualmente" do trilho é injetado por _avAtualizarTotalRail,
   // então a delegação fica no wrap em vez de no botão.
-  wrap.addEventListener("click", e => {
-    if (e.target.closest("[data-av-desconto]")) { _avAlternarDesconto(); return; }
-    if (!e.target.closest("[data-av-total-manual]")) return;
-    const chk = document.getElementById("avToggleValorManual");
-    if (!chk) return;
-    // Total manual e desconto não andam juntos (105).
-    if (!chk.checked && document.getElementById("avToggleDesconto")?.checked) _avAlternarDesconto(false);
-    chk.checked = !chk.checked;
-    chk.dispatchEvent(new Event("change"));
-  });
+  // ⚠️ UMA VEZ SÓ (30/11/2026). O wrap (#avModalBody) sobrevive aos renders —
+  // só o innerHTML troca —, e este listener era religado a cada um. Com dois,
+  // o clique ligava e desligava o desconto no mesmo instante: "dar desconto" e
+  // "definir total à mão" não faziam nada depois do segundo render.
+  if (!wrap.dataset.avTotalLigado) {
+    wrap.dataset.avTotalLigado = "1";
+    wrap.addEventListener("click", e => {
+      if (e.target.closest("[data-av-desconto]")) { _avAlternarDesconto(); return; }
+      if (!e.target.closest("[data-av-total-manual]")) return;
+      const chk = document.getElementById("avToggleValorManual");
+      if (!chk) return;
+      // Total manual e desconto não andam juntos (105).
+      if (!chk.checked && document.getElementById("avToggleDesconto")?.checked) _avAlternarDesconto(false);
+      chk.checked = !chk.checked;
+      chk.dispatchEvent(new Event("change"));
+    });
+  }
 
   const inpDesc = document.getElementById("avDescValor");
   inpDesc?.addEventListener("input", () => {
