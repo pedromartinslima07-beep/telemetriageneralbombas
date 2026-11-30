@@ -112,7 +112,7 @@ async function montar(competencia) {
   const rodando = _rodando && _rodando.competencia === competencia ? { total: _rodando.total, feitos: _rodando.feitos } : null;
   const algumRodando = !!_rodando;
 
-  const [{ contratos, sincronizacao }, r] = await Promise.all([
+  const [{ contratos, sincronizacao }, r, ocl] = await Promise.all([
     omieContratos.listar(),
     pool.query(
       `SELECT oc.omie_codigo, oc.conta_corrente,
@@ -130,13 +130,28 @@ async function montar(competencia) {
             ORDER BY n.emitida_em LIMIT 1
          ) nt ON TRUE`,
       [competencia]),
+    pool.query(`SELECT o.omie_contrato, o.ocultado_em, u.nome AS por_nome FROM omie_contratos_ocultos o LEFT JOIN usuarios u ON u.id = o.por_usuario`),
   ]);
   const extra = new Map(r.rows.map(x => [Number(x.omie_codigo), x]));
+  const ocultosMap = new Map(ocl.rows.map(x => [Number(x.omie_contrato), x]));
 
   const itens = [];
+  const ocultos = [];
   for (const c of contratos) {
     const x = extra.get(c.omie_codigo) || {};
     if (!c.ativo && !x.item_status) continue; // só os ativos, e quem já tem item no mês
+    // Oculto à mão (migration 112): sai do lote, a não ser que já tenha
+    // história no mês (enviado, faturado, tirado) — essa não some.
+    const oc = ocultosMap.get(c.omie_codigo);
+    if (oc && !x.item_status) {
+      ocultos.push({
+        omie_codigo: c.omie_codigo, numero: c.numero, valor: c.valor_mensal,
+        condominio_id: c.condominio_id, condominio_nome: c.condominio_nome || null,
+        cliente: c.cliente ? (c.cliente.nome_fantasia || c.cliente.razao_social) : null,
+        vigencia_fim: c.vigencia_fim, ocultado_em: oc.ocultado_em, por: oc.por_nome || null,
+      });
+      continue;
+    }
     const conta = x.conta_corrente == null ? null : Number(x.conta_corrente);
     const base = {
       omie_codigo: c.omie_codigo,
@@ -216,6 +231,7 @@ async function montar(competencia) {
     },
     contas: CONTAS,
     itens,
+    ocultos,
     preventivas_sem_contrato: semContrato,
     sincronizacao,
   };
@@ -309,6 +325,95 @@ async function tirar(competencia, omieContrato, tirarDoLote, usuarioId) {
     await pool.query(`DELETE FROM omie_faturamento_itens WHERE competencia = $1 AND omie_contrato = $2 AND status = 'tirado'`, [competencia, cod]);
   }
   return { ok: true };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   OCULTAR E ENCERRAR (30/11/2026, migration 112)
+   ──────────────────────────────────────────────────────────────────────────
+   Contrato de quem não é mais cliente que ficou "ativo" no Omie (Iconyc,
+   Praça 144: vigência vencida em 2025) aparecia todo mês em "Fora do lote".
+   - Ocultar: só no sistema. Sai do lote e vai para "Ocultos"; o Omie não muda.
+   - Encerrar: ⚠️ GRAVA NO OMIE. Troca a situação do contrato para "99"
+     (Cancelado/Encerrado) pelo AlterarContrato. Não existe método próprio de
+     encerrar, e a doc não diz se o Alterar aceita só o campo que muda: lemos
+     o contrato inteiro (ConsultarContrato) e devolvemos ele igual, sem os
+     campos que o Omie calcula, só com o cCodSit trocado. Cada tentativa fica
+     em `omie_contratos_alteracoes`. Exige OMIE_EMISSAO=1, como toda escrita.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function ocultar(omieContrato, ocultarDoLote, usuarioId) {
+  const cod = Number(omieContrato);
+  if (!Number.isSafeInteger(cod) || cod <= 0) throw new LoteErro(400, "Contrato inválido.");
+  if (ocultarDoLote) {
+    const ex = await pool.query(`SELECT 1 FROM omie_contratos WHERE omie_codigo = $1`, [cod]);
+    if (!ex.rowCount) throw new LoteErro(404, "Contrato não está na cópia do Omie.");
+    await pool.query(
+      `INSERT INTO omie_contratos_ocultos (omie_contrato, por_usuario) VALUES ($1, $2)
+       ON CONFLICT (omie_contrato) DO NOTHING`, [cod, usuarioId || null]);
+  } else {
+    await pool.query(`DELETE FROM omie_contratos_ocultos WHERE omie_contrato = $1`, [cod]);
+  }
+  return { ok: true };
+}
+
+// O contrato do Consultar, pronto para voltar pelo Alterar: sem o que o Omie
+// "calcula automaticamente" ou "gera internamente" (doc de 30/11/2026).
+function _paraAlterar(c, situacao) {
+  const x = JSON.parse(JSON.stringify(c || {}));
+  delete x.infoCadastro;
+  x.cabecalho = { ...(x.cabecalho || {}), cCodSit: situacao };
+  delete x.cabecalho.nValTotMes;
+  if (!x.cabecalho.cCodIntCtr) delete x.cabecalho.cCodIntCtr;
+  for (const it of x.itensContrato || []) {
+    if (it.itemCabecalho) { delete it.itemCabecalho.valorTotal; delete it.itemCabecalho.valorDed; }
+    if (it.itemImpostos) { delete it.itemImpostos.valorISS; delete it.itemImpostos.valorPIS; }
+  }
+  return x;
+}
+
+async function _registrar(cod, numero, antes, depois, resultado, status, mensagem, usuarioId) {
+  await pool.query(
+    `INSERT INTO omie_contratos_alteracoes (omie_contrato, numero, situacao_antes, situacao_depois, resultado, omie_status, omie_mensagem, por_usuario)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [cod, numero || null, antes || null, depois, resultado, status || null, mensagem || null, usuarioId || null]
+  ).catch(e => console.error("[lote] registrar alteração:", e.message));
+}
+
+const SITUACAO_ENCERRADO = "99";
+
+async function encerrar(competencia, omieContrato, usuarioId) {
+  if (!emissaoLigada()) throw new LoteErro(503, "Escrita no Omie desligada neste ambiente (OMIE_EMISSAO). Nada foi alterado.");
+  if (_rodando) throw new LoteErro(409, "Há um lote sendo enviado ao Omie. Espere terminar.");
+  const cod = Number(omieContrato);
+  if (!Number.isSafeInteger(cod) || cod <= 0) throw new LoteErro(400, "Contrato inválido.");
+  const lote = await montar(competencia || competenciaAtual());
+  const it = lote.itens.find(i => i.omie_codigo === cod) || (lote.ocultos || []).find(i => i.omie_codigo === cod);
+  if (!it) throw new LoteErro(404, "Contrato não está no lote deste mês (já encerrado ou fora da cópia).");
+  if (["faturado", "enviando", "incerto"].includes(it.estado)) throw new LoteErro(409, "Este contrato tem faturamento em andamento neste mês; não dá para encerrar daqui.");
+
+  let c;
+  try { c = await omie.consultarContrato(cod); }
+  catch (e) { throw new LoteErro(502, `Não consegui ler o contrato no Omie (${e.message}). Nada foi alterado.`); }
+  const antes = String(c?.cabecalho?.cCodSit || "");
+  if (Number(c?.cabecalho?.nCodCtr) !== cod) throw new LoteErro(502, "O Omie devolveu outro contrato na consulta. Nada foi alterado.");
+
+  if (antes !== SITUACAO_ENCERRADO) {
+    let resp;
+    try { resp = await omie.alterarContrato(_paraAlterar(c, SITUACAO_ENCERRADO)); }
+    catch (e) {
+      await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "erro", e.faultcode, e.message, usuarioId);
+      throw new LoteErro(502, `O Omie recusou: ${e.message}. Nada foi alterado.`);
+    }
+    if (resp && resp.cCodStatus != null && String(resp.cCodStatus) !== "0") {
+      await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "erro", resp.cCodStatus, resp.cDescStatus, usuarioId);
+      throw new LoteErro(502, `O Omie recusou: ${resp.cDescStatus || resp.cCodStatus}.`);
+    }
+    await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "ok", resp?.cCodStatus, resp?.cDescStatus, usuarioId);
+  }
+  // A cópia local acompanha já; a próxima sincronização confirma (ou desfaz,
+  // se o Omie não tiver gravado — aí o contrato volta a aparecer).
+  await pool.query(`UPDATE omie_contratos SET situacao = $2, atualizado_em = NOW() WHERE omie_codigo = $1`, [cod, SITUACAO_ENCERRADO]);
+  await pool.query(`DELETE FROM omie_contratos_ocultos WHERE omie_contrato = $1`, [cod]);
+  return { ok: true, numero: it.numero, ja_estava: antes === SITUACAO_ENCERRADO };
 }
 
 // ⚠️ GRAVA NO OMIE. `contratos` = os códigos que o Pedro viu na tela e
@@ -507,4 +612,4 @@ async function gerarBoleto(competencia, omieContrato, usuarioId) {
   }
 }
 
-module.exports = { gerarBoleto, montar, tirar, confirmar, liberar, conciliar, diaProposto, diaUtil, feriados, competenciaAtual, LoteErro, CONTAS };
+module.exports = { gerarBoleto, montar, tirar, ocultar, encerrar, _paraAlterar, confirmar, liberar, conciliar, diaProposto, diaUtil, feriados, competenciaAtual, LoteErro, CONTAS };

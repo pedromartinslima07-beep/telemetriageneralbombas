@@ -12701,6 +12701,8 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 .fl-pag .fl-tab input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #0d2775; vertical-align: middle; }
 .fl-pag .fl-tab .fl-num { font-weight: 650; }
 .fl-pag .fl-tab .fl-acao { width: 1%; text-align: right; white-space: nowrap; }
+.fl-pag .fl-tab .fl-acao .ls-bt + .ls-bt { margin-left: 4px; }
+.fl-pag .fl-tab .fl-acao .ls-bt.is-ghost[data-fl-encerrar]:not(:disabled) { color: #8a1010; }
 .fl-pag .fl-tab .fl-c-om { width: 110px; color: #3a4669; }
 .fl-pag .fl-tab tr.is-fora td { color: #56648a; }
 .fl-grupo td { padding: 8px 14px !important; background: #f4f6fa; font-size: 12.5px; font-weight: 650; color: #3a4669; }

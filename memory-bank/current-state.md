@@ -1676,3 +1676,9 @@ contratos virou página (Faturar), a lista de notas passou a ter as de
 contrato, e o A receber junta atrasados, a vencer e avisos. Sem migration;
 rota nova `GET /admin/financeiro/resumo`. No ar desde 30/11 (`f3aef97`).
 [Detalhe](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+### Lote: ocultar e encerrar no Omie (30/11/2026)
+
+"Ocultar" tira o contrato do lote só no sistema; "Encerrar no Omie" muda a
+situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
+112. [Detalhe](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).

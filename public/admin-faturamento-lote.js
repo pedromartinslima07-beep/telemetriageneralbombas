@@ -16,6 +16,11 @@
 // chamado pela Agenda, leva até lá. O total, os bancos e o "Faturar N" ficam
 // num rodapé grudado no fim da tela.
 //
+// RESOLVER SEM ABRIR O OMIE (30/11/2026, migration 112): "Ocultar" tira o
+// contrato da lista só no sistema; "Encerrar no Omie" muda a situação dele
+// lá para 99 (pede confirmação e exige OMIE_EMISSAO). Contrato com aviso de
+// nota em dobro chega DESMARCADO: só vai se o Pedro marcar.
+//
 // Só o admin (as rotas são masterAdminOnly).
 //
 // ⚠️ NADA DE CRASE DENTRO DOS TEMPLATES (ver CLAUDE.md).
@@ -59,8 +64,16 @@
       <td>${nome(i)}${contrato(i)}${i.estado === "erro" && i.mensagem ? `<span class="fl-msg">${ico("circle-x")}Da última vez: ${esc(i.mensagem)}</span>` : ""}${avisosDe(i)}</td>
       <td class="fl-c-om">${esc(i.banco || "—")}</td>
       <td class="fl-num">${moeda(i.valor)}</td>
-      <td class="fl-acao"><button type="button" class="ls-bt is-p is-ghost" data-fl-tirar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Tirar</button></td>
+      <td class="fl-acao">${ehDobro(i) ? resolver(i, { ocultar: false }) : ""}<button type="button" class="ls-bt is-p is-ghost" data-fl-tirar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Tirar</button></td>
     </tr>`;
+  }
+  // Ocultar (só no sistema) e Encerrar no Omie (grava lá; pede confirmação).
+  const ehDobro = i => (i.avisos || []).some(a => a.tipo === "dobro");
+  function resolver(i, { ocultar = true } = {}) {
+    const d = st.dados;
+    const enc = `<button type="button" class="ls-bt is-p is-ghost" data-fl-encerrar="${i.omie_codigo}" ${d.emissao_ligada && !d.rodando ? "" : "disabled title=\"Escrita no Omie desligada neste ambiente (OMIE_EMISSAO)\""}>Encerrar no Omie</button>`;
+    const oc = ocultar ? `<button type="button" class="ls-bt is-p is-ghost" data-fl-ocultar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""} title="Tira da lista só no sistema; o Omie não muda">Ocultar</button>` : "";
+    return oc + enc;
   }
   const grupo = (txt, cols = 5, cls = "") => `<tr class="fl-grupo ${cls}"><td colspan="${cols}">${txt}</td></tr>`;
 
@@ -153,9 +166,15 @@
       </section>
       ${tirados.length ? `<section class="fl-bloco"><h3 class="fl-h">Tirados do lote (${tirados.length})</h3>
         <table class="fl-tab"><tbody>${tirados.map(i => `<tr><td>${nome(i)}${contrato(i)}${avisosDe(i)}</td><td class="fl-num">${moeda(i.valor)}</td>
-          <td class="fl-acao"><button type="button" class="ls-bt is-p" data-fl-devolver="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Devolver</button></td></tr>`).join("")}</tbody></table></section>` : ""}
+          <td class="fl-acao">${resolver(i, { ocultar: false })}<button type="button" class="ls-bt is-p" data-fl-devolver="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Devolver</button></td></tr>`).join("")}</tbody></table></section>` : ""}
       ${fora.length ? `<section class="fl-bloco"><h3 class="fl-h">Fora do lote (${fora.length})</h3>
-        <table class="fl-tab"><tbody>${fora.map(i => `<tr class="is-fora"><td>${nome(i)}${contrato(i)}<span class="fl-msg">${ico("circle-slash")}${esc(i.motivo)}</span></td><td class="fl-num">${moeda(i.valor)}</td></tr>`).join("")}</tbody></table></section>` : ""}
+        <p class="fl-exp">Não é mais cliente? <b>Ocultar</b> tira daqui só no sistema; <b>Encerrar no Omie</b> muda a situação do contrato lá e ele para de aparecer.</p>
+        <table class="fl-tab"><tbody>${fora.map(i => `<tr class="is-fora"><td>${nome(i)}${contrato(i)}<span class="fl-msg">${ico("circle-slash")}${esc(i.motivo)}</span></td><td class="fl-num">${moeda(i.valor)}</td>
+          <td class="fl-acao">${i.motivo_tipo === "situacao" ? "" : resolver(i)}</td></tr>`).join("")}</tbody></table></section>` : ""}
+      ${(d.ocultos || []).length ? `<details class="fl-bloco fl-det"><summary class="fl-h">Ocultos do lote (${d.ocultos.length})</summary>
+        <p class="fl-exp">Tirados da lista só no sistema: no Omie continuam como estão. "Mostrar de novo" devolve ao lote.</p>
+        <table class="fl-tab"><tbody>${d.ocultos.map(i => `<tr class="is-fora"><td>${nome(i)}${contrato(i)}<span class="fl-sub">oculto${i.por ? " por " + esc(i.por) : ""}${i.ocultado_em ? " em " + esc(dataBr(i.ocultado_em)) : ""}${i.vigencia_fim ? " · vigência até " + esc(dataBr(i.vigencia_fim)) : ""}</span></td><td class="fl-num">${moeda(i.valor)}</td>
+          <td class="fl-acao"><button type="button" class="ls-bt is-p is-ghost" data-fl-mostrar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Mostrar de novo</button>${resolver(i, { ocultar: false })}</td></tr>`).join("")}</tbody></table></details>` : ""}
       ${feitos.length ? `<section class="fl-bloco is-ok"><h3 class="fl-h">Faturados pelo sistema (${feitos.length})</h3>
         <table class="fl-tab"><thead><tr><th>Prédio</th><th>Nota</th><th>Boleto</th><th class="fl-num">Valor</th></tr></thead>
         <tbody>${feitos.map(i => `<tr><td>${nome(i)}${contrato(i)}<span class="fl-sub">${i.enviado_em ? "em " + esc(new Date(i.enviado_em).toLocaleString("pt-BR")) : ""}${i.por ? " · " + esc(i.por) : ""}</span>${avisosDe(i)}</td>
@@ -211,8 +230,12 @@
     const antes = st.dados;
     st.dados = j;
     const noLote = j.itens.filter(i => i.estado === "entra" || i.estado === "erro").map(i => i.omie_codigo);
-    // Primeira carga: todos marcados. Depois: mantém as marcas de quem segue no lote.
-    st.marcados = !antes || !manterMarcas ? new Set(noLote) : new Set(noLote.filter(c => st.marcados.has(c) || !antes.itens.some(i => i.omie_codigo === c && (i.estado === "entra" || i.estado === "erro"))));
+    // Aviso de nota em dobro chega DESMARCADO (30/11/2026): só vai se marcar.
+    const dobro = new Set(j.itens.filter(ehDobro).map(i => i.omie_codigo));
+    const padrao = c => !dobro.has(c);
+    // Primeira carga: todos marcados, menos os de dobro. Depois: mantém as
+    // marcas de quem segue no lote; quem entrou agora segue o padrão.
+    st.marcados = !antes || !manterMarcas ? new Set(noLote.filter(padrao)) : new Set(noLote.filter(c => st.marcados.has(c) || (padrao(c) && !antes.itens.some(i => i.omie_codigo === c && (i.estado === "entra" || i.estado === "erro")))));
     desenhar();
     if (st.timer) clearTimeout(st.timer);
     if (j.rodando) st.timer = setTimeout(() => carregar(), 2000);
@@ -327,6 +350,25 @@
       const j = await json(resp);
       if (!resp.ok) st.erro = j.error || "O boleto não foi gerado.";
       else st.ok = j.ja_tinha ? `O título de ${quem} já tinha boleto no Omie (nosso nº ${j.nosso_numero || "—"}). Nada foi gerado.` : `Boleto de ${quem} gerado (nosso nº ${j.nosso_numero || "—"}).`;
+      return carregar();
+    }
+    const ocl = t.closest("[data-fl-ocultar]");
+    if (ocl) { ocl.disabled = true; return porItem("/agenda/faturamento/lote/ocultar", { omie_contrato: Number(ocl.dataset.flOcultar), ocultar: true }); }
+    const mos = t.closest("[data-fl-mostrar]");
+    if (mos) { mos.disabled = true; return porItem("/agenda/faturamento/lote/ocultar", { omie_contrato: Number(mos.dataset.flMostrar), ocultar: false }); }
+    const enc = t.closest("[data-fl-encerrar]");
+    if (enc) {
+      const cod = Number(enc.dataset.flEncerrar);
+      const it = st.dados.itens.find(x => x.omie_codigo === cod) || (st.dados.ocultos || []).find(x => x.omie_codigo === cod);
+      const quem = it ? `${it.numero || ""} (${it.condominio_nome || it.cliente || "sem nome"})` : "este contrato";
+      if (!confirm(`Encerrar no Omie o contrato ${quem}?\n\nA situação dele no Omie muda para "Cancelado" (99): ele deixa de ser faturado e some daqui. Para reativar, só pela tela do Omie.`)) return;
+      enc.disabled = true; enc.textContent = "Encerrando…";
+      st.erro = null; st.ok = null;
+      const resp = await post("/agenda/faturamento/lote/encerrar", { competencia: st.comp, omie_contrato: cod });
+      const j = await json(resp);
+      if (!resp.ok) st.erro = j.error || "O contrato não foi encerrado.";
+      else st.ok = j.ja_estava ? `O contrato ${j.numero || ""} já estava encerrado no Omie. A lista foi atualizada.` : `Contrato ${j.numero || ""} encerrado no Omie.`;
+      document.dispatchEvent(new CustomEvent("gb:faturou"));
       return carregar();
     }
     const lib = t.closest("[data-fl-liberar]");

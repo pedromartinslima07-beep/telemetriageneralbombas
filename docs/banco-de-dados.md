@@ -756,6 +756,36 @@ chamado P4 órfão do mês (senão ele fica no roteiro pedindo um serviço que j
 aconteceu); guardar o id permite reabri-lo. Chamado **com técnico** não entra
 nessa conta: ali o serviço está andando e a rota recusa com 409.
 
+## 112 — lote: ocultar e encerrar no Omie (30/11/2026)
+
+Fluxo em [omie-integracao.md](modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+✅ Teste (30/11/2026). ✅ **Produção** (30/11/2026, antes do push; conferida no `information_schema`).
+
+**`omie_contratos_ocultos`** — contrato tirado da lista do lote **só no
+sistema** ("Ocultar"). Tabela própria porque `omie_contratos` é refeita pela
+sincronização. Oculto sem história no mês não entra no lote nem na conta do
+retrato (`retratoDoMes`).
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `omie_contrato` | BIGINT PK | `omie_contratos.omie_codigo` (sem FK) |
+| `por_usuario` | INTEGER | FK `usuarios`, ON DELETE SET NULL |
+| `ocultado_em` | TIMESTAMPTZ | |
+
+**`omie_contratos_alteracoes`** — rastro de cada troca de situação de contrato
+que o sistema fez no Omie ("Encerrar no Omie", `AlterarContrato`).
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `id` | SERIAL PK | |
+| `omie_contrato` | BIGINT | índice |
+| `numero` | VARCHAR(40) | `cNumCtr` |
+| `situacao_antes` / `situacao_depois` | VARCHAR(4) | `cCodSit` (`10` ativo → `99`) |
+| `resultado` | VARCHAR(10) | `ok` · `erro` |
+| `omie_status` / `omie_mensagem` | VARCHAR(40) / TEXT | o que o Omie respondeu (ou o faultcode/mensagem da recusa) |
+| `por_usuario` | INTEGER | FK `usuarios`, ON DELETE SET NULL |
+| `criado_em` | TIMESTAMPTZ | |
+
 ## 111 — agenda: feito e exceção da série (27/11/2026)
 
 Fluxo em [agenda.md](modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).

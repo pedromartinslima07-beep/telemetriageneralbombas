@@ -13,6 +13,13 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
+> 🟢 **Lote: ocultar e encerrar no Omie (30/11/2026) — na main e no ar.**
+> Migration **112** ✅ em teste e produção (30/11, antes do push). "Ocultar" (só no
+> sistema), "Encerrar no Omie" (`AlterarContrato`, `cCodSit 99`; nunca chamado
+> de verdade) e o aviso de nota em dobro desmarcado. Joaquim Floriano volta a
+> ser cobrado direto pelo 2024/00099: encerrar o RPS 2026/00020. Ver
+> [omie-integracao.md](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
 > 🟢 **Financeiro pelo caminho do dinheiro (30/11/2026) — na main e no ar**
 > (`f3aef97`). Cinco abas (Visão geral · Faturar · Notas · A receber · A pagar) e
 > o mês; o lote dos contratos virou página; notas de contrato na lista; a

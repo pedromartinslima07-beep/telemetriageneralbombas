@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 112 | lote_ocultos_encerrar | tabelas **`omie_contratos_ocultos`** ("Ocultar do lote", só no sistema) e **`omie_contratos_alteracoes`** (rastro do "Encerrar no Omie"). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; conferida no `information_schema`). Ver a entrada de 30/11/2026 abaixo |
 | 111 | agenda_ocorrencias | tabelas **`compromisso_ocorrencias`** (o que muda numa vez só da série, achada pelo início original, e o feito de qualquer compromisso) e **`agenda_feitos`** (feito do retorno de O.S. e do contrato). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 107 | guias_emissores | `guias_tributos.emissor_chave` (quem cobra: `cnpj:` / `arr:` / `bol:`) e a tabela **`guias_emissores`** (fornecedor/categoria/conta do Omie por emissor, para conta que não é tributo). ✅ **Aplicada em teste e em produção em 24/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 24/11/2026 abaixo |
 | 090 | nota_fiscal_omie | `orcamento_linhas.natureza` (`servico`/`peca`/NULL); em `orcamentos`: `nota_tipo`, `nota_status`, `nota_numero`, `nota_url`, `nota_valor`, `nota_erro`, `nota_solicitada_em`, `nota_emitida_em`, `nota_emitida_por` (SET NULL), `omie_os_codigo`; `condominios.omie_cliente_codigo`. **Aplicada em teste em 17/11/2026. ⏳ Falta produção — rodar ANTES do push** (o GET da lista de orçamentos lê as colunas novas). Ver a entrada de 17/11/2026 abaixo |
@@ -19238,3 +19239,22 @@ Pedido do Pedro: não achou como emitir as notas dos contratos e pediu a tela
   tela no banco de teste (computador e celular).
 - `admin.css?v=418`, `admin-financeiro.js?v=7`, `admin-faturamento-lote.js?v=6`,
   `admin-cobranca.js?v=4`, `admin-guias.js?v=4`.
+
+## 2026-11-30 — Lote: ocultar, encerrar no Omie e dobro desmarcado
+
+`src/services/omie.service.js` (`consultarContrato`, `alterarContrato`),
+`src/services/omie-lote.service.js` (`ocultar`, `encerrar`, `ocultos` no
+`montar`), `src/services/omie-faturamento.service.js` (oculto fora do
+retrato), `src/routes/agenda.routes.js`, `public/admin-faturamento-lote.js`,
+`public/admin.css`, `public/admin.html`; **migration 112**. Pedido do Pedro:
+Iconyc e Praça 144 não são mais clientes e aparecem todo mês no "Fora do
+lote" — resolver sem abrir o Omie. Detalhe em
+[modulos/omie-integracao.md](modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
+- **Ocultar** (só no sistema) e **Encerrar no Omie** (`AlterarContrato` com
+  `cCodSit: "99"`, contrato inteiro de volta) nas linhas do lote.
+- Contrato com aviso de **nota em dobro** chega desmarcado.
+- Rotas `POST /agenda/faturamento/lote/ocultar` e `/encerrar`.
+- `omie-lote.test.js` 60/60; `agenda` 49/49, `lote-avisos-preventiva` 28/28,
+  `omie-contratos` 22/22, `omie-cobranca` 27/27, `painel-novo` 35/35.
+- `admin.css?v=419`, `admin-faturamento-lote.js?v=7`.

@@ -384,6 +384,22 @@ router.post("/faturamento/lote/boleto", masterAdminOnly, painelNovoOnly, async (
   catch (err) { _loteErro(res, err, "boleto"); }
 });
 
+// POST /agenda/faturamento/lote/ocultar { omie_contrato, ocultar }
+// Só no sistema: tira (ou devolve) o contrato da lista do lote. Migration 112.
+router.post("/faturamento/lote/ocultar", masterAdminOnly, painelNovoOnly, async (req, res) => {
+  const b = req.body || {};
+  try { res.json(await lote.ocultar(b.omie_contrato, b.ocultar !== false, req.user.id)); }
+  catch (err) { _loteErro(res, err, "ocultar"); }
+});
+
+// POST /agenda/faturamento/lote/encerrar { competencia, omie_contrato }
+// ⚠️ GRAVA NO OMIE: muda a situação do contrato para 99 (AlterarContrato).
+router.post("/faturamento/lote/encerrar", masterAdminOnly, painelNovoOnly, async (req, res) => {
+  const b = req.body || {};
+  try { res.json(await lote.encerrar(String(b.competencia || ""), b.omie_contrato, req.user.id)); }
+  catch (err) { _loteErro(res, err, "encerrar"); }
+});
+
 // POST /agenda/faturamento/lote/liberar { competencia, omie_contrato }
 router.post("/faturamento/lote/liberar", masterAdminOnly, painelNovoOnly, async (req, res) => {
   const b = req.body || {};

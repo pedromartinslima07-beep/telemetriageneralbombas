@@ -441,11 +441,13 @@ contrato, preventivas e Omie não vêm, e mexer num compromisso sem chamado dá
 | POST | `/agenda/feitos` | `{ fonte: "retorno"\|"contrato", ref_id, concluido }`: feito do retorno de O.S. e do contrato terminando. Operador só `retorno` |
 | GET | `/agenda/faturamento?competencia=AAAA-MM` | retrato do faturamento dos contratos do Omie |
 | POST | `/agenda/faturamento/atualizar` | copia de novo do Omie (intervalo mínimo 2 min) |
-| GET | `/agenda/faturamento/lote?competencia=AAAA-MM` | o lote do mês (migration 097): `itens` com `estado` (`entra`, `tirado`, `fora` + `motivo`/`motivo_tipo`, `enviando`, `faturado`, `erro`, `incerto`), `resumo`, `dia_proposto`, `dia_configurado`, `emissao_ligada`, `rodando` |
+| GET | `/agenda/faturamento/lote?competencia=AAAA-MM` | o lote do mês (migration 097): `itens` com `estado` (`entra`, `tirado`, `fora` + `motivo`/`motivo_tipo`, `enviando`, `faturado`, `erro`, `incerto`), `ocultos` (migration 112), `resumo`, `dia_proposto`, `dia_configurado`, `emissao_ligada`, `rodando` |
 | POST | `/agenda/faturamento/lote/tirar` | `{ competencia, omie_contrato, tirar }`: tira do lote (ou devolve); 409 se já foi enviado |
 | POST | `/agenda/faturamento/lote/confirmar` | ⚠️ **grava no Omie**. `{ competencia, contratos, valor_total }` → 202 e o envio segue (um `FaturarContrato` por vez; a tela acompanha pelo GET). 503 sem `OMIE_EMISSAO=1`; 409 se a lista ou o total não batem com o lote de agora, ou se já há lote rodando; 400 fora do mês corrente; 502 se o Omie não diz quem está pendente |
 | POST | `/agenda/faturamento/lote/boleto` | ⚠️ **grava no Omie**. `{ competencia, omie_contrato }`: gera o boleto do título que saiu sem boleto (antes pergunta ao Omie se já tem; se tem, só guarda: `ja_tinha`). 503 sem `OMIE_EMISSAO=1`; 409 se já tem boleto, foi pago/cancelado ou o pedido está em andamento; 502 recusa do Omie; 504 sem resposta |
 | POST | `/agenda/faturamento/lote/liberar` | `{ competencia, omie_contrato }`: o `incerto` sem nota volta ao lote |
+| POST | `/agenda/faturamento/lote/ocultar` | `{ omie_contrato, ocultar }` (migration 112): tira o contrato da lista do lote **só no sistema** (vai para `ocultos` no GET) ou devolve (`ocultar: false`). O Omie não muda |
+| POST | `/agenda/faturamento/lote/encerrar` | ⚠️ **grava no Omie** (migration 112). `{ competencia, omie_contrato }`: lê o contrato (`ConsultarContrato`) e devolve ele inteiro pelo `AlterarContrato` com `cCodSit: "99"`, sem os campos que o Omie calcula. A cópia local vira 99 e o contrato some do lote. Cada tentativa vai para `omie_contratos_alteracoes`. 503 sem `OMIE_EMISSAO=1`; 409 com lote rodando ou faturamento em andamento no mês; 502 recusa do Omie (nada muda aqui) → `{ ok, numero, ja_estava }` |
 
 ## Assinatura de contratos
 

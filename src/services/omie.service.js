@@ -151,6 +151,24 @@ async function faturarContrato(nCodCtr) {
   return chamar("servicos/contratofat/", "FaturarContrato", { nCodCtr });
 }
 
+// ── Cadastro do contrato (servicos/contrato/, lido na doc 30/11/2026) ───────
+// Não existe "EncerrarContrato": a situação muda pelo AlterarContrato, com
+// `cabecalho.cCodSit` ("00" em elaboração · "10" ativo · "90" suspenso ·
+// "99" cancelado/encerrado). A doc não diz se o Alterar aceita só o campo
+// que muda — o exemplo manda o contrato inteiro —, então quem encerra lê o
+// contrato com o Consultar e devolve ele todo (omie-lote.service.encerrar).
+
+// Só leitura: o contrato inteiro ({ cabecalho, itensContrato, infAdic, ... }).
+async function consultarContrato(nCodCtr) {
+  const j = await chamar("servicos/contrato/", "ConsultarContrato", { contratoChave: { nCodCtr } });
+  return j.contratoCadastro || j;
+}
+
+// ⚠️ GRAVA NO OMIE. Devolve `{ nCodCtr, cCodStatus, cDescStatus }`.
+async function alterarContrato(contratoCadastro) {
+  return chamar("servicos/contrato/", "AlterarContrato", contratoCadastro);
+}
+
 // ── Boleto do título (financas/contareceberboleto/, lido na doc 20/11/2026) ──
 // `nCodTitulo` = codigo_lancamento_omie do ListarContasReceber. A resposta
 // traz cNumBoleto, cNumBancario (o nosso número), dDtEmBol, cCodBarras e
@@ -353,6 +371,8 @@ module.exports = {
   nfsePorOs,
   contratosPendentesDeFaturar,
   faturarContrato,
+  consultarContrato,
+  alterarContrato,
   listarContasReceber,
   obterBoleto,
   gerarBoleto,

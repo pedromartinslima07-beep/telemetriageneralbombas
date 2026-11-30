@@ -296,6 +296,50 @@ encerrar o 2024/00099 no Omie) e nenhuma preventiva sem contrato.
   faturar antes ou depois da data proposta. Sem a confirmação, nada sai.
 - Notas por prédio na página dele (contrato e avulsas), com o link do PDF.
 
+### 2c. Resolver sem abrir o Omie: ocultar e encerrar ✅ no código (30/11/2026, migration 112)
+
+Pedido do Pedro olhando o Financeiro → Faturar: Iconyc (2024/00088 e 00072) e
+Praça 144 (2024/00080 e 00105) **não são mais clientes**, mas seguem com
+situação 10 no Omie (vigência vencida em 2025) e aparecem todo mês em "Fora
+do lote". *"Seria bom ter como resolver elas."*
+
+- **Ocultar** (só no sistema): o contrato sai da lista e vai para "Ocultos do
+  lote (N)", com "Mostrar de novo". O Omie não muda; também sai da conta do
+  retrato do mês. Rota `POST /agenda/faturamento/lote/ocultar`.
+- **Encerrar no Omie** (⚠️ grava lá; pede confirmação; exige `OMIE_EMISSAO=1`):
+  a API **não tem método de encerrar** (`servicos/contrato/` tem Incluir,
+  Alterar, Upsert, Consultar, Listar e ExcluirItem — doc lida em 30/11/2026).
+  A situação é o `cabecalho.cCodSit`: `00` em elaboração, `10` ativo, `90`
+  suspenso, `99` cancelado. A doc **não diz se o Alterar aceita só o campo
+  que muda** (o exemplo manda o contrato inteiro), então o sistema lê o
+  contrato (`ConsultarContrato`, conferido só leitura no 2024/00088 em
+  30/11) e devolve ele **igual**, só com `cCodSit: "99"` e sem o que o Omie
+  calcula (`infoCadastro`, `nValTotMes`, `valorTotal`/`valorDed` do item,
+  `valorISS`/`valorPIS`). Resposta com `cCodStatus` diferente de `"0"` ou
+  falha = nada muda aqui. Deu certo: a cópia local vira 99 na hora (a
+  sincronização seguinte confirma; se o Omie não tiver gravado, o contrato
+  volta a aparecer). Toda tentativa fica em `omie_contratos_alteracoes`.
+  Rota `POST /agenda/faturamento/lote/encerrar`.
+- Onde aparecem: "Fora do lote" (Ocultar + Encerrar), "Tirados", "Ocultos" e
+  a linha com aviso de **nota em dobro** (Encerrar, para o contrato que
+  sobra).
+- **Aviso de nota em dobro chega DESMARCADO** no lote: só vai se o Pedro
+  marcar. "Marcar todos" marca também.
+- ⚠️ **Nunca chamado de verdade.** O primeiro "Encerrar no Omie" é real (o
+  Omie não tem ambiente de teste): fazer num dos quatro antigos e conferir no
+  Omie que a situação mudou e os itens ficaram iguais.
+- Testes: `omie-lote.test.js` 60/60 (Omie simulado: o payload vai inteiro com
+  99 e sem os calculados; recusa não muda nada e fica registrada; 503 sem
+  `OMIE_EMISSAO`; ocultar e devolver; 403 para gerente).
+
+**Bradesco Joaquim Floriano (Pedro, 30/11/2026):** o prédio **volta a ser
+cobrado direto** pelo contrato **2024/00099**, e não mais pelo RPS
+(2026/00020). Isso **inverte** a nota de 27/11 (que mandava encerrar o
+2024/00099). Em novembro o RPS já tem nota, então o 2024/00099 **não deve ir**
+neste mês (o aviso de dobro está certo). Para dezembro: encerrar o
+**2026/00020 (RPS)** — pela linha dele no lote, quando aparecer com o aviso
+de dobro, ou no Omie.
+
 ### 3. Contas a receber: quem pagou, quem atrasou
 
 > **A cobrança dos atrasados ✅ no código (23/11/2026, migration 099).**

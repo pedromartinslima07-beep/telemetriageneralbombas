@@ -1171,6 +1171,10 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Commit e push na main (`f3aef97`, 30/11/2026); sem migration
 - [ ] Ver com títulos reais em produção e a primeira leva faturada pelo sistema
   (`OMIE_EMISSAO=1`): a confirmação "Sim, faturar" no rodapé não foi vista
+- [x] Ocultar do lote e Encerrar no Omie; dobro chega desmarcado ✅ (teste, Omie simulado; migration 112)
+- [x] 112 em produção (30/11/2026, antes do push) ✅
+- [ ] Primeiro "Encerrar no Omie" de verdade num dos antigos (Iconyc/Praça 144), conferindo no Omie
+- [ ] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099)
 - Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
 
 ## Backlog futuro (ideias não-MVP já mapeadas)

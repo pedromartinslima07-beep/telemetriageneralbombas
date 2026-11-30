@@ -217,6 +217,8 @@ async function retratoDoMes(competencia) {
           ORDER BY emitida_em LIMIT 1
        ) n ON TRUE
       WHERE c.situacao = '10'
+        -- oculto do lote à mão (migration 112) não é esperado, salvo se teve nota
+        AND (n.numero_nfse IS NOT NULL OR NOT EXISTS (SELECT 1 FROM omie_contratos_ocultos o WHERE o.omie_contrato = c.omie_codigo))
       ORDER BY (n.numero_nfse IS NULL) DESC, c.numero`,
     [competencia]
   ), ultimaSincronizacao()]);
