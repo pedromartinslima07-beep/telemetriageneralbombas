@@ -931,6 +931,16 @@ visita, a O.S. pelas quatro etapas até finalizar (OS-2026-0058), o "conferir"
 com tipo faltando levando à etapa Serviço, e as três rotas por HTTP.
 ⚠️ **Exige APK novo.**
 
+## "Corrigir a O.S." — a devolução do escritório (30/11/2026)
+
+O escritório devolve uma O.S. finalizada com um motivo (migration 115). O
+chamado fechado volta para a aba Hoje com o selo "Corrigir a O.S.", e o botão
+do detalhe abre uma folha com o motivo e a descrição atual para reescrever
+(`abrirCorrigirOS` em `app.js`). Mesmo desenho da nova assinatura: precisa de
+sinal, e grava só as observações. ⚠️ **Exige APK novo**; até lá o técnico usa
+o `/app/` pela web. Fluxo completo em
+[ordens-servico.md](ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
 ## A tela de fim de O.S. (01/09/2026)
 
 `mostrarOSSucesso()` (`app/public/app.js`) troca o conteúdo de `#osSections`

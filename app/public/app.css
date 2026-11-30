@@ -1357,6 +1357,9 @@ body:has(.screen-auth[data-active])::before { display: none; }
 }
 .os-conf-quem { font-size: 14px; color: var(--text); }
 .os-conf-body .btn { width: 100%; }
+/* Corrigir a O.S. devolvida (115). */
+.os-corr-rot { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 4px; }
+.os-corr-erro { font-size: 13px; color: var(--danger, #ff5a4d); }
 
 /* Header back button */
 .header-back {

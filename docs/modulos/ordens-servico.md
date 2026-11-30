@@ -187,6 +187,39 @@ hora do serviço. Enquanto o pedido está aberto, o e-mail ao cliente espera.
 
 Prova: `scripts/testes/assinatura-em-branco.test.js` (39 checagens).
 
+### Devolver ao técnico para corrigir (migration 115)
+
+Nasceu em 30/11/2026: um técnico finalizou as O.S. do dia sem descrever o que
+fez, e o pedido de nova assinatura era a única porta de volta para ele. A
+devolução tem a mesma forma: a O.S. finalizada continua só leitura, e o
+escritório abre uma porta estreita para uma O.S. específica.
+
+1. Na ficha da O.S. (admin novo e legado), **"Devolver ao técnico para
+   corrigir"** abre o campo do motivo, que já vem com "Escreva o que foi feito
+   no serviço (observações)." selecionado. `POST /:id/devolver` (gestão) grava
+   `correcao_pedida_em`, `correcao_motivo` e `correcao_pedida_por`. A ficha
+   mostra a caixa "Devolvida ao técnico em …" com o motivo e "Cancelar
+   devolução" (`DELETE /:id/devolver`), e o botão "Enviar ao cliente" some.
+2. O chamado **fechado** volta para a aba **Hoje** do técnico com o selo
+   **"Corrigir a O.S."**, e o detalhe mostra o botão. Se assinatura e correção
+   estiverem pedidas ao mesmo tempo, a correção vem primeiro.
+3. O técnico lê o motivo e reescreve **só a descrição do que foi feito**, que
+   já vem preenchida com a atual. **Precisa de sinal**, pelo mesmo motivo da
+   assinatura.
+4. `PUT /:id/correcao` grava só `observacoes` (mínimo de 10 caracteres, a
+   mesma regra do `/finalizar`), limpa `correcao_pedida_em`, marca
+   `correcao_feita_em` e chama `invalidarPdfOS`. O técnico **só passa com
+   devolução aberta**; admin e gerente passam sempre; operador nunca.
+
+O que a porta **não** abre: peças, tipos de serviço, horários, fotos. Isso o
+admin corrige pelo Editar da ficha, como antes. Enquanto a devolução está
+aberta, `enviar-email` e o lote recusam a O.S. com o motivo (mesmo lugar da
+trava da assinatura, `_assinaturaImpedeEnvio`).
+
+⚠️ **O lado do técnico mora em `app/public/app.js`**: no APK só chega com APK
+novo. Até lá, o técnico corrige pelo app na web (`/app/` do mesmo domínio,
+entrando com o login dele) — a rota já está no ar com o backend.
+
 Uploads servidos em `/uploads` (estático, cacheável). Regerar PDFs em lote:
 `scripts/regenerar-pdfs-os.js`.
 

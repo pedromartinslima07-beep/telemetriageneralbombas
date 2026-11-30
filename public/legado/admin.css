@@ -7778,6 +7778,21 @@ body.role-viewer .viewer-only-hide-inline {
   font-size: 12px;
   font-weight: 600;
 }
+/* Devolver ao técnico para corrigir (115). O admin novo usa a .os-aviso
+   dele; aqui ela não existia, então a caixa nasce com os tokens do legado. */
+.os-aviso {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  color: var(--text);
+  font-size: 13px;
+}
+.os-aviso strong { font-size: 14px; }
+.os-devolver-form textarea { width: 100%; margin-top: 4px; }
 /* Pedir de novo uma assinatura que parece boa é exceção (a da 0138 era um
    "V" e ficava em dúvida): o botão fica discreto até haver motivo. */
 .os-assin-link {

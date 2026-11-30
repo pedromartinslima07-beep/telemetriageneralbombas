@@ -14,6 +14,19 @@ telemetria, o WhatsApp e o telefone abrem, decide o que pede alguém agora e
 despacha. Substituiu o painel admin com itens escondidos — o destino do
 `operador` no login mudou em 27/08/2026 (`public/login.js`, `PAINEL_POR_ROLE`).
 
+### O operador não fica no admin (30/11/2026)
+
+Mudar o destino do login não bastou: o `/admin/painel` não conferia o perfil,
+e o admin legado ainda tem o modo operador (`_isOperador`, menu lateral com
+itens escondidos). Quem chegava por favorito antigo, ícone instalado antes de
+27/08, autocompletar do navegador ou pelo link do e-mail de orçamento
+respondido (`/admin/painel?orcamento=N`) caía nele — e a queixa chegava como
+"minha tela mudou". Hoje `public/painel-escolha.js`, que roda síncrono no
+`<head>` das duas versões do admin, lê o role do token e faz `location.replace`
+para `/operador/painel`, ou para Aprovados quando o link traz `?orcamento=`.
+É só o desvio de tela; quem barra continua sendo a API. O código `_isOperador`
+do admin ficou — ninguém mais chega nele, mas removê-lo é outra decisão.
+
 Arquivos: `public/operador.html` · `public/operador.css` · `public/operador.js`
 · `src/routes/operador.routes.js`.
 

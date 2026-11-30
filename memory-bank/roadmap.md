@@ -1094,6 +1094,17 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [ ] Escritório ver a versão do app de cada técnico (gravar no backend)
 - Ver [app-mobile.md](../docs/modulos/app-mobile.md#a-estrutura-nova-do-app-26112026)
 
+## Devolver a O.S. ao técnico para corrigir (30/11/2026)
+
+- [x] Devolver com motivo na ficha (admin novo e legado), "Corrigir a O.S." no
+  app, envio travado enquanto aberta ✅ (teste no banco de teste)
+- [x] Migration 115 em teste ✅
+- [x] Migration 115 em produção (30/11/2026, antes do push) ✅
+- [x] Push (30/11/2026) ✅
+- [ ] APK novo com o "Corrigir a O.S." (até lá, `/app/` pela web)
+- [ ] Depois de usar: decidir se a porta abre também fotos e resultado
+- Ver [ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115)
+
 ## Orçamento de limpeza com robô aspirador (26/11/2026)
 
 - [x] Método da limpeza (Manual | Robô aspirador) no orçamento de limpeza e

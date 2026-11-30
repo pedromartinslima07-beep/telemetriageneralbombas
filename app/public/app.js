@@ -496,7 +496,8 @@ function filtroDaTab(c) {
   //
   // "Próximos" saiu em 26/11/2026: era um provisório que repetia os abertos de
   // Hoje. O que vem pela frente é o roteiro de preventivas, na aba Mês.
-  if (TC.tab === "hoje") return chEmAberto(c.status) || !!c.os_assinatura_refazer_em;
+  // Idem para a O.S. que o escritório devolveu para corrigir (115).
+  if (TC.tab === "hoje") return chEmAberto(c.status) || !!c.os_assinatura_refazer_em || !!c.os_correcao_pedida_em;
   if (TC.tab === "historico") return c.status === "fechado";
   return true;
 }
@@ -955,6 +956,8 @@ function renderCardChamado(c) {
         <div class="ch-row-mob-pills">
           ${aguardando
             ? `<span class="ch-st ch-st-aguardando">Aguardando envio</span>`
+            : c.os_correcao_pedida_em
+              ? `<span class="ch-st ch-st-assinatura">Corrigir a O.S.</span>`
             : c.os_assinatura_refazer_em
               ? `<span class="ch-st ch-st-assinatura">Recolher assinatura</span>`
               : c.status === "aberto"
@@ -1622,6 +1625,19 @@ function configurarCTA(c) {
     // O escritório pediu nova assinatura desta O.S. (088): é a única ação que
     // um chamado fechado ainda oferece. Ver `abrirRecolherAssinatura`.
     const osF = c.ordem_servico;
+    // A O.S. devolvida para corrigir (115) vem antes da assinatura: as duas
+    // podem estar pedidas ao mesmo tempo, e uma de cada vez cabe no botão.
+    if (osF && osF.finalizada_em && osF.correcao_pedida_em) {
+      bar.hidden = false;
+      bar.style.display = "";
+      document.getElementById("tdCtaBtnSec")?.remove();
+      lbl.textContent = "Corrigir a O.S.";
+      btn.className = "btn btnAccent btn-lg";
+      btn.style = "";
+      btn.disabled = false;
+      btn.onclick = () => abrirCorrigirOS(c);
+      return;
+    }
     if (osF && osF.finalizada_em && osF.assinatura_refazer_em) {
       bar.hidden = false;
       bar.style.display = "";
@@ -5007,6 +5023,73 @@ async function abrirRecolherAssinatura(c) {
       dizer(ehFalhaDeRede(err)
         ? "Sem sinal agora. A assinatura continua na tela — tente salvar de novo quando o sinal voltar."
         : "Não foi possível salvar: " + err.message);
+    }
+  });
+}
+
+// ---- Corrigir a O.S. devolvida pelo escritório (115, 30/11/2026) ----
+// A O.S. já foi finalizada, e o escritório a devolveu com um motivo (o caso
+// que criou isto: O.S. do dia inteiro sem a descrição do que foi feito). O
+// técnico lê o motivo e reescreve SÓ as observações; o PUT grava só isso.
+//
+// ⚠️ PRECISA DE SINAL, pelo mesmo motivo da nova assinatura: correção de O.S.
+// fechada esperando no aparelho sem ninguém saber é a pendência invisível que
+// isto existe para acabar. Sem rede, o texto fica na tela e ele tenta de novo.
+function abrirCorrigirOS(c) {
+  const os = c.ordem_servico;
+  if (!os) return;
+  document.getElementById("osCorrigirSheet")?.remove();
+
+  const sheet = document.createElement("div");
+  sheet.id = "osCorrigirSheet";
+  sheet.className = "os-foto-src-sheet";
+  sheet.innerHTML = `
+    <div class="os-foto-src-backdrop"></div>
+    <div class="os-foto-src-body os-conf-body" role="dialog" aria-labelledby="osCorrTitulo">
+      <div class="os-conf-titulo" id="osCorrTitulo">Corrigir a ${escapeHtml(os.numero || "O.S.")}</div>
+      <div class="os-conf-sub">O escritório devolveu esta O.S.${os.correcao_motivo ? ": " + escapeHtml(os.correcao_motivo) : "."}</div>
+      <label class="os-corr-rot" for="osCorrObs">O que foi feito no serviço</label>
+      <textarea class="os-textarea" id="osCorrObs" rows="6" maxlength="5000"
+        placeholder="Ex.: troquei a boia da caixa superior e testei o liga/desliga da bomba 1.">${escapeHtml(os.observacoes || "")}</textarea>
+      <div class="os-corr-erro" id="osCorrErro" hidden></div>
+      <button type="button" class="btn btnAccent btn-lg" id="osCorrSalvar">Enviar correção</button>
+      <button type="button" class="btn btn-lg" id="osCorrCancelar">Cancelar</button>
+    </div>`;
+  document.body.appendChild(sheet);
+
+  const fechar = () => sheet.remove();
+  const erroEl = sheet.querySelector("#osCorrErro");
+  const dizer = (msg) => { erroEl.textContent = msg; erroEl.hidden = !msg; };
+  sheet.querySelector(".os-foto-src-backdrop").addEventListener("click", fechar);
+  sheet.querySelector("#osCorrCancelar").addEventListener("click", fechar);
+
+  const btnSalvar = sheet.querySelector("#osCorrSalvar");
+  btnSalvar.addEventListener("click", async () => {
+    const obs = sheet.querySelector("#osCorrObs").value.trim();
+    if (obs.length < OS_OBS_MIN) {
+      dizer(`Descreva o que foi feito (pelo menos ${OS_OBS_MIN} caracteres).`);
+      return;
+    }
+    dizer("");
+    btnSalvar.disabled = true;
+    try {
+      if (!IS_DEMO) {
+        await api(`/ordens-servico/${os.id}/correcao`, { method: "PUT", body: { observacoes: obs } });
+      }
+      fechar();
+      os.correcao_pedida_em = null;
+      os.observacoes = obs;
+      const naLista = (TC.chamados || []).find((x) => x.id === c.id);
+      if (naLista) naLista.os_correcao_pedida_em = null;
+      configurarCTA(c);
+      showAlert(document.getElementById("tdAlert"),
+        `Correção da ${os.numero || "O.S."} enviada ao escritório.`, "success");
+      if (typeof carregarMeusChamados === "function") carregarMeusChamados(true);
+    } catch (err) {
+      btnSalvar.disabled = false;
+      dizer(ehFalhaDeRede(err)
+        ? "Sem sinal agora. O texto continua aqui — tente enviar de novo quando o sinal voltar."
+        : "Não foi possível enviar: " + err.message);
     }
   });
 }

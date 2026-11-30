@@ -11817,7 +11817,9 @@ function _osAtualizarBotoesHeader() {
     // onde mandar o cliente). Rascunho não sai daqui.
     const podeDocumento = Boolean(_osSelecionada && _osSelecionada.finalizada_em);
     btnPdf.style.display = podeDocumento ? "inline-flex" : "none";
-    if (btnEmail) btnEmail.style.display = podeDocumento ? "inline-flex" : "none";
+    // Devolvida ao técnico (115): o backend recusa o envio; aqui nem oferece.
+    const devolvida = Boolean(_osSelecionada && _osSelecionada.correcao_pedida_em);
+    if (btnEmail) btnEmail.style.display = podeDocumento && !devolvida ? "inline-flex" : "none";
   }
 }
 
@@ -12012,8 +12014,30 @@ function _osRenderView(os) {
     os.chamado_id ? linha("Chamado", `<button type="button" class="os-link" data-os-ficha-chamado="${os.chamado_id}">#${os.chamado_id}, abrir</button>`) : "",
   ].join("");
 
+  // DEVOLVER AO TÉCNICO PARA CORRIGIR (115, 30/11/2026). A O.S. finalizada
+  // sem a descrição do que foi feito não pode ir ao cliente; daqui o
+  // escritório devolve com o motivo, e o chamado volta para a aba Hoje do
+  // técnico com "Corrigir a O.S.". Ele reescreve só as observações; o resto o
+  // admin corrige pelo Editar. Enquanto está aberta, o envio fica travado.
+  let devolucao = "";
+  if (os.finalizada_em && os.correcao_pedida_em) {
+    devolucao = `
+      <div class="os-aviso os-devolvida">
+        <strong>Devolvida ao técnico em ${_osFmtData(os.correcao_pedida_em)}</strong>
+        ${os.correcao_motivo ? `<span>O que pedimos: ${_waEscaparHtml(os.correcao_motivo)}</span>` : ""}
+        <span>Ela não vai ao cliente até ele corrigir no app.</span>
+        ${assinGestao ? `<div class="os-assin-aviso"><button class="btn btn-sm" type="button" id="osBtnCancelarDevolucao">Cancelar devolução</button></div>` : ""}
+      </div>`;
+  } else if (os.finalizada_em && assinGestao) {
+    devolucao = `
+      <div class="os-assin-aviso os-devolver" id="osDevolverSlot">
+        <button class="btn btn-sm" type="button" id="osBtnDevolver">Devolver ao técnico para corrigir</button>
+        ${os.correcao_feita_em ? `<span class="os-muted">Corrigida pelo técnico em ${_osFmtData(os.correcao_feita_em)}.</span>` : ""}
+      </div>`;
+  }
+
   const aviso = os.finalizada_em
-    ? ""
+    ? devolucao
     : `<div class="os-aviso">
         <strong>O técnico ainda não finalizou esta O.S.</strong>
         <span>${os.chegada_em ? `Ele chegou ao prédio em ${_osFmtData(os.chegada_em)}.` : "Ele ainda não registrou a chegada."} O documento só pode ser enviado ao cliente depois de finalizado no app.</span>
@@ -12136,6 +12160,59 @@ async function _osPedidoAssinatura(id, pedir) {
   }
 }
 
+// Devolver ao técnico (115): troca o botão pelo campo do motivo, na própria
+// ficha. O motivo é o que o técnico lê no app, então vai em voz alta.
+function _osAbrirDevolver(id) {
+  const slot = document.getElementById("osDevolverSlot");
+  if (!slot) return;
+  slot.outerHTML = `
+    <div class="os-aviso os-devolver-form" id="osDevolverForm">
+      <strong>O que o técnico precisa corrigir?</strong>
+      <span>Ele lê isto no app e só consegue reescrever a descrição do que foi feito. Peças, tipos e horários você corrige pelo Editar.</span>
+      <textarea class="input" id="osDevolverMotivo" rows="3" maxlength="500">Escreva o que foi feito no serviço (observações).</textarea>
+      <span class="os-assin-alerta" id="osDevolverErro" hidden></span>
+      <div class="os-assin-aviso">
+        <button class="btn btn-sm btnAccent" type="button" id="osDevolverConfirmar">Devolver</button>
+        <button class="btn btn-sm" type="button" id="osDevolverCancelar">Cancelar</button>
+      </div>
+    </div>`;
+  const ta = document.getElementById("osDevolverMotivo");
+  ta.focus();
+  ta.select();
+  document.getElementById("osDevolverCancelar").addEventListener("click", () => _osRenderModal());
+  document.getElementById("osDevolverConfirmar").addEventListener("click", async (e) => {
+    const motivo = ta.value.trim();
+    const erro = document.getElementById("osDevolverErro");
+    if (motivo.length < 5) {
+      erro.textContent = "Escreva o que o técnico precisa corrigir.";
+      erro.hidden = false;
+      return;
+    }
+    e.currentTarget.disabled = true;
+    const ok = await _osDevolucao(id, motivo);
+    if (!ok) e.currentTarget.disabled = false;
+  });
+}
+
+// motivo = texto → devolve; motivo = null → cancela a devolução.
+async function _osDevolucao(id, motivo) {
+  try {
+    const r = await fetch(`/ordens-servico/${id}/devolver`, {
+      method: motivo ? "POST" : "DELETE",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: motivo ? JSON.stringify({ motivo }) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+    if (_osSelecionadaId === id) await abrirOSDetalhe(id);
+    return true;
+  } catch (err) {
+    console.error("[os] devolução:", err);
+    alert("Não foi possível " + (motivo ? "devolver" : "cancelar a devolução") + ": " + err.message);
+    return false;
+  }
+}
+
 function _osBindViewEventos() {
   if (_osSelecionada?.tem_assinatura && !_osSelecionada.assinatura_b64) {
     _osCarregarAssinatura(_osSelecionada.id);
@@ -12148,6 +12225,11 @@ function _osBindViewEventos() {
   document.getElementById("osBtnCancelarPedidoAssin")?.addEventListener("click", (e) => {
     e.currentTarget.disabled = true;
     _osPedidoAssinatura(osId, false);
+  });
+  document.getElementById("osBtnDevolver")?.addEventListener("click", () => _osAbrirDevolver(osId));
+  document.getElementById("osBtnCancelarDevolucao")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    await _osDevolucao(osId, null);
   });
 
   // Peças da O.S. (fase B): marcar as antigas, abrir o orçamento onde está, e

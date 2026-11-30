@@ -521,6 +521,8 @@ router.get("/meus", authRequired, async (req, res) => {
          -- a assinatura chegar.
          os.id                    AS ordem_servico_id,
          os.assinatura_refazer_em AS os_assinatura_refazer_em,
+         -- Devolvida para corrigir (115): tambem volta para Hoje.
+         os.correcao_pedida_em    AS os_correcao_pedida_em,
          -- O app novo (26/11/2026) mostra o Historico por dia, com o numero
          -- e o resultado de cada O.S., e a fila de Hoje com o prazo. O APK
          -- antigo ignora estes campos.
@@ -663,7 +665,8 @@ router.get("/meus/:id", authRequired, async (req, res) => {
         `SELECT id, numero, chegada_em, chegada_lat, chegada_lng,
                 saida_em, finalizada_em,
                 recebido_nome, recebido_tipo,
-                assinatura_refazer_em, assinatura_refeita_em
+                assinatura_refazer_em, assinatura_refeita_em,
+                correcao_pedida_em, correcao_motivo, observacoes
          FROM ordens_servico WHERE chamado_id = $1`,
         [chamado.id]
       );

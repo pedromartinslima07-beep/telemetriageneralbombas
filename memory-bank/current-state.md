@@ -126,6 +126,21 @@ tem a agenda em `/operador/painel/agenda`, só com visitas de chamado e
 retornos de O.S. (a rota `/agenda` filtra). Ver
 [agenda.md](../docs/modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
 
+### 🟢 Devolver a O.S. ao técnico para corrigir (30/11/2026, migration 115)
+
+Na ficha da O.S. finalizada, "Devolver ao técnico para corrigir" com motivo; o
+chamado volta para Hoje no app com "Corrigir a O.S." e ele reescreve só as
+observações. Envio ao cliente travado enquanto aberta. No ar 30/11; 115 ✅ em
+produção; app só com APK novo (ou `/app/` na web). Ver
+[ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+### 🟢 O operador não fica no admin (30/11/2026)
+
+Operador que abre `/admin/painel` (favorito antigo, ícone velho, link do e-mail
+de orçamento) volta para o Turno, ou para Aprovados com `?orcamento=`. O desvio
+está em `public/painel-escolha.js`. Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#o-operador-não-fica-no-admin-30112026).
+
 ### ⚠️ Agenda: editar e apagar pelo quadro (23/11/2026)
 
 O menu do Quadro agora tem "Apagar"/"Apagar a série" para todo compromisso, e

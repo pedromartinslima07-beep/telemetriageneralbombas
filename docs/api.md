@@ -212,6 +212,8 @@ restringe escrita.
 | POST/PATCH/DELETE | `/:id/pecas[/:peca_id]` | dono/admin |
 | POST | `/:id/finalizar` | dono/admin (gera PDF). Recusa assinatura **sem tinta** (400 "chegou em branco") desde 05/10/2026, e `observacoes` com menos de 10 caracteres (400 "Descreva o que foi feito") desde 30/11/2026 |
 | POST · DELETE | `/:id/pedir-assinatura` | **gestao** — liga/desliga o pedido de nova assinatura de O.S. **finalizada** (`assinatura_refazer_em`, migration 088) |
+| POST · DELETE | `/:id/devolver` | **gestao** — devolve a O.S. **finalizada** ao técnico para corrigir (body `{ motivo }`, 5–500 caracteres) ou desiste da devolução. Migration 115. Enquanto aberta, `enviar-email` e o lote recusam a O.S. |
+| PUT | `/:id/correcao` | admin/gerente, ou **técnico dono só com devolução aberta** — grava só `observacoes` (mínimo 10 caracteres), consome a devolução, marca `correcao_feita_em` e invalida o PDF. Operador 403 |
 | PUT | `/:id/assinatura` | admin/gerente, ou **técnico dono só com pedido aberto** — grava `assinatura_b64` + `recebido_nome` (+ `recebido_tipo?`) em O.S. finalizada, consome o pedido, marca `assinatura_refeita_em` e invalida o PDF. Recusa quadro sem tinta. Operador 403 |
 | GET | `/:id/destinatarios` | **gestao** — os `condominios.email` do prédio da O.S., ponto de partida do modal de envio |
 | POST | `/:id/enviar-email` | **gestao** — manda a O.S. finalizada ao cliente com o PDF em anexo. Body `{ emails, mensagem? }` |

@@ -13,6 +13,12 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
+> 🟢 **Devolver a O.S. ao técnico para corrigir (30/11/2026) — na main e no ar.**
+> Migration **115** ✅ teste e produção (30/11, antes do push). `ordens-servico.routes.js`,
+> `chamados.routes.js`, `admin.js`, `legado/admin.js`, `legado/admin.css`, `app.js`, `app.css`.
+> Testado no banco de teste. Falta: APK novo (até lá, `/app/` na web). Ver
+> [ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
 > 🟢 **Lote: ocultar e encerrar no Omie (30/11/2026) — na main e no ar.**
 > Migration **112** ✅ em teste e produção (30/11, antes do push). "Ocultar" (só no
 > sistema), "Encerrar no Omie" (`AlterarContrato`, `cCodSit 99`; nunca chamado

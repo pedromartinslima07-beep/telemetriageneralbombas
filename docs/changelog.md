@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 115 | os_correcao | `ordens_servico.correcao_pedida_em`, `correcao_motivo`, `correcao_pedida_por`, `correcao_feita_em` (devolver a O.S. finalizada ao técnico para corrigir). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
 | 113 | nota_sem_orcamento | `orcamentos.origem` aceita `'nota'` (a nota sem orçamento, NT-…). ✅ Teste e produção (30/11/2026) |
 | 112 | lote_ocultos_encerrar | tabelas **`omie_contratos_ocultos`** ("Ocultar do lote", só no sistema) e **`omie_contratos_alteracoes`** (rastro do "Encerrar no Omie"). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; conferida no `information_schema`). Ver a entrada de 30/11/2026 abaixo |
 | 111 | agenda_ocorrencias | tabelas **`compromisso_ocorrencias`** (o que muda numa vez só da série, achada pelo início original, e o feito de qualquer compromisso) e **`agenda_feitos`** (feito do retorno de O.S. e do contrato). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
@@ -19402,3 +19403,29 @@ MD5 ia calculado sobre o zip, e o Omie quer o do texto base64 de `cArquivo`.
 Conferido com as três guias de 30/11 em produção. A conta a pagar já estava
 criada; "Anexar de novo" resolve. Sem migration. Detalhe em
 [guias-tributos.md](modulos/guias-tributos.md#o-md5-do-anexo-30112026).
+
+## 2026-11-30 — Operador: o /admin/painel devolve para o Turno
+
+O login manda o operador para o Turno desde 27/08, mas a página do admin não
+conferia o perfil: quem chegava por favorito antigo, ícone instalado antes de
+27/08, autocompletar ou pelo link do e-mail de orçamento respondido caía no
+admin legado com menu lateral (o modo `_isOperador`), e a queixa era "minha
+tela mudou". `public/painel-escolha.js` (síncrono no `<head>` das duas versões
+do admin) agora lê o role do token e faz `location.replace` para
+`/operador/painel` — ou para Aprovados quando o link traz `?orcamento=`.
+Admin e gerente seguem iguais. Sem migration. Detalhe em
+[painel-operador.md](modulos/painel-operador.md#o-operador-não-fica-no-admin-30112026).
+
+## 2026-11-30 — O.S.: devolver ao técnico para corrigir
+
+A O.S. finalizada sem a descrição do que foi feito não tinha volta: o pedido de
+nova assinatura era a única porta para o técnico. Agora a ficha (admin novo e
+legado) tem "Devolver ao técnico para corrigir", com o motivo escrito
+(`POST/DELETE /ordens-servico/:id/devolver`). O chamado volta para a aba Hoje do
+técnico com "Corrigir a O.S."; ele lê o motivo e reescreve só as observações
+(`PUT /:id/correcao`, mínimo 10 caracteres), o PDF é invalidado. Enquanto a
+devolução está aberta, o envio ao cliente (individual e lote) recusa a O.S. e o
+botão some da ficha. Migration **115**. No app, só com APK novo — até lá, pelo
+`/app/` na web. Testado no banco de teste (rotas, app no celular, os dois
+admins). Detalhe em
+[ordens-servico.md](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).

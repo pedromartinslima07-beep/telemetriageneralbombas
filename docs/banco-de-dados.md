@@ -221,6 +221,12 @@ por e-mail ao cliente. **Mesmos nomes que `orcamentos` usa desde a 047**: é o
 mesmo fato sobre outro documento, e nome diferente para a mesma coisa custa uma
 consulta ao schema toda vez. Ver
 [envio da O.S.](modulos/ordens-servico.md).
+115: `correcao_pedida_em TIMESTAMPTZ` (o escritório devolveu a O.S. finalizada
+ao técnico para corrigir; NULL = nada pendente — põe o chamado de volta na aba
+Hoje do técnico e trava o envio ao cliente), `correcao_motivo TEXT` (o que foi
+pedido, lido no app), `correcao_pedida_por INTEGER → usuarios(id) ON DELETE SET
+NULL` e `correcao_feita_em TIMESTAMPTZ` (quando a última correção chegou). Ver
+[devolver para corrigir](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
 088: `assinatura_refazer_em TIMESTAMPTZ` (o escritório pediu nova assinatura;
 NULL = nada pendente — é o que acende o botão no app do técnico) e
 `assinatura_refeita_em TIMESTAMPTZ` (quando a nova chegou; fica para sempre e o
