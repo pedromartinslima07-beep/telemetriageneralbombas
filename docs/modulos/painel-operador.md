@@ -1220,6 +1220,58 @@ de aviso) são **cópia deliberada**. É a mesma regra que mantém esta superfí
 independente do `admin.js` — foi compartilhando helper que o painel do cliente
 virou refém do admin até 13/08/2026.
 
+## Solicitados: a segunda aba de Orçamentos (30/11/2026, migration 116)
+
+Pedido do Pedro: *"uma parte em orçamentos na tela de operador para orçamentos
+solicitados"*, com duas portas — o operador pedir ao escritório, e o admin
+mandar para ele os pedidos de técnico genéricos demais ("às vezes eles colocam
+coisas muito genéricas e quero mandar pra ele aprofundar").
+
+A tela `/operador/painel/orcamentos` ganhou duas abas no campo marinho,
+**Aprovados | Solicitados**. A aba fica no hash (`#solicitados`) para o F5 não
+devolver a pessoa a Aprovados, e o nome na barra acompanha a aba.
+
+⚠️ **É aba da mesma tela, não uma quinta tela na barra.** A barra do celular
+está no limite medido (ver o comentário da marca no HTML), e "Aprovados"
+continua sendo a palavra que leva até aqui — a calibragem de 28/08 protege
+justamente ela.
+
+| Bloco | De onde vem | O que o operador faz |
+|---|---|---|
+| **Para aprofundar** | O.S. com `orcamento_revisao_pedida_em` (o admin mandou) | Lê o que o técnico escreveu e o que o escritório quer saber, liga, e **Responder** → `PUT /operador/orcamentos/aprofundar/:os_id` |
+| **Pedidos ao escritório** | `orcamentos.origem = 'operador'` (rascunho/enviado, ou decididos há até 30 dias) | Acompanha: Com o escritório · Com o cliente · Aprovado · Recusado · Arquivado |
+| **Pedir orçamento** | botão no cabeçalho | Prédio (mesmo `condo-picker.js` do Novo chamado) + o que precisa ser orçado → rascunho no admin, "via operador" |
+
+⚠️ **A resposta do operador NÃO reescreve o texto do técnico.** Ela vai para
+`orcamento_revisao_resposta`, e quem orça vê as duas vozes lado a lado: no
+painel do pedido (lista de Orçamentos do admin, "O que o operador apurou") e no
+trilho do orçamento já criado. Sobrescrever apagaria o que o técnico viu no
+prédio — e a O.S. é documento dele.
+
+⚠️ **O selo âmbar cheio é só o "Aprofundar"** (Regra do Selo: preenchido pede
+ação de quem olha). O estado dos pedidos que o operador fez é todo de fio — ali
+quem age é o escritório ou o cliente. Na primeira versão "Esperando orçamento"
+saiu âmbar e dizia ao operador que era com ele.
+
+⚠️ **O número na barra do Turno.** Sem ele o pedido mandado pelo admin
+esperaria alguém abrir a tela de orçamentos por acaso. `GET /operador/fila`
+traz `orcamentos_aprofundar` (uma contagem; falhar não derruba a fila), e o
+link "Aprovados" ganha o número e passa a abrir em `#solicitados`. Só no Turno:
+as outras telas têm a barra estática.
+
+⚠️ **Sem valor**, como Aprovados: o `GET /operador/orcamentos/solicitados` não
+devolve dinheiro (o teste confere).
+
+No admin: no painel do pedido do técnico (lista de Orçamentos), o link
+"Genérico demais? Mandar ao operador para aprofundar" abre o campo do motivo
+ali mesmo; enviado, vira o aviso "Com o operador desde …" com **Cancelar**, e a
+linha diz "com o operador para aprofundar". Só pedido de O.S. — o da bancada
+não tem O.S. e quem pediu está na oficina. Rotas em [`../api.md`](../api.md),
+colunas em [`../banco-de-dados.md`](../banco-de-dados.md).
+
+Teste: `node scripts/testes/orcamentos-solicitados.test.js` (rotas + JWT +
+banco de teste).
+
 ## O mapa: três camadas (31/08/2026)
 
 | Camada | O que é | Condição | Clique |

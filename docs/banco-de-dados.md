@@ -227,6 +227,15 @@ Hoje do técnico e trava o envio ao cliente), `correcao_motivo TEXT` (o que foi
 pedido, lido no app), `correcao_pedida_por INTEGER → usuarios(id) ON DELETE SET
 NULL` e `correcao_feita_em TIMESTAMPTZ` (quando a última correção chegou). Ver
 [devolver para corrigir](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+116: o pedido de orçamento do técnico mandado ao **operador** para aprofundar —
+`orcamento_revisao_pedida_em TIMESTAMPTZ` (NULL = nada pendente com o operador;
+índice parcial `idx_os_orcamento_revisao_pendente`), `orcamento_revisao_motivo
+TEXT` (o que o admin quer saber), `orcamento_revisao_pedida_por → usuarios(id)
+ON DELETE SET NULL`, `orcamento_revisao_resposta TEXT` (o que o operador apurou —
+**separado** de `orcamento_observacoes`, que continua sendo o texto do técnico),
+`orcamento_revisao_feita_em TIMESTAMPTZ` e `orcamento_revisao_feita_por →
+usuarios(id) ON DELETE SET NULL`. Ver
+[solicitados](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
 088: `assinatura_refazer_em TIMESTAMPTZ` (o escritório pediu nova assinatura;
 NULL = nada pendente — é o que acende o botão no app do técnico) e
 `assinatura_refeita_em TIMESTAMPTZ` (quando a nova chegou; fica para sempre e o
@@ -251,7 +260,9 @@ há coordenada. Ver [ordens de serviço](modulos/ordens-servico.md).
 
 **`orcamentos`** (criada em 026) — `id`, `condominio_id`, `criado_por`,
 `status`, valores. 027: `os_id (FK SET NULL)`. 030 unificou: + `valor`,
-`aprovado_em`, `aprovado_por`, `motivo_rejeicao`. 036: `origem (admin|ia|os)`.
+`aprovado_em`, `aprovado_por`, `motivo_rejeicao`. 036: `origem (admin|ia|os)`
+(071 + `bancada`, 113 + `nota`, 116 + `operador` — o pedido que o operador faz
+ao escritório, rascunho com o texto na `constatacao`).
 047: `enviado_em TIMESTAMPTZ`, `enviado_para TEXT` (rastreio do envio do PDF por
 e-mail ao cliente). 060: `tipo (pecas|limpeza_reservatorio|dedetizacao|
 limpeza_dedetizacao)` DEFAULT `'pecas'` — mesma tabela/timbrado, mas o PDF
@@ -761,6 +772,28 @@ estado exato porque estas três colunas lembram qual era ele.
 chamado P4 órfão do mês (senão ele fica no roteiro pedindo um serviço que já
 aconteceu); guardar o id permite reabri-lo. Chamado **com técnico** não entra
 nessa conta: ali o serviço está andando e a rota recusa com 409.
+
+## 114 — guias: o pagamento (30/11/2026)
+
+Fluxo em [guias-tributos.md](modulos/guias-tributos.md#o-pagamento-30112026).
+✅ Teste (30/11/2026). ⏳ **Produção: rodar ANTES do push** (o código lê as colunas).
+
+Colunas novas em **`guias_tributos`**:
+
+| Coluna | Tipo | O quê |
+|---|---|---|
+| `pago_estado` | VARCHAR(10) | NULL (não pago) → `enviando` → `pago` · `incerto` · `erro` |
+| `pago_origem` | VARCHAR(8) | `sistema` (baixa dada daqui) · `omie` (já estava paga lá; só marcada) |
+| `pago_data` | DATE | quando pagou |
+| `pago_valor` | NUMERIC(12,2) | quanto saiu do banco |
+| `pago_juros`, `pago_desconto` | NUMERIC(12,2) | a diferença para o valor do documento |
+| `pago_conta` | BIGINT | conta corrente do Omie de onde saiu |
+| `pago_obs` | VARCHAR(200) | observação |
+| `pago_baixa` | BIGINT | `codigo_baixa` do Omie (para desfazer) |
+| `pago_seq` | INTEGER, default 1 | entra no código da baixa `GBPAG<id>N<seq>`; sobe ao desfazer |
+| `pago_resposta` | JSONB | a resposta do Omie (`liquidado`, `valor_baixado`) |
+| `pago_erro` | TEXT | a recusa ou a queda |
+| `pago_em`, `pago_por` | TIMESTAMPTZ / FK usuarios `ON DELETE SET NULL` | quem registrou |
 
 ## 113 — nota sem orçamento (30/11/2026)
 

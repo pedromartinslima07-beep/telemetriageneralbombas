@@ -1,0 +1,137 @@
+// Orçamentos solicitados na tela do operador (migration 116).
+//
+//   node scripts/testes/orcamentos-solicitados.test.js
+//
+// O que prova, com router + JWT + banco de TESTE:
+//   - o admin manda o pedido do técnico ao operador (POST /admin/orcamentos/
+//     :os_id/aprofundar); O.S. sem pedido é 400; gerente/admin só (operador 403);
+//   - o pedido aparece em GET /operador/orcamentos/solicitados (aprofundar) e
+//     conta no /operador/fila (orcamentos_aprofundar);
+//   - o operador responde (PUT /operador/orcamentos/aprofundar/:os_id): a
+//     resposta grava SEPARADA do texto do técnico, a pendência fecha, e
+//     responder de novo é 409;
+//   - o admin vê a resposta em GET /admin/orcamentos;
+//   - cancelar (DELETE) tira da tela do operador;
+//   - o operador pede orçamento (POST /operador/orcamentos/pedir): vira
+//     rascunho origem 'operador' e aparece em "pedidos"; sem prédio é 400;
+//   - nenhuma coluna de dinheiro na resposta do operador.
+//
+// ⚠️ ESCREVE NO BANCO DE TESTE e apaga o que criou no fim.
+require("dotenv").config({ quiet: true });
+const express = require("express");
+const jwt = require("jsonwebtoken");
+const { resolverDatabaseUrl } = require("../../src/db-url");
+
+const { alvo } = resolverDatabaseUrl();
+if (alvo !== "TESTE") {
+  console.error("Recusando rodar: o banco resolvido é " + alvo + ", não TESTE.");
+  process.exit(1);
+}
+const { pool } = require("../../src/db");
+
+const app = express();
+app.use(express.json());
+app.use("/admin", require("../../src/routes/admin.routes").adminRouter);
+app.use("/operador", require("../../src/routes/operador.routes").operadorRouter);
+
+const r = [];
+const ok = (nome, cond, extra) => {
+  r.push(!!cond);
+  console.log((cond ? "✓ " : "✗ ") + nome + (cond || extra === undefined ? "" : "  → " + JSON.stringify(extra)));
+};
+
+(async () => {
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const criados = { os: [], orc: [] };
+  try {
+    const condoId = (await pool.query("SELECT id FROM condominios ORDER BY id LIMIT 1")).rows[0].id;
+    const adm = (await pool.query("SELECT id, role FROM usuarios WHERE role IN ('admin','gerente') ORDER BY id LIMIT 1")).rows[0];
+    const opr = (await pool.query("SELECT id, role FROM usuarios WHERE role = 'operador' ORDER BY id LIMIT 1")).rows[0]
+      || { id: adm.id, role: "operador" };
+    const tok = (u) => jwt.sign({ id: u.id, role: u.role }, process.env.JWT_SECRET, { expiresIn: "10m" });
+    const HA = { Authorization: "Bearer " + tok(adm), "Content-Type": "application/json" };
+    const HO = { Authorization: "Bearer " + tok({ id: opr.id, role: "operador" }), "Content-Type": "application/json" };
+    const req = async (m, url, H, body) => {
+      const resp = await fetch(base + url, { method: m, headers: H, body: body ? JSON.stringify(body) : undefined });
+      return { s: resp.status, j: await resp.json().catch(() => ({})) };
+    };
+
+    const suf = String(Date.now()).slice(-8);
+    const osId = (await pool.query(
+      `INSERT INTO ordens_servico (numero, condominio_id, orcamento_necessario, orcamento_observacoes)
+       VALUES ($1, $2, TRUE, 'trocar bomba') RETURNING id`, [`OS-TS-${suf}`, condoId])).rows[0].id;
+    criados.os.push(osId);
+    const osSem = (await pool.query(
+      `INSERT INTO ordens_servico (numero, condominio_id, orcamento_necessario)
+       VALUES ($1, $2, FALSE) RETURNING id`, [`OS-TN-${suf}`, condoId])).rows[0].id;
+    criados.os.push(osSem);
+
+    // ── admin manda ao operador ───────────────────────────────────────
+    let x = await req("POST", `/admin/orcamentos/${osId}/aprofundar`, HO, { motivo: "qual bomba?" });
+    ok("operador não manda (403)", x.s === 403, x);
+    x = await req("POST", `/admin/orcamentos/${osSem}/aprofundar`, HA, { motivo: "qual bomba?" });
+    ok("O.S. sem pedido é 400", x.s === 400, x);
+    x = await req("POST", `/admin/orcamentos/${osId}/aprofundar`, HA, { motivo: "ab" });
+    ok("motivo curto é 400", x.s === 400, x);
+    x = await req("POST", `/admin/orcamentos/${osId}/aprofundar`, HA, { motivo: "Qual bomba e qual o defeito?" });
+    ok("admin manda (200)", x.s === 200 && x.j.orcamento_revisao_pedida_em, x);
+
+    // ── aparece para o operador ───────────────────────────────────────
+    x = await req("GET", "/operador/orcamentos/solicitados", HO);
+    const item = (x.j.aprofundar || []).find((a) => a.os_id === osId);
+    ok("aparece em aprofundar", x.s === 200 && item && item.orcamento_revisao_motivo === "Qual bomba e qual o defeito?", x.s);
+    ok("traz o texto do técnico", item && item.orcamento_observacoes === "trocar bomba");
+    x = await req("GET", "/operador/fila", HO);
+    ok("conta no /fila", x.s === 200 && x.j.orcamentos_aprofundar >= 1, { s: x.s, n: x.j.orcamentos_aprofundar });
+
+    // ── operador responde ─────────────────────────────────────────────
+    x = await req("PUT", `/operador/orcamentos/aprofundar/${osId}`, HO, { resposta: "curto" });
+    ok("resposta curta é 400", x.s === 400, x);
+    x = await req("PUT", `/operador/orcamentos/aprofundar/${osId}`, HO,
+      { resposta: "Bomba 2 do recalque, rolamento com ruído. Trocar rolamento e selo." });
+    ok("operador responde (200)", x.s === 200, x);
+    const db = (await pool.query("SELECT * FROM ordens_servico WHERE id = $1", [osId])).rows[0];
+    ok("texto do técnico intacto", db.orcamento_observacoes === "trocar bomba");
+    ok("resposta gravada à parte", /Bomba 2/.test(db.orcamento_revisao_resposta));
+    ok("pendência fechada", db.orcamento_revisao_pedida_em === null && db.orcamento_revisao_feita_em);
+    x = await req("PUT", `/operador/orcamentos/aprofundar/${osId}`, HO, { resposta: "de novo, mais um texto" });
+    ok("responder sem pendência é 409", x.s === 409, x);
+
+    x = await req("GET", "/admin/orcamentos?limit=500", HA);
+    const naLista = (Array.isArray(x.j) ? x.j : []).find((o) => o.id === osId);
+    ok("admin vê a resposta na lista", naLista && /Bomba 2/.test(naLista.orcamento_revisao_resposta), x.s);
+
+    // ── cancelar ──────────────────────────────────────────────────────
+    await req("POST", `/admin/orcamentos/${osId}/aprofundar`, HA, { motivo: "Mais um detalhe, por favor" });
+    x = await req("DELETE", `/admin/orcamentos/${osId}/aprofundar`, HA);
+    ok("admin cancela (200)", x.s === 200, x);
+    x = await req("GET", "/operador/orcamentos/solicitados", HO);
+    ok("some da tela do operador", !(x.j.aprofundar || []).some((a) => a.os_id === osId));
+
+    // ── operador pede orçamento ───────────────────────────────────────
+    x = await req("POST", "/operador/orcamentos/pedir", HO, { texto: "sem prédio, mas com texto" });
+    ok("sem prédio é 400", x.s === 400, x);
+    x = await req("POST", "/operador/orcamentos/pedir", HO,
+      { condominio_id: condoId, texto: "TESTE-PEDIDO síndico pediu preço da boia" });
+    ok("pede orçamento (201)", x.s === 201 && /^OR-/.test(x.j.numero), x);
+    if (x.j.id) criados.orc.push(x.j.id);
+    const orc = (await pool.query("SELECT origem, status, criado_por FROM orcamentos WHERE id = $1", [x.j.id])).rows[0];
+    ok("rascunho origem operador", orc && orc.origem === "operador" && orc.status === "rascunho" && orc.criado_por === opr.id, orc);
+    x = await req("GET", "/operador/orcamentos/solicitados", HO);
+    const ped = (x.j.pedidos || []).find((p) => p.id === criados.orc[0]);
+    ok("aparece em pedidos", !!ped);
+    const chaves = JSON.stringify(x.j);
+    ok("sem dinheiro na resposta", !/"valor|valor_unitario|valor_total/.test(chaves));
+  } catch (e) {
+    ok("sem exceção", false, e.message);
+  } finally {
+    if (criados.orc.length) await pool.query("DELETE FROM orcamentos WHERE id = ANY($1)", [criados.orc]);
+    if (criados.os.length) await pool.query("DELETE FROM ordens_servico WHERE id = ANY($1)", [criados.os]);
+    server.close();
+    await pool.end();
+    const falhas = r.filter((c) => !c).length;
+    console.log(`\n${r.length - falhas}/${r.length} ok`);
+    process.exit(falhas ? 1 : 0);
+  }
+})();

@@ -101,7 +101,9 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 116 | orcamento_solicitados_operador | `orcamentos.origem` aceita `'operador'` (o operador pede orçamento ao escritório) e `ordens_servico.orcamento_revisao_*` (o admin manda o pedido do técnico ao operador para aprofundar; a resposta grava à parte do texto do técnico). ✅ Teste (30/11/2026); ⏳ **produção antes do push**. Ver [painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116) |
 | 115 | os_correcao | `ordens_servico.correcao_pedida_em`, `correcao_motivo`, `correcao_pedida_por`, `correcao_feita_em` (devolver a O.S. finalizada ao técnico para corrigir). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
+| 114 | guias_pagamento | `guias_tributos.pago_*` (o pagamento da guia e a baixa no Omie). ✅ Teste (30/11/2026); ⏳ produção antes do push. Ver a entrada de 30/11/2026 abaixo |
 | 113 | nota_sem_orcamento | `orcamentos.origem` aceita `'nota'` (a nota sem orçamento, NT-…). ✅ Teste e produção (30/11/2026) |
 | 112 | lote_ocultos_encerrar | tabelas **`omie_contratos_ocultos`** ("Ocultar do lote", só no sistema) e **`omie_contratos_alteracoes`** (rastro do "Encerrar no Omie"). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; conferida no `information_schema`). Ver a entrada de 30/11/2026 abaixo |
 | 111 | agenda_ocorrencias | tabelas **`compromisso_ocorrencias`** (o que muda numa vez só da série, achada pelo início original, e o feito de qualquer compromisso) e **`agenda_feitos`** (feito do retorno de O.S. e do contrato). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
@@ -19404,6 +19406,16 @@ Conferido com as três guias de 30/11 em produção. A conta a pagar já estava
 criada; "Anexar de novo" resolve. Sem migration. Detalhe em
 [guias-tributos.md](modulos/guias-tributos.md#o-md5-do-anexo-30112026).
 
+## 2026-11-30 — Guias: registrar o pagamento (a baixa no Omie)
+
+A guia lançada pelo sistema ganha "Registrar pagamento": data, valor pago,
+conta e observação. O sistema dá a baixa no Omie (`LancarPagamento`), com o
+valor do documento e a diferença como juros ou desconto; "Desfazer pagamento"
+cancela a baixa (`CancelarPagamento`). Antes de baixar, consulta o título:
+já pago no Omie (conciliação), só marca aqui. Filtro "Falta pagar" na lista.
+Migration **114**. Teste `scripts/testes/guias-tributos.test.js` (79/79).
+Detalhe em [guias-tributos.md](modulos/guias-tributos.md#o-pagamento-30112026).
+
 ## 2026-11-30 — Operador: o /admin/painel devolve para o Turno
 
 O login manda o operador para o Turno desde 27/08, mas a página do admin não
@@ -19429,3 +19441,44 @@ botão some da ficha. Migration **115**. No app, só com APK novo — até lá, 
 `/app/` na web. Testado no banco de teste (rotas, app no celular, os dois
 admins). Detalhe em
 [ordens-servico.md](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+## 2026-11-30 — Orçamentos solicitados na tela do operador
+
+A tela de orçamentos do operador (`/operador/painel/orcamentos`) ganha a aba
+**Solicitados**, ao lado de Aprovados (a aba fica no hash `#solicitados`). Duas
+portas:
+
+- **O operador pede orçamento ao escritório** ("Pedir orçamento": prédio com
+  busca + o que precisa ser orçado). Vira rascunho com `origem = 'operador'`
+  (`POST /operador/orcamentos/pedir`) e aparece na lista de Orçamentos do admin
+  como "via operador". Na aba, o operador acompanha em que pé está (com o
+  escritório · com o cliente · aprovado · recusado), sem valor.
+- **O admin manda ao operador o pedido de técnico genérico demais** ("trocar
+  bomba"), com o que quer saber — no painel do pedido, "Genérico demais?
+  Mandar ao operador para aprofundar" (`POST/DELETE
+  /admin/orcamentos/:os_id/aprofundar`). O operador vê em "Para aprofundar",
+  liga para o técnico ou para o prédio e responde
+  (`PUT /operador/orcamentos/aprofundar/:os_id`). A resposta grava **à parte**
+  do texto do técnico e aparece para quem orça ("O que o operador apurou") no
+  painel do pedido e no trilho do orçamento. O link "Aprovados" da barra do
+  Turno mostra o número de pedidos para aprofundar e abre direto na aba.
+
+Migration **116**. Teste `scripts/testes/orcamentos-solicitados.test.js`
+(21/21) + as duas telas conferidas no navegador (banco de teste). Detalhe em
+[painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
+
+## 2026-11-30 — App do técnico: não cai mais da conta; "Failed to fetch" na primeira vez
+
+- **Token de técnico vale 365 dias** (`_expiracaoDoToken` em
+  `src/routes/auth.routes.js`); os outros papéis seguem em 7. Vale para o APK
+  instalado. Em troca, o `authRequired` confere se o técnico ainda existe
+  (cache 60 s): apagado no admin, cai em até um minuto. Ver
+  [autenticacao.md](modulos/autenticacao.md#o-técnico-não-cai-da-conta-30112026).
+- **"Failed to fetch" na primeira requisição** (aba Mês, login): o `api()` do
+  app repete uma vez a falha de rede em `GET` e no login (**só com APK novo**),
+  e o `server.js` passa a segurar a conexão ociosa por 75 s (no deploy). Ver
+  [app-mobile.md](modulos/app-mobile.md#failed-to-fetch-na-primeira-vez-e-o-login-de-7-dias-30112026).
+
+Sem migration. Testado no banco de teste: login de técnico (365 dias) e de
+admin (7), técnico apagado recebendo 401, e a aba Mês carregando com a
+primeira chamada derrubada de propósito.

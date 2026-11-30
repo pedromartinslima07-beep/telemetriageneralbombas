@@ -284,8 +284,23 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
       return a.sla.resta_min - b.sla.resta_min;
     });
 
+    // Pedidos de técnico que o escritório mandou para o operador aprofundar
+    // (116). Só a contagem: vira o número no link "Aprovados" da barra, para
+    // o pedido não esperar alguém abrir a tela por acaso. Falhar aqui não
+    // derruba a fila (null = não deu para ler).
+    let orcAprofundar = null;
+    try {
+      orcAprofundar = (await pool.query(
+        `SELECT count(*)::int AS n FROM ordens_servico
+          WHERE orcamento_revisao_pedida_em IS NOT NULL AND orcamento_necessario = TRUE`
+      )).rows[0].n;
+    } catch (e) {
+      console.error("[operador] /fila contagem para aprofundar:", e.message);
+    }
+
     return res.json({
       agora: new Date().toISOString(),
+      orcamentos_aprofundar: orcAprofundar,
       fila,
       tecnicos: tecnicosRes.rows.map((t) => ({
         id: t.id,
@@ -563,6 +578,153 @@ router.get("/orcamentos", authRequired, adminOnly, async (req, res) => {
   } catch (err) {
     console.error("[operador] GET /orcamentos:", err);
     return res.status(500).json({ error: "Erro ao listar os orçamentos aprovados" });
+  }
+});
+
+/* ══════════════════════════════════════════════════════════════════════
+   ORÇAMENTOS SOLICITADOS (migration 116, 30/11/2026)
+
+   A segunda parte da tela de orçamentos do operador. Duas listas, uma request:
+
+     aprofundar — pedidos de orçamento de TÉCNICO que o admin mandou ao
+                  operador porque vieram genéricos demais. O pedido mora na
+                  O.S. (`orcamento_necessario`), e a devolução também.
+     pedidos    — o que o próprio operador (qualquer um da equipe) pediu ao
+                  escritório: `orcamentos` com `origem = 'operador'`.
+
+   ⚠️ SEM VALOR, como o GET /orcamentos lá em cima: o operador acompanha O QUE
+   foi pedido e em que pé está, não quanto custa. Não traga `valor` nem soma
+   de linhas para cá.
+   ══════════════════════════════════════════════════════════════════════ */
+
+const PEDIDO_TEXTO_MIN = 10;
+const PEDIDO_TEXTO_MAX = 4000;
+
+router.get("/orcamentos/solicitados", authRequired, adminOnly, async (req, res) => {
+  try {
+    const [aprof, ped] = await Promise.all([
+      pool.query(`
+        SELECT os.id AS os_id, os.numero AS os_numero, os.chamado_id,
+               os.finalizada_em, os.criado_em AS os_criado_em,
+               COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
+               c.bairro, c.cidade,
+               t.nome AS tecnico_nome,
+               os.orcamento_observacoes,
+               os.orcamento_revisao_pedida_em, os.orcamento_revisao_motivo,
+               up.nome AS revisao_pedida_por_nome,
+               -- A resposta anterior, quando o admin mandou de novo: o campo
+               -- abre preenchido com ela.
+               os.orcamento_revisao_resposta
+          FROM ordens_servico os
+          LEFT JOIN condominios c ON c.id = os.condominio_id
+          LEFT JOIN tecnicos    t ON t.id = os.tecnico_id
+          LEFT JOIN usuarios   up ON up.id = os.orcamento_revisao_pedida_por
+         WHERE os.orcamento_revisao_pedida_em IS NOT NULL
+           AND os.orcamento_necessario = TRUE
+         ORDER BY os.orcamento_revisao_pedida_em ASC
+         LIMIT 200`),
+      // O pedido some da lista 30 dias depois de decidido; enquanto está em
+      // rascunho ou com o cliente, fica.
+      pool.query(`
+        SELECT o.id, o.numero, o.status, o.constatacao, o.criado_em,
+               o.enviado_em, o.respondido_em, o.aprovado_em, o.arquivado_em,
+               uc.nome AS criado_por_nome,
+               COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome) AS condominio_nome,
+               c.bairro, c.cidade
+          FROM orcamentos o
+          LEFT JOIN condominios c  ON c.id  = o.condominio_id
+          LEFT JOIN usuarios    uc ON uc.id = o.criado_por
+         WHERE o.origem = 'operador'
+           AND (o.status IN ('rascunho','enviado')
+                OR COALESCE(o.respondido_em, o.aprovado_em, o.criado_em) > NOW() - INTERVAL '30 days')
+         ORDER BY o.criado_em DESC
+         LIMIT 200`),
+    ]);
+    return res.json({ aprofundar: aprof.rows, pedidos: ped.rows });
+  } catch (err) {
+    console.error("[operador] GET /orcamentos/solicitados:", err);
+    return res.status(500).json({ error: "Erro ao listar os orçamentos solicitados" });
+  }
+});
+
+/**
+ * POST /operador/orcamentos/pedir — o operador pede orçamento ao escritório.
+ * Body: { condominio_id, texto }
+ *
+ * Vira um `orcamentos` em rascunho, origem 'operador', com o texto na
+ * constatação — a mesma forma do pedido que a IA registra pelo WhatsApp. No
+ * admin ele aparece na lista de Orçamentos como rascunho "via operador", e
+ * quem monta o documento reescreve a constatação para o cliente.
+ */
+router.post("/orcamentos/pedir", authRequired, adminOnly, async (req, res) => {
+  const condominioId = Number(req.body?.condominio_id);
+  const texto = String(req.body?.texto || "").trim();
+  if (!Number.isInteger(condominioId) || condominioId <= 0) {
+    return res.status(400).json({ error: "Escolha o prédio." });
+  }
+  if (texto.length < PEDIDO_TEXTO_MIN) {
+    return res.status(400).json({ error: "Descreva o que precisa ser orçado." });
+  }
+  if (texto.length > PEDIDO_TEXTO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${PEDIDO_TEXTO_MAX}).` });
+  }
+  try {
+    const c = await pool.query("SELECT id FROM condominios WHERE id = $1", [condominioId]);
+    if (!c.rows.length) return res.status(404).json({ error: "Prédio não encontrado." });
+    const num = (await pool.query(
+      "SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n"
+    )).rows[0].n;
+    const r = await pool.query(
+      `INSERT INTO orcamentos (numero, condominio_id, status, origem, constatacao, criado_por)
+       VALUES ($1, $2, 'rascunho', 'operador', $3, $4)
+       RETURNING id, numero, status, criado_em`,
+      [num, condominioId, texto, req.user.id || null]
+    );
+    console.log(`[operador] orçamento ${num} pedido por ${req.user.role}#${req.user.id}`);
+    return res.status(201).json(r.rows[0]);
+  } catch (err) {
+    console.error("[operador] POST /orcamentos/pedir:", err);
+    return res.status(500).json({ error: "Erro ao registrar o pedido de orçamento" });
+  }
+});
+
+/**
+ * PUT /operador/orcamentos/aprofundar/:os_id — o operador devolve ao
+ * escritório o que apurou sobre o pedido do técnico. Body: { resposta }
+ *
+ * ⚠️ SÓ COM O PEDIDO ABERTO: sem isto qualquer O.S. ganharia um "o operador
+ * apurou" que ninguém pediu. Grava a resposta e fecha a pendência.
+ * O texto do técnico (`orcamento_observacoes`) não é tocado.
+ */
+router.put("/orcamentos/aprofundar/:os_id", authRequired, adminOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "O.S. inválida" });
+  const resposta = String(req.body?.resposta || "").trim();
+  if (resposta.length < PEDIDO_TEXTO_MIN) {
+    return res.status(400).json({ error: "Escreva o que você apurou." });
+  }
+  if (resposta.length > PEDIDO_TEXTO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${PEDIDO_TEXTO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_resposta  = $1,
+              orcamento_revisao_feita_em  = NOW(),
+              orcamento_revisao_feita_por = $2,
+              orcamento_revisao_pedida_em = NULL
+        WHERE id = $3 AND orcamento_revisao_pedida_em IS NOT NULL
+        RETURNING id, orcamento_revisao_feita_em`,
+      [resposta, req.user.id || null, osId]
+    );
+    if (!r.rows.length) {
+      return res.status(409).json({ error: "Este pedido não está mais com o operador — o escritório pode ter cancelado." });
+    }
+    console.log(`[operador] OS#${osId}: pedido de orçamento aprofundado por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[operador] PUT /orcamentos/aprofundar/:os_id:", err);
+    return res.status(500).json({ error: "Erro ao gravar o que você apurou" });
   }
 });
 

@@ -9,6 +9,8 @@ aliases:
   - Onvio
   - Contas a pagar por boleto
   - Regra pelo emissor
+  - Pagamento da guia
+  - Baixa no Omie
 ---
 # Fluxo: guias de tributos → contas a pagar do Omie (23/11/2026)
 
@@ -68,6 +70,53 @@ também não está confirmado.
    zip em base64 e o MD5 **do texto base64**, não do zip; ver
    [o MD5 do anexo](#o-md5-do-anexo-30112026)). Anexo que falha não desfaz a conta a pagar: o painel
    mostra "Anexar de novo".
+
+6. **"Registrar pagamento"** (guia lançada): data, quanto saiu do banco,
+   de qual conta e uma observação. O sistema dá a baixa da conta a pagar no
+   Omie. Ver [o pagamento](#o-pagamento-30112026).
+
+## O pagamento (30/11/2026)
+
+Pedido do Pedro: *"como coloca se a conta foi paga e quanto foi"*. Migration
+**114**. Antes, a baixa era feita só no Omie (à mão ou pela conciliação
+bancária). Agora a guia lançada pelo sistema também pode ser paga na tela de
+Guias, e o sistema dá a baixa lá (`financas/contapagar` `LancarPagamento`).
+
+**Na tela:** o painel da guia lançada ganha a seção "Pagamento". "Registrar
+pagamento" abre data (hoje, sem data futura), valor pago (o do documento),
+conta (a da conta a pagar) e observação. Valor diferente do documento mostra
+na hora se a diferença vai como juros ou desconto. Depois de pago: data, valor,
+juros/desconto, conta, quem registrou e "Desfazer pagamento". O filtro
+**"Falta pagar"** lista as lançadas sem pagamento, "Vencendo" passa a contar
+também as que faltam pagar, e a frase do topo diz quantas e quanto.
+
+**O que vai ao Omie:** `codigo_lancamento` (o `omie_codigo` da guia),
+`codigo_baixa_integracao` `GBPAG<id>N<seq>`, `valor` = **o valor do
+documento**, `juros` (pagou a mais) ou `desconto` (pagou a menos),
+`data` dd/mm/aaaa, `codigo_conta_corrente` e a observação. A resposta inteira
+fica em `pago_resposta`.
+
+⚠️ **Para conferir na primeira baixa real:** pela doc, `valor` é o "valor da
+baixa" e juros/multa/desconto vêm à parte. Por isso vai o valor do documento
+mais os juros. Na primeira guia paga com juros, conferir no Omie que o título
+ficou PAGO com o total certo (e `liquidado = "S"` em `pago_resposta`). Pago
+sem diferença não tem essa dúvida.
+
+**As travas contra baixa em dobro:**
+
+| Trava | Como |
+|---|---|
+| Já pago no Omie (conciliação, baixa à mão) | antes de baixar, `ConsultarContaPagar` pelo `GB-GUIA-<id>`: se o título está `PAGO`, a guia só é marcada aqui (`pago_origem = 'omie'`), sem mandar nada. Cancelado no Omie → 409 |
+| Clique duplo, duas abas | `pago_estado = 'enviando'` atômico (`FOR UPDATE`) + a mesma fila do lançamento |
+| Queda sem resposta | vira `incerto`; a próxima tentativa consulta antes e acha o `PAGO` |
+| Código da baixa repetido | o Omie recusa; a recusa vira consulta |
+| Desfazer e pagar de novo | `CancelarPagamento` pelo `codigo_baixa`; o `pago_seq` sobe, e a baixa nova usa `…N2` (o Omie não aceita repetir o código) |
+
+Baixa que veio do Omie (`pago_origem = 'omie'`) não é desfeita daqui:
+"Desfazer" só desmarca no sistema, e a tela avisa que a baixa continua lá.
+
+Exige `OMIE_EMISSAO=1`, como o lançamento. Rotas: `POST
+/admin/guias/:id/pagamento` e `POST /admin/guias/:id/pagamento/desfazer`.
 
 ## Conta que não é tributo: a regra pelo emissor (24/11/2026)
 
@@ -220,8 +269,25 @@ de produção: o MD5 esperado é o do **texto base64** que vai em `cArquivo` (o
 zip já em base64), e mandávamos o do zip. Corrigido em
 `src/services/guias.service.js`; "Anexar de novo" anexa sem lançar de novo.
 
+- **79/79** com o pagamento (30/11/2026, Omie simulado): guia não lançada
+  é 409; sem data, data futura e valor zero são 400; 503 sem `OMIE_EMISSAO`;
+  a baixa leva o código do Omie, `GBPAG<id>N1`, valor do documento, juros da
+  diferença, data dd/mm/aaaa e conta; pagar de novo é 409 sem segunda baixa;
+  desfazer cancela pelo `codigo_baixa`; a baixa seguinte usa `N2` e o
+  desconto; queda → incerto → nova tentativa vê `PAGO` e não baixa de novo;
+  desfazer o que veio do Omie só desmarca; título pago por conciliação é
+  marcado sem baixa; 403 para gerente.
+- Na tela (30/11, banco de teste, Omie simulado no navegador): "Falta pagar",
+  o formulário, o aviso de juros ao digitar R$ 1.114,28 num documento de
+  R$ 1.111,07, a confirmação, o painel de guia paga e "Desfazer pagamento".
+
 ## O que falta
 
+- ⏳ Migration **114** (pagamento) em produção, antes do push.
+- A primeira baixa real com juros conferida no Omie (ver
+  [o pagamento](#o-pagamento-30112026)).
+- Guia paga direto no Omie (conciliação) só aparece como paga aqui quando
+  alguém tenta registrar o pagamento: a lista não consulta o Omie sozinha.
 - ✅ Migration **100** em produção (conferida em 23/11/2026).
 - ✅ Migration **107** (regra pelo emissor) em teste e em produção (24/11/2026,
   conferida no `information_schema`, antes do push).
@@ -234,10 +300,11 @@ zip já em base64), e mandávamos o do zip. Corrigido em
 ## Arquivos
 
 `migrations/100_guias_tributos.sql` · `migrations/107_guias_emissores.sql` ·
+`migrations/114_guias_pagamento.sql` ·
 `src/services/guia-leitura.service.js`
 (o leitor) · `src/services/guias.service.js` (fila, regras, lançamento) ·
 `src/routes/guias.routes.js` · `src/services/omie.service.js` (contas a pagar,
-anexo, categorias, contas correntes) · `public/admin-guias.js` ·
+baixa e cancelamento da baixa, anexo, categorias, contas correntes) · `public/admin-guias.js` ·
 `public/admin-financeiro.js` (a troca "Guias") · `public/admin.css` (bloco
 `gu-`). Dependência nova: `pdfjs-dist` 4.10.38 (o build legacy roda no Node
 sem canvas).

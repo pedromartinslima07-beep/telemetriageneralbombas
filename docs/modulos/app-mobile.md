@@ -941,6 +941,28 @@ sinal, e grava só as observações. ⚠️ **Exige APK novo**; até lá o técn
 o `/app/` pela web. Fluxo completo em
 [ordens-servico.md](ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
 
+## "Failed to fetch" na primeira vez e o login de 7 dias (30/11/2026)
+
+Dois incômodos do técnico, consertados juntos:
+
+- **Caía da conta toda semana.** O JWT do técnico passou a valer 365 dias, no
+  servidor, sem APK novo. Ver
+  [autenticacao.md](autenticacao.md#o-técnico-não-cai-da-conta-30112026).
+- **"Failed to fetch" na primeira vez** que abria a aba Mês (e às vezes no
+  login), e na segunda funcionava. O servidor e o proxy da Railway respondem
+  certo, mesmo com a conexão parada (conferido de fora em 30/11). O padrão é o
+  da WebView reaproveitando uma conexão que a rede móvel já derrubou em
+  silêncio: a requisição nem sai do celular. Duas defesas:
+  - **App (`api()` em `app/public/app.js`):** uma segunda tentativa, 400 ms
+    depois, só para falha de rede (`TypeError`) e só em `GET` e no
+    `POST /auth/login`. Gravação não repete: um POST que chegou e perdeu só a
+    resposta não pode ir duas vezes. O `verify-otp` também fica de fora (o
+    código já estaria queimado). O corte por `timeoutMs` (abort) não repete.
+    **Só com APK novo.**
+  - **Servidor (`server.js`):** `keepAliveTimeout` 75 s e `headersTimeout`
+    80 s. O padrão do Node (5 s) abre uma corrida com o proxy, cujo erro volta
+    sem CORS e, no app, vira "Failed to fetch". Vale no deploy.
+
 ## A tela de fim de O.S. (01/09/2026)
 
 `mostrarOSSucesso()` (`app/public/app.js`) troca o conteúdo de `#osSections`

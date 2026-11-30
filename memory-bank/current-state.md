@@ -126,6 +126,24 @@ tem a agenda em `/operador/painel/agenda`, só com visitas de chamado e
 retornos de O.S. (a rota `/agenda` filtra). Ver
 [agenda.md](../docs/modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
 
+### 🟡 Orçamentos solicitados na tela do operador (30/11/2026, migration 116)
+
+Aba **Solicitados** em `/operador/painel/orcamentos`: o operador pede orçamento
+ao escritório (rascunho `origem = 'operador'`) e responde os pedidos de técnico
+que o admin mandou para aprofundar (resposta à parte do texto do técnico). No
+admin, "Mandar ao operador para aprofundar" no painel do pedido. Número na barra
+do Turno. 116 ✅ em teste; ⏳ produção antes do push. Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
+
+### 🟡 App do técnico: sessão de 1 ano e repetição da 1ª falha de rede (30/11/2026)
+
+Token de técnico vale 365 dias (servidor, já vale para o APK instalado); o
+`authRequired` derruba técnico apagado em até 1 min. O "Failed to fetch" da
+primeira requisição (aba Mês, login) ganhou uma segunda tentativa no `api()`
+do app (só GET e login) — **só com APK novo** — e `keepAliveTimeout` de 75 s no
+`server.js`. Ver
+[app-mobile.md](../docs/modulos/app-mobile.md#failed-to-fetch-na-primeira-vez-e-o-login-de-7-dias-30112026).
+
 ### 🟢 Devolver a O.S. ao técnico para corrigir (30/11/2026, migration 115)
 
 Na ficha da O.S. finalizada, "Devolver ao técnico para corrigir" com motivo; o
@@ -239,6 +257,11 @@ quem cobra (`emissor_chave`: CNPJ do beneficiário, empresa Febraban ou
 agência/conta do boleto). O fornecedor vem da cópia do Omie, a categoria é
 sugerida pelo histórico dele, e "usar sempre" grava em `guias_emissores`.
 Migration 107 (✅ teste e produção, 24/11/2026).
+**Pagamento da guia (30/11):** a guia lançada ganha "Registrar pagamento"
+(data, valor pago, conta): o sistema dá a baixa no Omie (`LancarPagamento`),
+com a diferença como juros ou desconto, e "Desfazer" cancela a baixa. Já paga
+no Omie, só marca. Filtro "Falta pagar". Migration 114. Ver
+[o pagamento](../docs/modulos/guias-tributos.md#o-pagamento-30112026).
 **E-mail da nota e avisos de cobrança (23/11):** a nota emitida pelo sistema
 passa a levar o bloco de e-mail do Omie (os destinatários da nota mais recente
 do cliente lá, conferidos no modal); Financeiro → "Avisos" monta a fila do

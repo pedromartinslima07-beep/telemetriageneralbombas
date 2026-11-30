@@ -35,6 +35,7 @@
     parecidas: {},            // id → lista do 409
     fornBusca: "", fornRes: null, fornTimer: null,
     sug: {},                  // fornecedor → { categoria, conta, titulos, ... } | { pedindo } | { erro }
+    pagForm: null,            // id da guia com o formulário de pagamento aberto
   };
   const admin = () => typeof _myRole !== "undefined" && _myRole === "admin";
   const lista0 = () => st.dados || [];
@@ -68,11 +69,15 @@
     const h = new Date((st.hoje || new Date().toISOString().slice(0, 10)) + "T12:00:00");
     return Math.round((new Date(g.vencimento + "T12:00:00") - h) / 86400e3);
   };
-  const urgente = g => aLancar(g) && dias(g) != null && dias(g) <= 5;
+  // O pagamento (a baixa no Omie, 30/11/2026): só a guia lançada se paga.
+  const paga = g => !!(g.pagamento && g.pagamento.estado === "pago");
+  const aPagar = g => g.status === "lancada" && !paga(g);
+  const urgente = g => (aLancar(g) || aPagar(g)) && dias(g) != null && dias(g) <= 5;
   const prazoTxt = g => {
     const d = dias(g);
     if (d == null) return `<span class="ls-txt-at">sem vencimento</span>`;
-    if (g.status === "lancada") return "no Omie";
+    if (paga(g)) return g.pagamento.data ? "paga em " + dataBr(g.pagamento.data) : "paga";
+    if (g.status === "descartada") return "";
     if (d < 0) return `<span class="ls-txt-ri">venceu há ${pl(-d, "dia", "dias")}</span>`;
     if (d === 0) return `<span class="ls-txt-ri">vence hoje</span>`;
     return d <= 5 ? `<span class="ls-txt-at">em ${pl(d, "dia", "dias")}</span>` : `em ${pl(d, "dia", "dias")}`;
@@ -81,7 +86,10 @@
     conferir: ["at", "a conferir"], erro: ["ri", "o Omie recusou"], incerto: ["at", "sem resposta do Omie"],
     enviando: ["info", "lançando…"], lancada: ["ok", "no Omie"], descartada: ["cz", "descartada"],
   };
-  const selo = g => { const [c, t] = SELO[g.status] || ["cz", g.status]; return `<span class="ls-selo is-${c}">${t}</span>`; };
+  const PAGO_SELO = { pago: ["ok", "paga"], enviando: ["info", "pagando…"], erro: ["ri", "pagamento recusado"], incerto: ["at", "pagamento sem resposta"] };
+  const seloPar = g => (g.status === "lancada" && g.pagamento && PAGO_SELO[g.pagamento.estado])
+    || (g.status === "lancada" ? ["info", "no Omie · a pagar"] : SELO[g.status] || ["cz", g.status]);
+  const selo = g => { const [c, t] = seloPar(g); return `<span class="ls-selo is-${c}">${t}</span>`; };
   const titulo = g => `${g.descricao || tipoNome(g.tipo)}${g.competencia ? " · " + compTxt(g.competencia) : ""}`;
 
   async function json(r, nome) { return typeof lerRespostaJson === "function" ? lerRespostaJson(r, nome) : r.json(); }
@@ -290,6 +298,57 @@
     await carregar();
   }
 
+  async function pagar(g) {
+    const data = val("guPagData");
+    const valor = numeroDigitado(val("guPagValor"));
+    const conta = val("guPagConta") ? Number(val("guPagConta")) : null;
+    if (!data) { alert("Informe a data do pagamento."); return; }
+    if (!(valor > 0)) { alert("Informe quanto foi pago."); return; }
+    const contaTxt = ((st.opcoes?.contas || []).find(c => c.codigo === conta) || {}).descricao || conta || "a da conta a pagar";
+    const msg = [
+      "Registrar o pagamento no Omie?",
+      "",
+      `${titulo(g)} · documento de ${moeda(g.valor)}`,
+      `Pago em ${dataBr(data)} · ${moeda(valor)}`,
+      difTxt(g, valor) || "Valor igual ao do documento.",
+      `Conta: ${contaTxt}`,
+      "",
+      "Isto dá a baixa da conta a pagar no Omie.",
+    ].join("\n");
+    if (!confirm(msg)) return;
+    st.gravando = true; lista.desenharLado();
+    try {
+      const r = await fetch(`/admin/guias/${g.id}/pagamento`, {
+        method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ data, valor, conta, observacao: val("guPagObs") }),
+      });
+      const j = await json(r, "Registrar pagamento");
+      if (!r.ok) throw new Error(j.error || "Não consegui registrar o pagamento");
+      st.pagForm = null;
+      if (j.ja_pago) alert("Esta conta já estava paga no Omie. Marquei como paga aqui, sem mandar outra baixa.");
+      else if (j.liquidado === false) alert("O Omie registrou o pagamento, mas diz que a conta ainda tem saldo. Confira lá.");
+    } catch (e) { alert(e.message); }
+    finally { st.gravando = false; }
+    await carregar();
+  }
+
+  async function desfazerPagamento(g) {
+    const doOmie = g.pagamento && g.pagamento.origem === "omie";
+    const msg = doOmie
+      ? "Desmarcar o pagamento só aqui? A baixa foi feita no Omie e continua lá; para desfazer de verdade, desfaça no Omie."
+      : "Desfazer o pagamento? Isto cancela a baixa no Omie e a conta volta a ficar em aberto.";
+    if (!confirm(msg)) return;
+    await acao(g, "pagamento/desfazer", "Desfazer pagamento");
+  }
+
+  // "R$ 3,20 a mais: vai como juros" — a diferença do que saiu do banco.
+  function difTxt(g, valor) {
+    if (!(valor > 0) || g.valor == null) return "";
+    const dif = Math.round(valor * 100) - Math.round(Number(g.valor) * 100);
+    if (!dif) return "";
+    return dif > 0 ? `${moeda(dif / 100)} a mais que o documento: vai como juros.` : `${moeda(-dif / 100)} a menos que o documento: vai como desconto.`;
+  }
+
   async function verPdf(g, el) {
     const w = window.open("", "_blank");
     el.disabled = true;
@@ -381,6 +440,53 @@
       </div></div>`;
   }
 
+  function blocoPagamento(g) {
+    if (g.status !== "lancada") return "";
+    const p = g.pagamento || {};
+    const dis = st.gravando ? "disabled" : "";
+    const contaNome = c => ((st.opcoes?.contas || []).find(x => x.codigo === c) || {}).descricao || c || "—";
+    if (paga(g)) {
+      const extra = p.juros ? ` · ${moeda(p.juros)} de juros` : p.desconto ? ` · ${moeda(p.desconto)} de desconto` : "";
+      return sec("Pagamento", `${p.origem === "omie"
+        ? `<p class="ls-sub">${ico("circle-check")} Já estava paga no Omie (a baixa foi feita lá). Data e valor estão no Omie.</p>`
+        : fatos([
+          ["Pago em", dataBr(p.data) || "—"],
+          ["Valor pago", `<span class="ls-mono">${moeda(p.valor)}</span>${extra}`],
+          ["Conta", esc(contaNome(p.conta))],
+          ["Registrado", `${dataBr(p.em)}${p.por ? " · " + esc(p.por) : ""}`],
+          p.obs ? ["Observação", esc(p.obs), true] : null,
+        ])}
+        <div class="oc-bts"><button type="button" class="ls-bt is-p is-ghost" data-gu-pag-desfazer ${dis || (!st.ligado ? "disabled" : "")}>Desfazer pagamento</button></div>`);
+    }
+    const aviso = p.estado === "erro" && p.erro
+      ? `<div class="gu-alerta is-ri">${ico("circle-x")}<div><b>O Omie recusou o pagamento</b><span>${esc(p.erro)}</span></div></div>`
+      : p.estado === "incerto"
+        ? `<div class="gu-alerta is-at">${ico("cloud-off")}<div><b>O Omie não respondeu da última vez.</b><span>O pagamento pode ter entrado. Registrar de novo confere no Omie antes e não dá duas baixas.</span></div></div>`
+        : "";
+    if (st.pagForm !== g.id) {
+      return sec("Pagamento", `${aviso}<p class="ls-sub">Ainda não pago.</p>
+        <div class="oc-bts"><button type="button" class="ls-bt is-p is-pri" data-gu-pag-abrir ${dis || (!st.ligado ? "disabled" : "")}>${ico("banknote")}Registrar pagamento</button></div>
+        ${!st.ligado ? `<p class="ls-nada">Envio ao Omie desligado neste ambiente (OMIE_EMISSAO).</p>` : ""}`);
+    }
+    const contas = st.opcoes?.contas || [];
+    const contaSel = g.omie.conta || "";
+    const contaAtual = contaSel && !contas.some(c => c.codigo === contaSel) ? [{ codigo: contaSel, descricao: "(conta " + contaSel + ")" }] : [];
+    return sec("Pagamento", `${aviso}
+      <div class="cb-form gu-form">
+        <div class="gu-duas">
+          <label><span>Pago em</span><input type="date" id="guPagData" value="${esc(st.hoje || "")}" max="${esc(st.hoje || "")}" ${dis}></label>
+          <label><span>Valor pago (R$)</span><input type="text" inputmode="decimal" id="guPagValor" value="${g.valor == null ? "" : esc(Number(g.valor).toFixed(2).replace(".", ","))}" ${dis}></label>
+        </div>
+        <p class="ls-sub" id="guPagDif"></p>
+        <label><span>Saiu da conta</span><select id="guPagConta" ${dis}>${[...contaAtual, ...contas].map(c => opt(c.codigo, c.descricao, contaSel)).join("")}</select></label>
+        <label><span>Observação (opcional)</span><input type="text" id="guPagObs" maxlength="200" placeholder="Ex.: pago pelo app do banco" ${dis}></label>
+      </div>
+      <div class="oc-bts">
+        <button type="button" class="ls-bt is-p is-pri" data-gu-pagar ${dis}>${ico("check")}${st.gravando ? "Aguarde…" : "Confirmar pagamento"}</button>
+        <button type="button" class="ls-bt is-p is-ghost" data-gu-pag-fechar ${dis}>Cancelar</button>
+      </div>`);
+  }
+
   function detalhe(g) {
     const editavel = ["conferir", "erro"].includes(g.status);
     const avisos = (g.avisos || []).length ? `<div class="gu-alerta is-at">${ico("triangle-alert")}<div>${g.avisos.map(a => `<span>${esc(a)}</span>`).join("")}</div></div>` : "";
@@ -427,6 +533,7 @@
       ${blocoParecidas(g)}${avisos}${erro}${incerto}
       ${guia}
       ${noOmie}
+      ${blocoPagamento(g)}
       ${botoes}
       <p class="ls-nada">${g.arquivo_nome ? esc(g.arquivo_nome) + " · " : ""}entrou em ${dataBr(g.criado_em)}${g.criado_por ? " por " + esc(g.criado_por) : ""}</p>`;
   }
@@ -450,6 +557,7 @@
     recarregar: () => carregar(),
     visoes: [
       ["lancar", "A lançar", aLancar],
+      ["pagar", "Falta pagar", aPagar, "", d => d.some(aPagar)],
       ["urgente", "Vencendo", urgente, "ri", d => d.some(urgente)],
       ["omie", "No Omie", g => g.status === "lancada", "ok"],
       ["descartadas", "Descartadas", g => g.status === "descartada", "", d => d.some(g => g.status === "descartada")],
@@ -457,7 +565,8 @@
     ],
     vazios: {
       lancar: "Nenhuma guia esperando. Mande os PDFs que o contador publicou no Onvio.",
-      urgente: "Nenhuma guia a lançar vencendo nos próximos 5 dias.",
+      pagar: "Nenhuma conta lançada esperando pagamento.",
+      urgente: "Nenhuma guia a lançar ou a pagar vencendo nos próximos 5 dias.",
       omie: "Nenhuma guia lançada pelo sistema ainda.",
       descartadas: "Nenhuma guia descartada.",
       todas: "Nenhuma guia ainda. Arraste os PDFs para esta tela: guias (DAS, DARF, FGTS…), boletos de fornecedor, água, luz, telefone.",
@@ -469,9 +578,12 @@
       const a = d.filter(aLancar);
       const soma = a.reduce((s, g) => s + (Number(g.valor) || 0), 0);
       const urg = a.filter(urgente).length;
+      const ap = d.filter(aPagar);
+      const somaAp = ap.reduce((s, g) => s + (Number(g.valor) || 0), 0);
+      const pagar = ap.length ? `<b>${pl(ap.length, "conta lançada", "contas lançadas")}</b> ainda sem pagamento (${moeda(somaAp)})` : "";
       return a.length
-        ? [`<b>${pl(a.length, "guia", "guias")}</b> a lançar`, `<b>${moeda(soma)}</b>`, urg ? `<span class="ls-txt-ri">${pl(urg, "vence", "vencem")} em até 5 dias</span>` : ""].filter(Boolean).join(" · ")
-        : "Nada a lançar. Arraste os PDFs das guias para cá.";
+        ? [`<b>${pl(a.length, "guia", "guias")}</b> a lançar`, `<b>${moeda(soma)}</b>`, urg ? `<span class="ls-txt-ri">${pl(urg, "vence", "vencem")} em até 5 dias</span>` : "", pagar].filter(Boolean).join(" · ")
+        : pagar ? "Nada a lançar · " + pagar : "Nada a lançar. Arraste os PDFs das guias para cá.";
     },
     acoes: () => `<label class="ls-bt is-pri gu-subir">${ico("file-up")}Enviar PDF<input type="file" accept="application/pdf,.pdf" multiple data-gu-arquivo hidden></label>`,
     colunas: [
@@ -497,6 +609,8 @@
       ["Categoria", g => g.omie.categoria || ""],
       ["Situação", g => (SELO[g.status] || [0, g.status])[1]],
       ["Conta a pagar no Omie", g => g.omie.codigo || ""],
+      ["Pago em", g => (paga(g) && g.pagamento.data ? dataBr(g.pagamento.data) : "")],
+      ["Valor pago", g => (paga(g) && g.pagamento.valor != null ? g.pagamento.valor : "")],
     ],
     detalhe,
     icLado: "landmark",
@@ -523,6 +637,10 @@
       }
       if (e.target.closest("[data-gu-restaurar]")) { const g = sel(); if (g) acao(g, "restaurar", "Restaurar"); return true; }
       if (e.target.closest("[data-gu-anexo]")) { const g = sel(); if (g) acao(g, "anexo", "Anexar de novo"); return true; }
+      if (e.target.closest("[data-gu-pag-abrir]")) { const g = sel(); if (g) { st.pagForm = g.id; garantirOpcoes(); lista.desenharLado(); } return true; }
+      if (e.target.closest("[data-gu-pag-fechar]")) { st.pagForm = null; lista.desenharLado(); return true; }
+      if (e.target.closest("[data-gu-pagar]")) { const g = sel(); if (g) pagar(g); return true; }
+      if (e.target.closest("[data-gu-pag-desfazer]")) { const g = sel(); if (g) desfazerPagamento(g); return true; }
       if ((el = e.target.closest("[data-gu-forn]"))) {
         const h = document.getElementById("guForn");
         if (h) h.value = el.dataset.guForn;
@@ -543,6 +661,11 @@
   // Busca de fornecedor e o seletor de arquivo (eventos fora do clique).
   document.addEventListener("input", e => {
     if (e.target.id === "guFornQ") buscarFornecedor(e.target.value.trim());
+    if (e.target.id === "guPagValor") {
+      const g = lista0().find(x => String(x.id) === String(lista.estado.sel));
+      const p = document.getElementById("guPagDif");
+      if (g && p) p.textContent = difTxt(g, numeroDigitado(e.target.value));
+    }
   });
   document.addEventListener("change", e => {
     if (e.target.matches?.("[data-gu-arquivo]")) { const fs = e.target.files; if (fs && fs.length) subir(fs); e.target.value = ""; }

@@ -13044,6 +13044,9 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 .ls-bt.is-perigo { color: var(--ls-ri-t); }
 .ls-bt.is-perigo:hover { background: var(--ls-ri-f); color: var(--ls-ri-t); }
 .ls-aviso.is-at { background: var(--ls-at-f); color: var(--ls-at-t); margin: 14px 0 0; }
+/* Mandar o pedido do técnico ao operador para aprofundar (116). */
+.orc-aprof-form { display: grid; gap: 8px; margin-top: 14px; }
+.orc-aprof-form textarea { width: 100%; resize: vertical; }
 .ls-cita { margin: 0; padding: 10px 12px; border: 1px solid rgba(217,148,17,.28); border-radius: 8px; background: #fffaee; color: var(--ls-tinta); font-size: 13.5px; line-height: 1.5; white-space: pre-line; }
 .ls-cita-de { margin: 8px 0 0; color: var(--ls-muted); font-size: 12.5px; }
 .ls-mini { width: 100%; border-collapse: collapse; font-size: 13px; }

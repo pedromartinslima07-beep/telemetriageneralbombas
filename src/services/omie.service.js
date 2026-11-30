@@ -264,6 +264,28 @@ async function incluirContaPagar(payload) {
   return j;
 }
 
+// ⚠️ GRAVA NO OMIE: a baixa (pagamento) de uma conta a pagar. Lido na doc em
+// 30/11/2026: `codigo_lancamento`, `codigo_baixa_integracao` (string20, não
+// repete), `codigo_conta_corrente`, `valor`, `desconto`, `juros`, `multa`,
+// `data` (dd/mm/aaaa), `observacao`. Responde `codigo_baixa`, `liquidado`
+// ("S" quitou), `valor_baixado`, `codigo_status` ("0" = ok).
+async function lancarPagamentoContaPagar(payload) {
+  const j = await chamar("financas/contapagar/", "LancarPagamento", payload);
+  if (j && j.codigo_status != null && String(j.codigo_status) !== "0") {
+    throw new OmieErro(String(j.descricao_status || `LancarPagamento recusou (status ${j.codigo_status}).`).trim(), { call: "LancarPagamento" });
+  }
+  return j;
+}
+
+// ⚠️ GRAVA NO OMIE: desfaz uma baixa (`codigo_baixa` ou `codigo_baixa_integracao`).
+async function cancelarPagamentoContaPagar(payload) {
+  const j = await chamar("financas/contapagar/", "CancelarPagamento", payload);
+  if (j && j.codigo_status != null && String(j.codigo_status) !== "0") {
+    throw new OmieErro(String(j.descricao_status || `CancelarPagamento recusou (status ${j.codigo_status}).`).trim(), { call: "CancelarPagamento" });
+  }
+  return j;
+}
+
 // ⚠️ GRAVA NO OMIE: anexa um arquivo a um registro (geral/anexo/). A doc pede
 // o arquivo "compactado (zip) e convertido em base 64" e o MD5 "do arquivo
 // enviado na tag cArquivo" — quem chama manda o zip em base64 e o MD5 DESSE
@@ -380,6 +402,8 @@ module.exports = {
   consultarContaPagarPorIntegracao,
   listarContasPagarDoFornecedor,
   incluirContaPagar,
+  lancarPagamentoContaPagar,
+  cancelarPagamentoContaPagar,
   incluirAnexo,
   listarCategorias,
   listarContasCorrentes,

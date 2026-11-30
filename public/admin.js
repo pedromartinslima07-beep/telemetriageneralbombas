@@ -13393,6 +13393,13 @@ function _avRenderPainel() {
                 ? `<p class="orc-rail-obs">${_waEscaparHtml(o.orcamento_observacoes)}</p>`
                 : `<p class="orc-rail-obs is-vazia">Marcou que precisa de orçamento e não escreveu o quê. Vale ligar para ${_waEscaparHtml(o.os_tecnico_nome || "o técnico")}.</p>`)
             : `<p class="orc-rail-obs is-vazia">Vinculada aqui pelo escritório. O técnico não pediu orçamento nesta O.S.</p>`}
+          ${o.os_orcamento_necessario && o.os_orcamento_revisao_resposta
+            ? `<div class="av-rail-h" style="margin-top:10px">O que o operador apurou</div>
+               <p class="orc-rail-obs">${_waEscaparHtml(o.os_orcamento_revisao_resposta)}</p>`
+            : ""}
+          ${o.os_orcamento_necessario && o.os_orcamento_revisao_pedida_em
+            ? `<p class="orc-rail-obs is-vazia">Mandado ao operador para aprofundar. A resposta aparece aqui.</p>`
+            : ""}
           ${o.os_numero ? `<div class="av-rail-kv"><span>O.S.</span><b>${_waEscaparHtml(o.os_numero)}</b></div>` : ""}
           <div class="av-rail-kv"><span>Técnico</span><b>${_waEscaparHtml(o.os_tecnico_nome || "—")}</b></div>
           ${o.os_chamado_id ? `<div class="av-rail-kv"><span>Chamado</span><b>#${o.os_chamado_id}</b></div>` : ""}

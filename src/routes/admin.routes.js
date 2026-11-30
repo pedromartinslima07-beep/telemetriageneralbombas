@@ -1208,6 +1208,10 @@ router.get("/orcamentos", authRequired, gestaoOnly, async (req, res) => {
          os.criado_em,
          os.orcamento_necessario,
          os.orcamento_observacoes,
+         -- Mandado ao operador para aprofundar (116).
+         os.orcamento_revisao_pedida_em, os.orcamento_revisao_motivo,
+         os.orcamento_revisao_resposta,  os.orcamento_revisao_feita_em,
+         urf.nome            AS orcamento_revisao_feita_por_nome,
          o.id                AS orcamento_id,
          o.valor             AS orcamento_valor,
          o.status            AS orcamento_status,
@@ -1228,6 +1232,7 @@ router.get("/orcamentos", authRequired, gestaoOnly, async (req, res) => {
        LEFT JOIN condominios c ON c.id = os.condominio_id
        LEFT JOIN tecnicos t    ON t.id = os.tecnico_id
        LEFT JOIN usuarios ua   ON ua.id = o.aprovado_por
+       LEFT JOIN usuarios urf  ON urf.id = os.orcamento_revisao_feita_por
        WHERE ${where.join(" AND ")}
        ORDER BY
          CASE WHEN o.id IS NULL THEN 0
@@ -1519,6 +1524,68 @@ router.delete("/orcamentos/:os_id", authRequired, gestaoOnly, async (req, res) =
   }
 });
 
+// POST   /admin/orcamentos/:os_id/aprofundar — manda o pedido do técnico ao
+//        operador para aprofundar. Body { motivo }.
+// DELETE /admin/orcamentos/:os_id/aprofundar — desiste.
+//
+// Migration 116 (30/11/2026). O técnico às vezes escreve "trocar bomba" e
+// mais nada; o operador liga para ele ou para o prédio e devolve o que apurou
+// pela tela de Orçamentos dele (PUT /operador/orcamentos/aprofundar/:os_id).
+// Só pedido de O.S. — o da bancada não tem O.S. por trás e quem pediu está
+// na oficina.
+const APROFUNDAR_MOTIVO_MAX = 500;
+router.post("/orcamentos/:os_id/aprofundar", authRequired, gestaoOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "os_id inválido" });
+  const motivo = String(req.body?.motivo || "").trim();
+  if (motivo.length < 5) return res.status(400).json({ error: "Escreva o que o operador precisa descobrir." });
+  if (motivo.length > APROFUNDAR_MOTIVO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${APROFUNDAR_MOTIVO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_pedida_em  = NOW(),
+              orcamento_revisao_motivo     = $1,
+              orcamento_revisao_pedida_por = $2
+        WHERE id = $3 AND orcamento_necessario = TRUE
+        RETURNING id, orcamento_revisao_pedida_em, orcamento_revisao_motivo`,
+      [motivo, req.user.id || null, osId]
+    );
+    if (!r.rows.length) {
+      const existe = await pool.query("SELECT 1 FROM ordens_servico WHERE id = $1", [osId]);
+      return existe.rows.length
+        ? res.status(400).json({ error: "O técnico não pediu orçamento nesta O.S." })
+        : res.status(404).json({ error: "O.S. não encontrada" });
+    }
+    console.log(`[admin] OS#${osId}: pedido de orçamento mandado ao operador por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[admin] POST /orcamentos/:os_id/aprofundar:", err);
+    return res.status(500).json({ error: "Erro ao mandar ao operador" });
+  }
+});
+
+router.delete("/orcamentos/:os_id/aprofundar", authRequired, gestaoOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "os_id inválido" });
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_pedida_em = NULL,
+              orcamento_revisao_motivo = NULL,
+              orcamento_revisao_pedida_por = NULL
+        WHERE id = $1 RETURNING id`,
+      [osId]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "O.S. não encontrada" });
+    return res.json({ id: osId, orcamento_revisao_pedida_em: null });
+  } catch (err) {
+    console.error("[admin] DELETE /orcamentos/:os_id/aprofundar:", err);
+    return res.status(500).json({ error: "Erro ao cancelar" });
+  }
+});
+
 // ── Itens do orçamento (mantém :os_id na URL; opera em orcamento_linhas) ──────
 
 // GET /admin/orcamentos/:os_id/itens
@@ -1679,6 +1746,10 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- (Sem crase neste comentário: ele vive dentro de um template
               --  literal, e a crase FECHA o template. Errei isto agora.)
               os.orcamento_necessario AS os_orcamento_necessario,
+              -- O que o operador apurou sobre o pedido (116), e se ainda
+              -- esta com ele. O trilho mostra ao lado do texto do tecnico.
+              os.orcamento_revisao_resposta AS os_orcamento_revisao_resposta,
+              os.orcamento_revisao_pedida_em AS os_orcamento_revisao_pedida_em,
               os.chamado_id      AS os_chamado_id,
               os.finalizada_em   AS os_finalizada_em,
               tec.nome           AS os_tecnico_nome,
@@ -1978,7 +2049,8 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
     // de uma O.S. que não está mais ligada.
     let derivados = { os_numero: null, os_chamado_id: null, os_finalizada_em: null,
                       os_tecnico_nome: null, orcamento_observacoes: null,
-                      os_orcamento_necessario: false };
+                      os_orcamento_necessario: false,
+                      os_orcamento_revisao_resposta: null, os_orcamento_revisao_pedida_em: null };
     if (r.rows[0].os_id != null) {
       const os = await pool.query(
         `SELECT os.numero          AS os_numero,
@@ -1989,6 +2061,8 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
                 -- coisas diferentes, e o trilho depende desta.
                 -- (Sem crase: comentario dentro de template literal.)
                 os.orcamento_necessario AS os_orcamento_necessario,
+                os.orcamento_revisao_resposta AS os_orcamento_revisao_resposta,
+                os.orcamento_revisao_pedida_em AS os_orcamento_revisao_pedida_em,
                 tec.nome           AS os_tecnico_nome
            FROM ordens_servico os
            LEFT JOIN tecnicos tec ON tec.id = os.tecnico_id

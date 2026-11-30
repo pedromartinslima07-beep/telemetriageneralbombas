@@ -89,6 +89,20 @@ const otpLimiter = rateLimit({
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = "7d";
 
+// ⚠️ O TÉCNICO NÃO PODE CAIR DA CONTA (30/11/2026). Com 7 dias para todo mundo,
+// o app do técnico voltava para a tela de login uma vez por semana — e no
+// campo, sem a senha à mão, isso é o técnico parado na portaria. O app não
+// renova o token sozinho (isso exigiria APK novo), então o prazo longo vem
+// daqui, do servidor, e vale já para o APK instalado.
+//
+// O preço do prazo longo é o token sobreviver ao usuário: técnico apagado no
+// admin continuaria entrando por um ano. Quem fecha essa porta é o
+// `authRequired`, que confere se o técnico ainda existe a cada requisição.
+const JWT_EXPIRES_IN_TECNICO = "365d";
+function _expiracaoDoToken(role) {
+  return role === "tecnico" ? JWT_EXPIRES_IN_TECNICO : JWT_EXPIRES_IN;
+}
+
 // Erros aceitos por código de 6 dígitos antes de ele ser queimado. Cinco dá
 // folga para dedo trocado e para quem digita o código de um e-mail anterior,
 // e ainda deixa a chance de acerto por chute em 5 em 1.000.000.
@@ -328,7 +342,7 @@ router.post("/login", loginLimiter, senhaPorEmailLimiter, async (req, res) => {
         const token = jwt.sign(
           { id: u.id, role: u.role, condominio_id: u.condominio_id, email: u.email },
           JWT_SECRET,
-          { expiresIn: JWT_EXPIRES_IN }
+          { expiresIn: _expiracaoDoToken(u.role) }
         );
         return res.json({
           token,
@@ -342,7 +356,7 @@ router.post("/login", loginLimiter, senhaPorEmailLimiter, async (req, res) => {
       const token = jwt.sign(
         { id: u.id, role: u.role, condominio_id: u.condominio_id, email: u.email },
         JWT_SECRET,
-        { expiresIn: JWT_EXPIRES_IN }
+        { expiresIn: _expiracaoDoToken(u.role) }
       );
       return res.json({
         token,
@@ -432,7 +446,7 @@ router.post("/codigo", loginLimiter, codigoPorEmailLimiter, async (req, res) => 
           const token = jwt.sign(
             { id: u.id, role: u.role, condominio_id: u.condominio_id, email: u.email },
             JWT_SECRET,
-            { expiresIn: JWT_EXPIRES_IN }
+            { expiresIn: _expiracaoDoToken(u.role) }
           );
           return res.json({
             token,
@@ -562,7 +576,7 @@ router.post("/verify-otp", otpLimiter, async (req, res) => {
     const token = jwt.sign(
       { id: u.id, role: u.role, condominio_id: u.condominio_id, email: u.email },
       JWT_SECRET,
-      { expiresIn: JWT_EXPIRES_IN }
+      { expiresIn: _expiracaoDoToken(u.role) }
     );
 
     // Salva dispositivo confiável se solicitado — validade indefinida

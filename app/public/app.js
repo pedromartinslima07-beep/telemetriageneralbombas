@@ -70,14 +70,35 @@ async function api(path, opts = {}) {
   const { timeoutMs, ...fetchOpts } = opts;
   const ctrl = timeoutMs ? new AbortController() : null;
   const corte = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  // ⚠️ UMA SEGUNDA TENTATIVA PARA A PRIMEIRA FALHA DE REDE (30/11/2026). O
+  // "Failed to fetch" na primeira vez que se abre a aba Mês, ou no login, e que
+  // some ao tentar de novo, é a WebView reaproveitando uma conexão que a rede
+  // móvel já derrubou em silêncio depois de um tempo parada. A requisição nem
+  // saiu do celular, então repetir é seguro — mas só repetimos o que não grava
+  // nada (GET) e o login: um POST que chegou ao servidor e perdeu só a
+  // resposta não pode ser enviado duas vezes. O corte por `timeoutMs` (abort)
+  // não repete: ali o problema é sinal ruim, e a fila da O.S. já cuida disso.
+  const metodo = String(fetchOpts.method || "GET").toUpperCase();
+  // O verify-otp fica de fora: se o código chegou e só a resposta se perdeu,
+  // ele já foi queimado, e a repetição mostraria "código inválido".
+  const podeRepetir = metodo === "GET" || path === "/auth/login";
+  const corpo = opts.body && typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body;
   let r;
   try {
-    r = await fetch(`${API_BASE}${path}`, {
-      ...fetchOpts,
-      headers,
-      body: opts.body && typeof opts.body === "object" ? JSON.stringify(opts.body) : opts.body,
-      ...(ctrl ? { signal: ctrl.signal } : {}),
-    });
+    for (let tentativa = 1; ; tentativa++) {
+      try {
+        r = await fetch(`${API_BASE}${path}`, {
+          ...fetchOpts,
+          headers,
+          body: corpo,
+          ...(ctrl ? { signal: ctrl.signal } : {}),
+        });
+        break;
+      } catch (e) {
+        if (tentativa >= 2 || !podeRepetir || e?.name === "AbortError") throw e;
+        await new Promise((ok) => setTimeout(ok, 400));
+      }
+    }
   } finally {
     if (corte) clearTimeout(corte);
   }

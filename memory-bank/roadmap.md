@@ -1094,6 +1094,16 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [ ] Escritório ver a versão do app de cada técnico (gravar no backend)
 - Ver [app-mobile.md](../docs/modulos/app-mobile.md#a-estrutura-nova-do-app-26112026)
 
+## Orçamentos solicitados na tela do operador (30/11/2026)
+
+- [x] Aba Solicitados (Pedir orçamento + Para aprofundar) e o número na barra do Turno ✅
+- [x] Admin: "Mandar ao operador para aprofundar" no pedido do técnico; resposta no painel e no trilho ✅
+- [x] Migration 116 em teste ✅ · teste de rotas 21/21 ✅ · telas conferidas no navegador ✅
+- [ ] Migration 116 em produção (antes do push)
+- [ ] Push
+- [ ] Depois de usar: o pedido do operador avisar o admin (hoje só aparece na lista como rascunho "via operador")
+- Ver [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116)
+
 ## Devolver a O.S. ao técnico para corrigir (30/11/2026)
 
 - [x] Devolver com motivo na ficha (admin novo e legado), "Corrigir a O.S." no
@@ -1237,7 +1247,7 @@ sozinho). Estoque fora. Ver [omie-integracao.md](../docs/modulos/omie-integracao
 | 1 | Contratos do Omie ligados ao prédio pelo CNPJ, fila dos sem prédio, aviso de vigência vencida | ✅ 20/11 no código (migration 096: rodar em produção antes do push) |
 | 2 | Faturamento do dia 1: o lote do mês, conferido e confirmado pelo Pedro (nunca sozinho), dia configurável, travas contra nota em dobro | ✅ 20/11 no código (migration 097; `OMIE_EMISSAO=1` no Railway; primeira emissão real com um contrato só) |
 | 3 | Contas a receber: atrasados no Hoje e no prédio, marcar pago à mão, conferir pelo arquivo do banco, segunda via | 🟡 **Cobrança no Financeiro ✅ 23/11 no código** (aba "Em atraso": só os títulos das notas do sistema, contato, boleto, marcar pago só no sistema; ✅ migration 099 em produção 23/11). Falta: atrasados no Hoje e na página do prédio, segunda via por e-mail. Conferência pelo arquivo do banco deixada de lado: o Bradesco tem o retorno importado no Omie (23/11) · 🟡 **Avisos de cobrança por e-mail ✅ 23/11 no código** (antes, no dia, 1ª e 2ª cobrança, com aprovação; ✅ migration 102 em produção 23/11; `COBRANCA_EMAIL=1`; ver [cobranca-avisos.md](../docs/modulos/cobranca-avisos.md)) |
-| 4 | Contas a pagar na Agenda | 🟡 **Guias de tributos → contas a pagar ✅ 23/11 no código** (Financeiro → "Guias": o PDF do Onvio é lido, conferido e lançado no Omie com o PDF anexado; ✅ migration 100 em produção 23/11; `OMIE_EMISSAO=1`; ver [guias-tributos.md](../docs/modulos/guias-tributos.md)). 🟡 24/11: a mesma tela para **qualquer conta com código de barras** (boleto, água, luz, telefone), com regra pelo emissor (✅ 107 em produção). Falta: a primeira guia real acompanhada, os vencimentos a pagar na Agenda, a API do Onvio (download das guias e solicitações de RH: acesso pedido por e-mail, não confirmado) |
+| 4 | Contas a pagar na Agenda | 🟡 **Guias de tributos → contas a pagar ✅ 23/11 no código** (Financeiro → "Guias": o PDF do Onvio é lido, conferido e lançado no Omie com o PDF anexado; ✅ migration 100 em produção 23/11; `OMIE_EMISSAO=1`; ver [guias-tributos.md](../docs/modulos/guias-tributos.md)). 🟡 24/11: a mesma tela para **qualquer conta com código de barras** (boleto, água, luz, telefone), com regra pelo emissor (✅ 107 em produção). ✅ 30/11: primeiras guias reais lançadas (o anexo precisou do MD5 do base64) e **"Registrar pagamento"** dá a baixa no Omie (migration 114). Falta: a primeira guia real acompanhada, os vencimentos a pagar na Agenda, a API do Onvio (download das guias e solicitações de RH: acesso pedido por e-mail, não confirmado) |
 | 5 | Cadastro conferido com o Omie | 📋 |
 | 6 | Caixa e extrato (para o dashboard de Relatórios) | 📋 |
 

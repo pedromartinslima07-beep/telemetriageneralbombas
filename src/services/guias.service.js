@@ -55,12 +55,15 @@ const COLUNAS = `g.id, g.tipo, g.descricao, g.competencia, g.vencimento, g.valor
   g.omie_codigo, g.omie_erro, g.anexo_ok, g.anexo_erro, g.enviado_em, g.criado_em, g.atualizado_em,
   g.emissor_chave, (ge.chave IS NOT NULL) AS emissor_regra,
   f.razao_social AS fornecedor_nome, f.nome_fantasia AS fornecedor_fantasia,
+  g.pago_estado, g.pago_origem, g.pago_data, g.pago_valor, g.pago_juros, g.pago_desconto, g.pago_conta,
+  g.pago_obs, g.pago_baixa, g.pago_erro, g.pago_em, up.nome AS pago_por_nome,
   ue.nome AS enviado_por_nome, uc.nome AS criado_por_nome`;
 const DE = `FROM guias_tributos g
   LEFT JOIN omie_clientes f ON f.omie_codigo = g.omie_fornecedor
   LEFT JOIN guias_emissores ge ON ge.chave = g.emissor_chave
   LEFT JOIN usuarios ue ON ue.id = g.enviado_por
-  LEFT JOIN usuarios uc ON uc.id = g.criado_por`;
+  LEFT JOIN usuarios uc ON uc.id = g.criado_por
+  LEFT JOIN usuarios up ON up.id = g.pago_por`;
 
 function formatar(r) {
   return {
@@ -99,6 +102,21 @@ function formatar(r) {
       erro: r.omie_erro,
       anexo_ok: r.anexo_ok,
       anexo_erro: r.anexo_erro,
+    },
+    // O pagamento (a baixa no Omie, migration 114). `estado` null = não pago.
+    pagamento: {
+      estado: r.pago_estado || null,
+      origem: r.pago_origem || null,
+      data: diaIso(r.pago_data),
+      valor: r.pago_valor == null ? null : Number(r.pago_valor),
+      juros: r.pago_juros == null ? null : Number(r.pago_juros),
+      desconto: r.pago_desconto == null ? null : Number(r.pago_desconto),
+      conta: r.pago_conta == null ? null : Number(r.pago_conta),
+      obs: r.pago_obs || null,
+      baixa: r.pago_baixa == null ? null : Number(r.pago_baixa),
+      erro: r.pago_erro || null,
+      em: r.pago_em || null,
+      por: r.pago_por_nome || null,
     },
     status: r.status,
     enviado_em: r.enviado_em,
@@ -666,7 +684,171 @@ async function anexarDeNovo(id) {
   return { guia: await _uma(id), anexo };
 }
 
+// ── O pagamento (a baixa no Omie, migration 114) ────────────────────────────
+//
+// ⚠️ GRAVA NO OMIE. A pessoa diz quando pagou, quanto saiu do banco e de qual
+// conta. O VALOR mandado ao Omie é o do documento; a diferença vai como juros
+// (pagou mais) ou desconto (pagou menos). Leitura da doc em 30/11/2026: o
+// `valor` é o "valor da baixa" e juros/multa/desconto vêm à parte. A primeira
+// baixa real precisa ser conferida no Omie (`liquidado` e `valor_baixado` da
+// resposta ficam em `pago_resposta`).
+//
+// As travas contra baixa em dobro (o título pode ter sido pago no Omie por
+// conciliação bancária, ou o Omie pode cair no meio):
+//   1. `pago_estado = 'enviando'` atômico + a mesma fila do lançamento;
+//   2. antes de baixar, o título é consultado no Omie: já PAGO, só se marca
+//      aqui (origem 'omie'), sem mandar nada;
+//   3. código de integração da baixa fixo (GBPAG<id>N<seq>): o Omie recusa
+//      repetir, e a recusa vira uma consulta;
+//   4. sem resposta → `incerto`; a próxima tentativa consulta antes.
+const baixaInt = (id, seq) => `GBPAG${id}N${seq}`.slice(0, 20);
+const centavos = v => Math.round(Number(v) * 100);
+
+async function _consultarTitulo(id) {
+  const t = await omie.consultarContaPagarPorIntegracao(integracao(id));
+  return t ? { status: String(t.status_titulo || "").toUpperCase(), titulo: t } : null;
+}
+
+async function _marcarPagaPeloOmie(id, usuarioId, extra = {}) {
+  await pool.query(
+    `UPDATE guias_tributos SET pago_estado='pago', pago_origem='omie', pago_erro=NULL, pago_em=NOW(), pago_por=$2,
+       pago_resposta=$3::jsonb, atualizado_em=NOW() WHERE id=$1`,
+    [id, usuarioId || null, JSON.stringify(extra)]);
+}
+
+function pagar(id, dados, usuarioId) {
+  return _naFila(() => _pagar(id, dados || {}, usuarioId));
+}
+
+async function _pagar(id, d, usuarioId) {
+  if (!ligado()) throw new GuiaErro(503, "Envio ao Omie desligado neste ambiente (OMIE_EMISSAO). Nada foi enviado.");
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(d.data || "")) ? String(d.data) : null;
+  const pago = Number(d.valor);
+  const conta = d.conta == null || d.conta === "" ? null : Number(d.conta);
+  const obs = String(d.observacao || "").trim().slice(0, 200) || null;
+  if (!data) throw new GuiaErro(400, "Informe a data do pagamento.");
+  if (data > diaIso(new Date())) throw new GuiaErro(400, "A data do pagamento não pode ser no futuro.");
+  if (!(pago > 0)) throw new GuiaErro(400, "Informe quanto foi pago.");
+  if (conta != null && !(Number.isInteger(conta) && conta > 0)) throw new GuiaErro(400, "Conta inválida.");
+
+  const { rows } = await pool.query(
+    `WITH a AS (SELECT id, pago_estado AS antes FROM guias_tributos WHERE id=$1 FOR UPDATE)
+     UPDATE guias_tributos g SET pago_estado='enviando', atualizado_em=NOW()
+       FROM a
+      WHERE g.id=a.id AND g.status='lancada' AND g.omie_codigo IS NOT NULL
+        AND (a.antes IS NULL OR a.antes = ANY($2::varchar[]))
+      RETURNING g.*, a.antes`, [id, ["erro", "incerto"]]);
+  const g = rows[0];
+  if (!g) {
+    const ex = (await pool.query(`SELECT status, pago_estado FROM guias_tributos WHERE id=$1`, [id])).rows[0];
+    if (!ex) throw new GuiaErro(404, "Guia não encontrada.");
+    if (ex.status !== "lancada") throw new GuiaErro(409, "A guia ainda não está no Omie: lance antes de registrar o pagamento.");
+    throw new GuiaErro(409, ex.pago_estado === "pago" ? "O pagamento desta guia já está registrado." : "O pagamento desta guia já está sendo registrado.");
+  }
+  const voltar = async (estado, erro) => {
+    await pool.query(`UPDATE guias_tributos SET pago_estado=$2, pago_erro=$3, atualizado_em=NOW() WHERE id=$1`, [id, estado, erro || null]);
+  };
+
+  // Juros ou desconto: a diferença entre o que saiu do banco e o documento.
+  const dif = centavos(pago) - centavos(g.valor);
+  const juros = dif > 0 ? dif / 100 : 0;
+  const desconto = dif < 0 ? -dif / 100 : 0;
+  const contaFinal = conta || (g.omie_conta == null ? null : Number(g.omie_conta));
+
+  // 1. O título já está pago no Omie? (conciliação, ou a queda de antes)
+  try {
+    const t = await _consultarTitulo(id);
+    if (!t) { await voltar(g.antes, "O Omie não achou a conta a pagar desta guia."); throw new GuiaErro(409, "O Omie não achou a conta a pagar desta guia (GB-GUIA-" + id + ")."); }
+    if (t.status === "CANCELADO") { await voltar(g.antes, "A conta a pagar foi cancelada no Omie."); throw new GuiaErro(409, "A conta a pagar desta guia foi cancelada no Omie."); }
+    if (t.status === "PAGO") {
+      await _marcarPagaPeloOmie(id, usuarioId, { consulta: { status_titulo: t.status, valor_pag: t.titulo.valor_pag ?? null } });
+      return { guia: await _uma(id), ja_pago: true };
+    }
+  } catch (e) {
+    if (e instanceof GuiaErro) throw e;
+    await voltar(g.antes, `O Omie não respondeu à consulta: ${e.message}`);
+    throw new GuiaErro(502, `O Omie não respondeu à consulta antes do pagamento (${e.message}). Nada foi enviado.`);
+  }
+
+  // 2. A baixa.
+  const payload = {
+    codigo_lancamento: Number(g.omie_codigo),
+    codigo_baixa_integracao: baixaInt(id, g.pago_seq || 1),
+    valor: Number(g.valor),
+    data: br(data),
+    observacao: [`Pagamento registrado pelo sistema (guia #${id})`, obs].filter(Boolean).join("|"),
+  };
+  if (contaFinal) payload.codigo_conta_corrente = contaFinal;
+  if (juros) payload.juros = juros;
+  if (desconto) payload.desconto = desconto;
+
+  let resp;
+  try {
+    resp = await omie.lancarPagamentoContaPagar(payload);
+  } catch (e) {
+    const semResposta = e.status === 504 || /n[ãa]o respondeu|rede|timeout/i.test(e.message);
+    if (semResposta) {
+      await voltar("incerto", e.message);
+      throw new GuiaErro(504, "O Omie não respondeu. O pagamento pode ter sido registrado: tente de novo, que o sistema confere antes de mandar outra vez.");
+    }
+    // Código de baixa repetido: a baixa entrou numa vez anterior. Confirma.
+    if (/integra[çc][ãa]o|j[áa] (est[áa] )?cadastrad|j[áa] existe/i.test(e.message)) {
+      try {
+        const t = await _consultarTitulo(id);
+        if (t && t.status === "PAGO") {
+          await _marcarPagaPeloOmie(id, usuarioId, { recusa: e.message });
+          return { guia: await _uma(id), ja_pago: true };
+        }
+      } catch (_) { /* cai no erro abaixo */ }
+    }
+    await voltar("erro", e.message);
+    throw new GuiaErro(502, "O Omie recusou o pagamento: " + e.message);
+  }
+
+  await pool.query(
+    `UPDATE guias_tributos SET pago_estado='pago', pago_origem='sistema', pago_data=$2::date, pago_valor=$3, pago_juros=$4,
+       pago_desconto=$5, pago_conta=$6, pago_obs=$7, pago_baixa=$8, pago_resposta=$9::jsonb, pago_erro=NULL,
+       pago_em=NOW(), pago_por=$10, atualizado_em=NOW()
+     WHERE id=$1`,
+    [id, data, pago, juros || null, desconto || null, contaFinal, obs,
+      resp && resp.codigo_baixa ? Number(resp.codigo_baixa) : null, JSON.stringify(resp || {}), usuarioId || null]);
+  _titulosForn.delete(Number(g.omie_fornecedor));
+  return { guia: await _uma(id), liquidado: resp && resp.liquidado ? resp.liquidado === "S" : null };
+}
+
+// ⚠️ GRAVA NO OMIE: desfaz a baixa dada por aqui (CancelarPagamento). Baixa
+// que veio do Omie (conciliação) se desfaz lá; aqui só se desmarca.
+function desfazerPagamento(id) {
+  return _naFila(() => _desfazerPagamento(id));
+}
+
+async function _desfazerPagamento(id) {
+  if (!ligado()) throw new GuiaErro(503, "Envio ao Omie desligado neste ambiente (OMIE_EMISSAO). Nada foi enviado.");
+  const g = (await pool.query(`SELECT pago_estado, pago_origem, pago_baixa, pago_seq, omie_fornecedor FROM guias_tributos WHERE id=$1`, [id])).rows[0];
+  if (!g) throw new GuiaErro(404, "Guia não encontrada.");
+  if (!g.pago_estado) throw new GuiaErro(409, "Esta guia não tem pagamento registrado.");
+  if (g.pago_estado === "enviando") throw new GuiaErro(409, "O pagamento desta guia está sendo registrado agora.");
+  if (g.pago_estado === "incerto") throw new GuiaErro(409, "O Omie não respondeu da última vez: registre de novo, que o sistema confere antes.");
+  if (g.pago_estado === "pago" && g.pago_origem === "sistema") {
+    try {
+      await omie.cancelarPagamentoContaPagar(g.pago_baixa
+        ? { codigo_baixa: Number(g.pago_baixa) }
+        : { codigo_baixa_integracao: baixaInt(id, g.pago_seq || 1) });
+    } catch (e) {
+      throw new GuiaErro(502, "O Omie não desfez o pagamento: " + e.message);
+    }
+  }
+  // O código de integração da baixa não pode repetir: o próximo usa seq+1.
+  await pool.query(
+    `UPDATE guias_tributos SET pago_estado=NULL, pago_origem=NULL, pago_data=NULL, pago_valor=NULL, pago_juros=NULL,
+       pago_desconto=NULL, pago_conta=NULL, pago_obs=NULL, pago_baixa=NULL, pago_resposta=NULL, pago_erro=NULL,
+       pago_em=NULL, pago_por=NULL, pago_seq=pago_seq+1, atualizado_em=NOW()
+     WHERE id=$1`, [id]);
+  _titulosForn.delete(Number(g.omie_fornecedor));
+  return { guia: await _uma(id), so_aqui: g.pago_origem === "omie" };
+}
+
 module.exports = {
-  GuiaErro, TIPOS, listar, pdf, receber, atualizar, descartar, restaurar, opcoes, fornecedores, sugestao, lancar, anexarDeNovo,
+  GuiaErro, TIPOS, listar, pdf, receber, atualizar, descartar, restaurar, opcoes, fornecedores, sugestao, lancar, anexarDeNovo, pagar, desfazerPagamento,
   _t: { zipUmArquivo, _crc32, _parecidas, _payload, _cache, _titulosForn, fornecedorDoEmissor: _fornecedorDoEmissor },
 };

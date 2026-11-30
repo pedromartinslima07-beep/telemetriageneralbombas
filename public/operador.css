@@ -3009,6 +3009,56 @@ body.sem-trilho #tela{width:100%}
 .orc .btn-fio:focus-visible{background:var(--tinta)}
 .orc .btn-fio:focus-visible::before{background:var(--chapa)}
 
+/* ── Aprovados | Solicitados (migration 116, 30/11/2026) ────────────
+   Duas abas da MESMA tela, no campo marinho, acima da manchete. Não é uma
+   quinta tela na barra: a barra do celular está no limite medido.
+   A aba ativa é placa branca com tinta marinho — o mesmo par invertido do
+   `.quando-op` da agenda. O âmbar fica para o número de pendências, que é o
+   único pedaço daqui que pede ação (Regra do Selo). */
+.orc-abas{
+  max-width:var(--area-max);margin:0 auto;width:100%;
+  padding:clamp(22px,3.4vw,40px) var(--gut) 0;
+  display:flex;gap:8px;flex-wrap:wrap;
+}
+.orc-abas + .orc-topo{padding-top:clamp(18px,2.6vw,30px)}
+.orc-abas + .calmo{min-height:min(46vh,380px)}
+.orc-abas + .carregando{margin-top:24px}
+.orc-aba{
+  font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:10px 18px;
+  cursor:pointer;background:transparent;color:var(--sobre-2);
+  border:1px solid var(--fio-forte);clip-path:var(--corte-p);
+  display:inline-flex;align-items:center;gap:9px;
+  transition:background .14s var(--saida),color .14s var(--saida);
+}
+.orc-aba:hover{color:#fff;border-color:var(--sobre-2)}
+.orc-aba[aria-pressed="true"]{background:#fff;color:var(--mar-900);border-color:#fff}
+.orc-aba:focus-visible{outline:2px solid var(--amarelo);outline-offset:2px}
+.orc-aba-n{
+  font-family:var(--mono);font-size:11.5px;font-weight:700;
+  background:var(--amarelo);color:var(--mar-900);
+  padding:2px 7px;min-width:22px;text-align:center;
+}
+/* "Pedir orçamento" fica no cabeçalho, logo abaixo da lede. */
+.orc-pedir{margin-top:20px}
+/* O bairro ao lado do prédio, dentro da leitura grande: menor e secundário. */
+.orc-sol-onde{
+  font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--tinta-2);margin-left:8px;white-space:nowrap;
+}
+/* O texto do pedido: é o que se lê para entender o serviço. Quebra de linha
+   do técnico preservada. */
+.orc-sol-txt{
+  margin:0;font-size:1.0625rem;line-height:1.5;color:var(--tinta);
+  max-width:64ch;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.orc-sol-vazio{margin:0}
+/* O número no link "Aprovados" da barra do turno: pedidos para aprofundar. */
+.barra-nav .nav-n{
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  background:var(--amarelo);color:var(--mar-900);
+  padding:1px 6px;margin-left:4px;text-decoration:none;display:inline-block;
+}
+
 /* Já executado e fechado: a placa recua meio degrau de MATERIAL, não de
    opacidade. Opacidade sobre texto é queda de contraste disfarçada de
    hierarquia — `--tinta-2` cairia abaixo do piso justo na linha que se lê

@@ -428,7 +428,26 @@ function calmo() {
   </section>`;
 }
 
+/* PEDIDOS PARA APROFUNDAR (116, 30/11/2026). O escritório manda ao operador
+   o pedido de orçamento de técnico que veio genérico demais; ele responde na
+   aba Solicitados da tela de orçamentos. O número vai no link da barra, que
+   passa a abrir direto naquela aba — sem isso o pedido esperaria alguém abrir
+   a tela por acaso. Some quando zera. */
+function _barraAprofundar(n) {
+  const a = document.querySelector('.barra-nav a[href^="/operador/painel/orcamentos"]');
+  if (!a) return;
+  a.querySelector(".nav-n")?.remove();
+  if (n > 0) {
+    a.href = "/operador/painel/orcamentos#solicitados";
+    a.insertAdjacentHTML("beforeend",
+      ` <span class="nav-n" title="${n} pedido${n > 1 ? "s" : ""} de orçamento para aprofundar">${n}</span>`);
+  } else {
+    a.href = "/operador/painel/orcamentos";
+  }
+}
+
 function render() {
+  _barraAprofundar(Number(DADOS.orcamentos_aprofundar) || 0);
   const espera = DADOS.fila.filter((c) => !c.tecnico);
   const andando = DADOS.fila.filter((c) => c.tecnico);
   const novos = _vistos === null
