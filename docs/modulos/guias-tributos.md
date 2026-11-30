@@ -283,7 +283,7 @@ zip já em base64), e mandávamos o do zip. Corrigido em
 
 ## O que falta
 
-- ⏳ Migration **114** (pagamento) em produção, antes do push.
+- ✅ Migration **114** (pagamento) em produção (30/11/2026, antes do push; colunas conferidas).
 - A primeira baixa real com juros conferida no Omie (ver
   [o pagamento](#o-pagamento-30112026)).
 - Guia paga direto no Omie (conciliação) só aparece como paga aqui quando

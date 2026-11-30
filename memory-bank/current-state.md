@@ -132,7 +132,7 @@ Aba **Solicitados** em `/operador/painel/orcamentos`: o operador pede orçamento
 ao escritório (rascunho `origem = 'operador'`) e responde os pedidos de técnico
 que o admin mandou para aprofundar (resposta à parte do texto do técnico). No
 admin, "Mandar ao operador para aprofundar" no painel do pedido. Número na barra
-do Turno. 116 ✅ em teste; ⏳ produção antes do push. Ver
+do Turno. 116 ✅ teste e produção (30/11/2026). Ver
 [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
 
 ### 🟡 App do técnico: sessão de 1 ano e repetição da 1ª falha de rede (30/11/2026)

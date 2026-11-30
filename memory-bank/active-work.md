@@ -13,9 +13,8 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
-> 🟡 **Orçamentos solicitados na tela do operador (30/11/2026) — no código, sem commit.**
-> Migration **116** ✅ teste; ⏳ produção (rodar ANTES do push: o código grava
-> `origem = 'operador'` e lê as colunas novas). `operador.routes.js`, `admin.routes.js`,
+> 🟢 **Orçamentos solicitados na tela do operador (30/11/2026) — no ar (acbd3c0).**
+> Migration **116** ✅ teste e ✅ produção (30/11, antes do push; colunas conferidas). `operador.routes.js`, `admin.routes.js`,
 > `operador-orcamentos.js/.html`, `operador.js/.css`, `admin-orc-lista.js`, `admin.js/.css`.
 > Teste `scripts/testes/orcamentos-solicitados.test.js` 21/21. Ver
 > [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
@@ -163,8 +162,8 @@ aliases:
 
 > 🟡 **Pagamento da guia — 30/11/2026.** "Registrar pagamento" dá a baixa
 > no Omie (`LancarPagamento`), "Desfazer" cancela. Teste 79/79, tela vista no
-> banco de teste com o Omie simulado. Migration 114 (⏳ produção antes do
-> push). ⏳ **Conferir no Omie a primeira baixa com juros** (vai valor do
+> banco de teste com o Omie simulado. Migration 114 ✅ em produção
+> (30/11, antes do push). ⏳ **Conferir no Omie a primeira baixa com juros** (vai valor do
 > documento + juros; a doc não deixa 100% claro). Ver
 > [o pagamento](../docs/modulos/guias-tributos.md#o-pagamento-30112026).
 >
