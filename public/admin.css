@@ -13669,6 +13669,12 @@ a.ls-bt { text-decoration: none; }
 /* ===== Avisos de cobrança por e-mail (admin-cobranca-avisos.js, 23/11/2026) ===== */
 #caLsRoot .ls-cab-acoes { position: relative; }
 .ca-regras { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(440px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--ls-fio-forte); border-radius: 10px; background: var(--ls-placa); box-shadow: 0 10px 30px rgba(6, 16, 51, .16); text-align: left; }
+.ca-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ca-hist-it { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--ls-tinta); text-align: left; cursor: pointer; }
+.ca-hist-it > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.ca-hist-it svg { width: 14px; height: 14px; color: var(--ls-muted); }
+.ca-hist-it:hover { background: var(--ls-hover); }
+.ca-hist-it.is-atual { background: var(--ls-sel); font-weight: 600; cursor: default; }
 .ca-regras-l { display: grid; gap: 8px; }
 .ca-regras-l label { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ls-tinta); }
 .ca-num { display: inline-flex; align-items: center; gap: 6px; color: var(--ls-muted); font-size: 12.5px; white-space: nowrap; }

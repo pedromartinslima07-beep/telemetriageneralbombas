@@ -90,6 +90,11 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   **"pago antes de enviar"** ou **"passou da hora, não enviado"** (antes era
   "não foi (passou)" para os dois). Aviso antigo sem motivo: título fora dos
   abertos conta como pago.
+- **"Todos" é uma linha por nota** (título + vencimento), desde 30/11/2026:
+  o aviso na fila, se houver, senão o da etapa mais adiante, com "· N avisos"
+  ao lado. O painel do lado traz "Avisos desta nota", com o histórico das
+  etapas; clicar abre aquele aviso. "Para enviar" e "Enviados" seguem um aviso
+  por linha.
 
 ### A fila e o envio
 

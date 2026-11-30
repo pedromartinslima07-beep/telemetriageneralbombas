@@ -19332,3 +19332,12 @@ da hora, não enviado"** (a etapa mudou sem ninguém enviar). O motivo é gravad
 em `cobranca_avisos.erro` quando a fila expira o aviso (`montarFila`); sem
 migration. O painel do título em "Em atraso" usa o mesmo rótulo. Detalhe em
 [cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — Avisos de cobrança: uma linha por nota em "Todos"
+
+A mesma nota aparecia até quatro vezes (uma por etapa: antes, no dia, 1ª e 2ª
+cobrança) e parecia duplicada. Em "Todos" a lista agrupa por título e
+vencimento e mostra o aviso que importa (o da fila, senão o mais adiante); o
+painel lista as etapas em "Avisos desta nota". Só front
+(`public/admin-cobranca-avisos.js`, `.ca-hist` no `admin.css`). Detalhe em
+[cobranca-avisos.md](modulos/cobranca-avisos.md).
