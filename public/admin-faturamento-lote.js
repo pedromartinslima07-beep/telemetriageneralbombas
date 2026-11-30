@@ -37,6 +37,20 @@
   const post = (url, corpo) => fetch(url, { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
   const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
+  // Nome do Omie em CAIXA ALTA ("AMARAL FURLAN") vira "Amaral Furlan" na tela
+  // (30/11/2026). Só quando o nome inteiro está em maiúsculas; sigla curta fica.
+  const MINUSC = new Set(["de", "da", "do", "das", "dos", "e"]);
+  const nomeBonito = t => {
+    const s = String(t || "");
+    if (s.length < 4 || s !== s.toUpperCase() || !/[A-ZÀ-Ú]/.test(s)) return s;
+    return s.toLowerCase().split(/(\s+|-)/).map((w, i) => {
+      if (!w.trim() || w === "-") return w;
+      if (i > 0 && MINUSC.has(w)) return w;
+      if (/^(ltda|me|epp|s\/a|sa)$/.test(w)) return w.toUpperCase();
+      return w[0].toUpperCase() + w.slice(1);
+    }).join("");
+  };
+
   let st = null; // { comp, dados, marcados:Set, confirmando, erro, ok, timer, mudandoDia }
   const raiz = () => document.getElementById("flRoot");
 
@@ -46,12 +60,12 @@
   }
 
   function nome(i) {
-    const n = i.condominio_nome || i.cliente || `Contrato ${i.numero}`;
+    const n = nomeBonito(i.condominio_nome || i.cliente || `Contrato ${i.numero}`);
     return i.condominio_id
       ? `<button type="button" class="fl-nome" data-fl-predio="${i.condominio_id}">${esc(n)}</button>`
       : `<button type="button" class="fl-nome" data-fl-contrato="${i.omie_codigo}">${esc(n)}</button>`;
   }
-  const contrato = i => `<span class="fl-sub">${esc(i.numero || "")}${i.cliente && i.condominio_nome && i.cliente !== i.condominio_nome ? " · " + esc(i.cliente) : ""}</span>`;
+  const contrato = i => `<span class="fl-sub">${esc(i.numero || "")}${i.cliente && i.condominio_nome && i.cliente !== i.condominio_nome ? " · " + esc(nomeBonito(i.cliente)) : ""}</span>`;
   // Os avisos do servidor (migration 109). Nota em dobro em vermelho; o resto
   // (preventiva faltando ou por escolher, sem prédio) em âmbar. Aviso não tira
   // ninguém do lote: quem decide é o Pedro.
@@ -64,7 +78,7 @@
       <td>${nome(i)}${contrato(i)}${i.estado === "erro" && i.mensagem ? `<span class="fl-msg">${ico("circle-x")}Da última vez: ${esc(i.mensagem)}</span>` : ""}${avisosDe(i)}</td>
       <td class="fl-c-om">${esc(i.banco || "—")}</td>
       <td class="fl-num">${moeda(i.valor)}</td>
-      <td class="fl-acao">${ehDobro(i) ? resolver(i, { ocultar: false }) : ""}<button type="button" class="ls-bt is-p is-ghost" data-fl-tirar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Tirar</button></td>
+      <td class="fl-acao">${ehDobro(i) ? resolver(i, { ocultar: false }) : ""}<button type="button" class="ls-bt is-p is-ghost" data-fl-tirar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""} title="Este contrato não vai nesta leva. Vale só para este mês; no próximo ele volta ao lote. O Omie não muda.">Não faturar este mês</button></td>
     </tr>`;
   }
   // Ocultar (só no sistema) e Encerrar no Omie (grava lá; pede confirmação).
@@ -73,8 +87,8 @@
   const foraDoPadrao = i => (i.avisos || []).some(a => a.tipo === "dobro" || a.tipo === "inicio");
   function resolver(i, { ocultar = true } = {}) {
     const d = st.dados;
-    const enc = `<button type="button" class="ls-bt is-p is-ghost" data-fl-encerrar="${i.omie_codigo}" ${d.emissao_ligada && !d.rodando ? "" : "disabled title=\"Escrita no Omie desligada neste ambiente (OMIE_EMISSAO)\""}>Encerrar no Omie</button>`;
-    const oc = ocultar ? `<button type="button" class="ls-bt is-p is-ghost" data-fl-ocultar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""} title="Tira da lista só no sistema; o Omie não muda">Ocultar</button>` : "";
+    const enc = `<button type="button" class="ls-bt is-p is-ghost" data-fl-encerrar="${i.omie_codigo}" ${d.emissao_ligada && !d.rodando ? "title=\"Muda a situação do contrato no Omie para Cancelado (99). Ele deixa de ser faturado e some daqui. Para reativar, só pela tela do Omie.\"" : "disabled title=\"Escrita no Omie desligada neste ambiente (OMIE_EMISSAO)\""}>Encerrar no Omie</button>`;
+    const oc = ocultar ? `<button type="button" class="ls-bt is-p is-ghost" data-fl-ocultar="${i.omie_codigo}" ${d.rodando ? "disabled" : ""} title="Tira da lista todo mês, só no sistema. O Omie não muda. Volta em Ocultos do lote → Mostrar de novo.">Ocultar</button>` : "";
     return oc + enc;
   }
   const grupo = (txt, cols = 5, cls = "") => `<tr class="fl-grupo ${cls}"><td colspan="${cols}">${txt}</td></tr>`;
@@ -151,7 +165,7 @@
       <div class="fl-faixa">
         <div><span>Vão nesta leva</span><b>${marc.length}</b><small>${moeda(totalMarc)}</small></div>
         <div class="${conferir.length ? "is-at" : ""}"><span>Conferir antes</span><b>${conferir.length}</b><small>aviso embaixo do nome</small></div>
-        <div><span>Fora do lote</span><b>${fora.length + tirados.length}</b><small>${tirados.length ? `${tirados.length} tirado${tirados.length === 1 ? "" : "s"} por você` : "motivo na linha"}</small></div>
+        <div><span>Fora do lote</span><b>${fora.length + tirados.length}</b><small>${tirados.length ? `${tirados.length} que você deixou para outro mês` : "motivo na linha"}</small></div>
         <div class="${comNota === d.resumo.esperados && d.resumo.esperados ? "is-ok" : ""}"><span>Com nota no mês</span><b>${comNota} de ${d.resumo.esperados}</b><small>${d.resumo.faturados} pelo sistema · ${d.resumo.com_nota_omie} pela tela do Omie</small></div>
       </div>
       ${avisos.join("")}
@@ -166,11 +180,12 @@
           ${lote.length ? `<button type="button" class="fl-link" data-fl="todos">Marcar todos</button><button type="button" class="fl-link" data-fl="nenhum">Desmarcar todos</button>` : ""}</div>
         ${lote.length ? tabLote : `<p class="fl-vazio">${feitos.length ? "Todos os contratos do mês já foram faturados ou estão fora do lote." : "Nenhum contrato para faturar neste mês."}</p>`}
       </section>
-      ${tirados.length ? `<section class="fl-bloco"><h3 class="fl-h">Tirados do lote (${tirados.length})</h3>
+      ${tirados.length ? `<section class="fl-bloco"><h3 class="fl-h">Não vão este mês (${tirados.length})</h3>
+        <p class="fl-exp">Você tirou do lote de agora. No mês que vem eles voltam sozinhos; "Faturar este mês" devolve já.</p>
         <table class="fl-tab"><tbody>${tirados.map(i => `<tr><td>${nome(i)}${contrato(i)}${avisosDe(i)}</td><td class="fl-num">${moeda(i.valor)}</td>
-          <td class="fl-acao">${resolver(i, { ocultar: false })}<button type="button" class="ls-bt is-p" data-fl-devolver="${i.omie_codigo}" ${d.rodando ? "disabled" : ""}>Devolver</button></td></tr>`).join("")}</tbody></table></section>` : ""}
+          <td class="fl-acao">${resolver(i, { ocultar: false })}<button type="button" class="ls-bt is-p" data-fl-devolver="${i.omie_codigo}" ${d.rodando ? "disabled" : ""} title="Volta para o lote deste mês">Faturar este mês</button></td></tr>`).join("")}</tbody></table></section>` : ""}
       ${fora.length ? `<section class="fl-bloco"><h3 class="fl-h">Fora do lote (${fora.length})</h3>
-        <p class="fl-exp">Não é mais cliente? <b>Ocultar</b> tira daqui só no sistema; <b>Encerrar no Omie</b> muda a situação do contrato lá e ele para de aparecer.</p>
+        <p class="fl-exp">Não é mais cliente? <b>Ocultar</b> tira daqui todo mês, só no sistema; <b>Encerrar no Omie</b> muda a situação do contrato lá e ele para de aparecer.</p>
         <table class="fl-tab"><tbody>${fora.map(i => `<tr class="is-fora"><td>${nome(i)}${contrato(i)}<span class="fl-msg">${ico("circle-slash")}${esc(i.motivo)}</span></td><td class="fl-num">${moeda(i.valor)}</td>
           <td class="fl-acao">${i.motivo_tipo === "situacao" ? "" : resolver(i)}</td></tr>`).join("")}</tbody></table></section>` : ""}
       ${(d.ocultos || []).length ? `<details class="fl-bloco fl-det"><summary class="fl-h">Ocultos do lote (${d.ocultos.length})</summary>
@@ -298,7 +313,7 @@
   function baixar() {
     const d = st.dados;
     if (!d) return;
-    const SIT = { entra: "No lote", erro: "No lote (erro da última vez)", tirado: "Tirado do lote", enviando: "Enviando", incerto: "Envio sem resposta" };
+    const SIT = { entra: "No lote", erro: "No lote (erro da última vez)", tirado: "Não vai este mês", enviando: "Enviando", incerto: "Envio sem resposta" };
     const sit = i => i.estado === "faturado" ? `Faturado pelo sistema${i.nfse ? ` (NFS-e ${i.nfse})` : ""}`
       : i.motivo_tipo === "nota" ? `Nota pela tela do Omie: ${i.motivo}` : i.estado === "fora" ? `Fora do lote: ${i.motivo}` : SIT[i.estado] || i.estado;
     const cel = v => { const s = String(v ?? ""); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };

@@ -326,6 +326,13 @@
   window.GBCobranca = {
     montar() { lista.montar(); carregar(); },
     carregar,
+    carregado: () => !!st.dados,
+    // Os títulos em aberto de uma nota (Financeiro → Notas, coluna
+    // Recebimento, 30/11/2026). Por orçamento, ou por contrato + competência.
+    titulosDe({ orcamento_id, omie_contrato, competencia } = {}) {
+      return lista0().filter(t => orcamento_id ? Number(t.orcamento_id) === Number(orcamento_id)
+        : t.contrato && Number(t.contrato.omie_codigo) === Number(omie_contrato) && (!competencia || t.contrato.competencia === competencia));
+    },
     // O que a faixa do Financeiro mostra no "Pede ação".
     resumo() {
       if (!st.dados) return null;

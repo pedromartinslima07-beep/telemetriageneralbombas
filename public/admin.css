@@ -12663,6 +12663,7 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 .fi-aviso span { flex: 1; }
 .fi-nota-acoes { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
 .fi-nota-erro { margin: 0 18px 12px; font-size: 13px; }
+#fiNotasRoot .fi-nw, #fiNotasRoot .fi-nw .ls-sub { white-space: nowrap; }
 
 /* FATURAR: o lote como página (admin-faturamento-lote.js, #flRoot) */
 .fl-pag { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -12738,8 +12739,10 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 }
 @media (max-width: 768px) {
   .fi-cab { flex-wrap: wrap; gap: 10px; }
-  .fi-abas { order: 2; flex-basis: 100%; }
-  .fi-abas button { padding: 0 11px; font-size: 13.5px; }
+  /* Item 6 (30/11/2026): as cinco abas não cabiam e A receber/A pagar ficavam
+     escondidas à direita, sem sinal de rolagem. No celular elas quebram linha. */
+  .fi-abas { order: 2; flex-basis: 100%; flex-wrap: wrap; overflow: visible; row-gap: 2px; }
+  .fi-abas button { height: 38px; padding: 0 10px; font-size: 13.5px; }
   .fi-kpi { padding: 12px 14px; }
   .fi-kpi > b { font-size: 19px; min-height: 24px; }
   .fi-fila li { grid-template-columns: 36px minmax(0, 1fr); padding: 12px 14px; }

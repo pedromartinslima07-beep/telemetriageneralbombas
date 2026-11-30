@@ -19285,3 +19285,20 @@ Sem migration. Detalhe em
   (rota nova `GET /admin/financeiro/notas-contrato/:omie_nfse/link`), com o
   recebimento quando a nota saiu pelo lote.
 - `admin.css?v=420`, `admin-financeiro.js?v=8`, `admin-faturamento-lote.js?v=9`.
+
+## 2026-11-30 — Financeiro: os itens 4 a 9 da revisão
+
+`public/admin-financeiro.js`, `public/admin-faturamento-lote.js`,
+`public/admin-cobranca.js` (`titulosDe`, `carregado`), `public/admin.css`,
+`public/admin.html`. Sem backend, sem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#os-itens-4-a-9-da-mesma-revisão-30112026).
+
+- "Tirar" → "Não faturar este mês"; "Devolver" → "Faturar este mês"; Ocultar e
+  Encerrar explicam ao passar o mouse.
+- Orçamento aprovado sem data de resposta mostra "criado em".
+- Abas do Financeiro em duas linhas no celular.
+- Coluna Recebimento nas Notas.
+- Nome do Omie em caixa alta vira nome normal.
+- A seta do próximo mês explica por que está desligada.
+- `admin.css?v=422`, `admin-financeiro.js?v=10`, `admin-faturamento-lote.js?v=10`,
+  `admin-cobranca.js?v=5`.

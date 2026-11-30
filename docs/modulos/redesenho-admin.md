@@ -1751,6 +1751,26 @@ Testes: `financeiro.test.js` 10/10 (novo), `omie-lote` 62/62,
 "2 contratos de novembro pedem conferência" no lugar do "Faturar"; o painel
 da nota; o link real de uma NFS-e de novembro (StatusOS, só leitura).
 
+### Os itens 4 a 9 da mesma revisão (30/11/2026)
+
+4. **"Tirar" virou "Não faturar este mês"**; o bloco virou "Não vão este mês"
+   (com a explicação de que voltam no mês seguinte) e "Devolver" virou
+   "Faturar este mês". Ocultar e Encerrar no Omie explicam o que fazem ao
+   passar o mouse.
+5. **"Aprovado" vazio:** orçamento aprovado aqui dentro não tem data de
+   resposta; a coluna mostra a data de criação com "criado em", e a fila diz
+   "o mais antigo é de dd/mm".
+6. **Abas no celular:** quebram em duas linhas (A receber e A pagar ficavam
+   escondidas à direita).
+7. **Coluna Recebimento** nas Notas: "vencido há N dias", "a vencer em
+   dd/mm", "pago (marcado aqui)", "sem título em aberto" (nota do sistema sem
+   título na cópia: baixada no Omie ou sem título) ou "no Omie" (nota feita
+   pela tela do Omie). Vem da lista da cobrança (`GBCobranca.titulosDe`).
+8. **Nome em CAIXA ALTA** vindo do Omie ("AMARAL FURLAN") aparece como
+   "Amaral Furlan" nas Notas e no lote (`nomeBonito`, só quando o nome inteiro
+   está em maiúsculas).
+9. **A seta do próximo mês** desligada explica por quê ao passar o mouse.
+
 ### Testado (banco de teste, 30/11/2026)
 
 1440×900 e 375×812, painel novo. Visão geral com a cópia real de novembro

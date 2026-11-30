@@ -52,6 +52,20 @@
   const mesNome = c => MESES[Number(c.split("-")[1]) - 1];
   const somaMes = (c, n) => { const [a, m] = c.split("-").map(Number); const d = new Date(a, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 
+  // Nome do Omie em CAIXA ALTA ("AMARAL FURLAN") vira "Amaral Furlan" na tela
+  // (30/11/2026). Só quando o nome inteiro está em maiúsculas; sigla curta fica.
+  const MINUSC = new Set(["de", "da", "do", "das", "dos", "e"]);
+  const nomeBonito = t => {
+    const s = String(t || "");
+    if (s.length < 4 || s !== s.toUpperCase() || !/[A-ZÀ-Ú]/.test(s)) return s;
+    return s.toLowerCase().split(/(\s+|-)/).map((w, i) => {
+      if (!w.trim() || w === "-") return w;
+      if (i > 0 && MINUSC.has(w)) return w;
+      if (/^(ltda|me|epp|s\/a|sa)$/.test(w)) return w.toUpperCase();
+      return w[0].toUpperCase() + w.slice(1);
+    }).join("");
+  };
+
   const ABAS = [
     ["geral", "layout-dashboard", "Visão geral"],
     ["faturar", "receipt", "Faturar"],
@@ -189,7 +203,7 @@
         ${comMes ? `<div class="fi-mes" role="group" aria-label="Mês">
           <button type="button" data-fi-mes="-1" aria-label="Mês anterior">${ico("chevron-left")}</button>
           <span>${compTxt(st.comp)}</span>
-          <button type="button" data-fi-mes="1" aria-label="Próximo mês" ${futuro ? "disabled" : ""}>${ico("chevron-right")}</button>
+          <button type="button" data-fi-mes="1" aria-label="Próximo mês" ${futuro ? `disabled title="Este é o mês atual: não há o que ver de um mês que ainda não começou."` : ""}>${ico("chevron-right")}</button>
         </div>` : `<div class="fi-mes is-hoje"><span>Em aberto hoje</span></div>`}
         <nav class="fi-abas" role="tablist" aria-label="Financeiro" data-fi-abas>${abasHtml()}</nav>
       </div>`;
@@ -270,9 +284,9 @@
         bt: "Conferir", ir: "faturar", sub2: "contratos" });
     }
     if (n.semNota.length) {
-      const antigo = n.semNota.map(o => ymd(o.respondido_em || o.aprovado_em)).filter(Boolean).sort()[0];
+      const antigo = n.semNota.map(o => ymd(o.respondido_em || o.aprovado_em || o.criado_em)).filter(Boolean).sort()[0];
       linha({ ic: "file-check-2", tit: `${pl(n.semNota.length, "orçamento aprovado sem nota", "orçamentos aprovados sem nota")}`,
-        sub: `${moeda(n.semNotaValor)}${antigo ? ` · o mais antigo aprovado em ${dataBr(antigo).slice(0, 5)}` : ""}`,
+        sub: `${moeda(n.semNotaValor)}${antigo ? ` · o mais antigo é de ${dataBr(antigo).slice(0, 5)}` : ""}`,
         bt: "Emitir notas", ir: "faturar", sub2: "orcamentos" });
     }
     if (n.comErro.length) {
@@ -372,13 +386,38 @@
     const ctr = ((doMes().resumo || {}).notas_contrato || []).map(x => ({
       k: "c" + x.omie_nfse, tipo: "contrato", omie_contrato: x.omie_contrato,
       numero: x.numero || "", doc: "NFS-e",
-      predio: x.condominio_nome || x.cliente_nome || `Contrato ${x.contrato_numero || ""}`, condominio_id: x.condominio_id,
+      predio: nomeBonito(x.condominio_nome || x.cliente_nome || `Contrato ${x.contrato_numero || ""}`), condominio_id: x.condominio_id,
       ref: x.contrato_numero || "", data: ymd(x.emitida_em), valor: x.valor,
       sit: x.cancelada ? "cancelada" : "emitida", sitTxt: x.cancelada ? "Cancelada" : "Emitida", tom: x.cancelada ? "info" : "ok",
+      competencia: comp,
       pelo: x.pelo_sistema ? "pelo sistema" : "pela tela do Omie",
       omie_nfse: x.omie_nfse, tem_link: x.tem_link, titulo: x.titulo,
     }));
     return [...orc, ...ctr];
+  }
+
+  // Recebimento da nota (30/11/2026): o título em aberto que a cobrança
+  // conhece (só nota emitida pelo sistema). Sem título em aberto e emitida
+  // pelo sistema = baixado no Omie (recebido) ou sem título; feita pela tela
+  // do Omie = o recebimento mora lá.
+  function recebimentoDe(x) {
+    if (x.sit !== "emitida") return null;
+    if (x.tipo === "contrato" && x.pelo !== "pelo sistema") return { txt: "no Omie", tom: "cz", ord: 5 };
+    const cob = window.GBCobranca;
+    if (!cob?.carregado?.()) return null;
+    const ts = x.tipo === "orcamento" ? cob.titulosDe({ orcamento_id: x.id }) : cob.titulosDe({ omie_contrato: x.omie_contrato, competencia: x.competencia });
+    const abertos = ts.filter(t => !t.pago);
+    if (abertos.some(t => t.situacao !== "avencer")) {
+      const d = Math.max(...abertos.filter(t => t.situacao !== "avencer").map(t => t.dias || 0));
+      return { txt: `vencido há ${pl(d, "dia", "dias")}`, tom: "ri", ord: 0 };
+    }
+    if (abertos.length) {
+      const v = abertos.map(t => ymd(t.vencimento)).sort()[0];
+      return { txt: `a vencer em ${dataBr(v).slice(0, 5)}`, tom: "info", ord: 1 };
+    }
+    if (ts.some(t => t.pago)) return { txt: "pago (marcado aqui)", tom: "ok", ord: 3 };
+    if (x.tipo === "contrato" && x.titulo && /RECEB|LIQUID/i.test(x.titulo.status || "")) return { txt: "recebido", tom: "ok", ord: 3 };
+    return { txt: "sem título em aberto", tom: "ok", ord: 2 };
   }
 
   let listaNotas = null, listaOrc = null;
@@ -422,21 +461,24 @@
           : `Nenhuma nota emitida em ${mesNome(st.comp)}.`;
       },
       colunas: [
-        { chave: "nota", h: "Nota", w: "150px", dir: "desc", ord: x => x.data || null,
+        { chave: "nota", h: "Nota", w: "118px", cls: "fi-nw", dir: "desc", ord: x => x.data || null,
           td: x => `<b class="ls-mono">${esc(x.numero || "—")}</b><span class="ls-sub">${esc([x.doc, x.data ? dataBr(x.data) : ""].filter(Boolean).join(" · "))}</span>` },
         { chave: "predio", h: "Prédio", ord: x => x.predio.toLowerCase(),
           td: x => `<b>${x.condominio_id ? `<button type="button" class="ls-lk is-forte" data-fi-condo="${x.condominio_id}">${esc(x.predio)}</button>` : esc(x.predio)}</b>${x.erro ? `<span class="ls-sub ls-txt-ri">${esc(x.erro)}</span>` : ""}` },
-        { chave: "origem", h: "Origem", cls: "ls-c-om", w: "210px", ord: x => x.tipo,
-          td: x => `${ico(x.tipo === "contrato" ? "file-signature" : "file-text")} ${x.tipo === "contrato" ? "Contrato" : "Orçamento"} <span class="ls-mono">${esc(x.ref)}</span>${x.pelo ? `<span class="ls-sub">${esc(x.pelo)}</span>` : ""}` },
-        { chave: "sit", h: "Situação", w: "150px", ord: x => x.sit,
+        { chave: "origem", h: "Origem", cls: "ls-c-om fi-nw", w: "176px", ord: x => x.tipo,
+          td: x => `${x.tipo === "contrato" ? "Contrato" : "Orçamento"} <span class="ls-mono">${esc(x.ref)}</span>${x.pelo ? `<span class="ls-sub">${esc(x.pelo)}</span>` : ""}` },
+        { chave: "sit", h: "Situação", w: "120px", ord: x => x.sit,
           td: x => `<span class="ls-selo is-${x.tom}">${esc(x.sitTxt)}</span>` },
-        { chave: "valor", h: "Valor", cls: "ls-num", w: "130px", dir: "desc", ord: x => x.valor,
+        { chave: "receb", h: "Recebimento", cls: "ls-c-om", w: "160px", ord: x => recebimentoDe(x)?.ord ?? null,
+          td: x => { const r = recebimentoDe(x); return r ? `<span class="ls-selo is-${r.tom}">${esc(r.txt)}</span>` : `<span class="ls-mudo">—</span>`; } },
+        { chave: "valor", h: "Valor", cls: "ls-num fi-nw", w: "118px", dir: "desc", ord: x => x.valor,
           td: x => `<span class="ls-mono">${moeda(x.valor)}</span>` },
       ],
       classeLinha: x => (x.sit === "erro" ? "is-risco" : x.sit === "cancelada" ? "is-inativo" : ""),
       exportar: [
         ["Nota", x => x.numero], ["Tipo", x => x.doc], ["Emitida", x => dataBr(x.data)], ["Prédio", x => x.predio],
         ["Origem", x => (x.tipo === "contrato" ? "Contrato " : "Orçamento ") + x.ref], ["Situação", x => x.sitTxt],
+        ["Recebimento", x => recebimentoDe(x)?.txt || ""],
         ["Valor", x => x.valor],
       ],
       // O painel ao lado (30/11/2026): a nota de contrato tinha só o contrato
@@ -476,14 +518,18 @@
           td: o => `<b class="ls-mono">${esc(o.numero || "#" + o.id)}</b>` },
         { chave: "predio", h: "Prédio", ord: o => nomeOrc(o).toLowerCase(),
           td: o => `<b>${esc(nomeOrc(o))}</b>` },
-        { chave: "aprov", h: "Aprovado", w: "130px", dir: "desc", ord: o => ymd(o.respondido_em || o.aprovado_em) || null,
-          td: o => dataBr(o.respondido_em || o.aprovado_em) || "—" },
+        // Aprovado aqui dentro não tem data de resposta (30/11/2026): cai na
+        // data em que o orçamento foi criado, dito como tal.
+        { chave: "aprov", h: "Aprovado", w: "140px", dir: "desc", ord: o => ymd(o.respondido_em || o.aprovado_em || o.criado_em) || null,
+          td: o => (o.respondido_em || o.aprovado_em)
+            ? dataBr(o.respondido_em || o.aprovado_em)
+            : o.criado_em ? `<span class="ls-mudo">${dataBr(o.criado_em)}</span><span class="ls-sub">criado em</span>` : "—" },
         { chave: "valor", h: "Valor", cls: "ls-num", w: "130px", dir: "desc", ord: o => Number(o.valor_total) || 0,
           td: o => `<span class="ls-mono">${moeda(o.valor_total)}</span>` },
         { chave: "acao", h: "", rotulo: "Emitir", w: "130px", cls: "ls-num",
           td: o => `<button type="button" class="ls-bt is-p is-pri" data-fi-emitir="${o.id}">${ico("receipt")}Emitir nota</button>` },
       ],
-      exportar: [["Orçamento", o => o.numero], ["Prédio", nomeOrc], ["Aprovado", o => dataBr(o.respondido_em || o.aprovado_em)], ["Valor", o => o.valor_total]],
+      exportar: [["Orçamento", o => o.numero], ["Prédio", nomeOrc], ["Aprovado", o => dataBr(o.respondido_em || o.aprovado_em)], ["Criado", o => dataBr(o.criado_em)], ["Valor", o => o.valor_total]],
       aoAbrir: id => { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(id)); },
       aoClicar: e => {
         const el = e.target.closest("[data-fi-emitir]");
@@ -715,6 +761,7 @@
       const nav = document.querySelector("#finRoot [data-fi-abas]");
       if (nav) { nav.innerHTML = abasHtml(); icones(nav); }
       if (st.aba === "geral") atualizarVisivel();
+      if (st.aba === "notas" && ev === "gb:cobranca") listaNotas?.desenhar();
     });
   }
   // O lote terminou de enviar: o retrato do mês e as notas mudaram.
