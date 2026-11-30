@@ -19518,3 +19518,14 @@ e em `GET /planos-manutencao`. Testado nas duas rotas no banco de teste:
 dezembro passou de 1 "escalada" herdada para 3 "a fazer", e novembro ficou
 igual. Sem migration. Ver
 [painel-operador.md](modulos/painel-operador.md#a-devolução-no-selo-e-na-linha).
+
+### F5 numa página (orçamento, nota, O.S., chamado, contrato, prédio)
+
+Faltava um caso: no F5 em `#/orcamentos/58` a página só é aberta quando os
+dados chegam, e até lá a seção ativa é o Hoje do HTML, vazio, sem nada
+`aria-busy`. A logo saía e a tela ficava em branco. O `_telaAbrindo` agora lê
+o endereço (`_rotaLer`) e, se ele pede uma página (`*-detalhe` ou
+`condominio`), espera essa seção ficar ativa; e não libera seção ativa sem
+texto nenhum. Telas de lista ficam de fora da comparação: o `admin-nav.js`
+pode trocar uma por outra do grupo. Medido: orçamento ~1,6 s, nota ~3 s,
+prédio ~0,9 s, todos já desenhados.

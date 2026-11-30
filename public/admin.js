@@ -96,6 +96,17 @@ const _LOADER_TETO_MS = 7000;
 function _telaAbrindo() {
   const sec = document.querySelector(".section.is-active");
   if (!sec) return true; // nenhuma tela escolhida ainda (o admin-nav.js escolhe)
+  // F5 numa página (#/orcamentos/58, #/os/12…): ela só é aberta quando os
+  // dados chegam, e até lá a seção ativa é o Hoje do HTML, vazio — a logo saía
+  // e a tela ficava em branco. Espera a seção que o endereço pede.
+  const rota = typeof _rotaLer === "function" ? _rotaLer() : null;
+  // Só as páginas: as telas de lista abrem na hora, e o admin-nav.js pode
+  // trocar uma delas por outra do grupo (#/condominios cai em outra seção).
+  if (rota && (rota.secao === "condominio" || /-detalhe$/.test(rota.secao))
+      && sec.dataset.section !== rota.secao
+      && document.querySelector(`.section[data-section="${rota.secao}"]`)
+      && (typeof _rotaPermitida !== "function" || _rotaPermitida(rota.secao))) return true;
+  if (!sec.innerText.trim()) return true; // seção ainda sem nada desenhado
   if (sec.querySelector('[aria-busy="true"]')) return true;
   for (const e of sec.querySelectorAll(".mc-empty, .cfg-empty, td, span")) {
     if (e.children.length === 0 && e.offsetParent !== null && /^Carregando/.test(e.textContent.trim())) return true;
