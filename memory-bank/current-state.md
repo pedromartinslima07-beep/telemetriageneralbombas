@@ -126,7 +126,7 @@ tem a agenda em `/operador/painel/agenda`, só com visitas de chamado e
 retornos de O.S. (a rota `/agenda` filtra). Ver
 [agenda.md](../docs/modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
 
-### 🟡 Orçamentos solicitados na tela do operador (30/11/2026, migration 116)
+### 🟢 Orçamentos solicitados na tela do operador (30/11/2026, migration 116)
 
 Aba **Solicitados** em `/operador/painel/orcamentos`: o operador pede orçamento
 ao escritório (rascunho `origem = 'operador'`) e responde os pedidos de técnico

@@ -1099,8 +1099,8 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Aba Solicitados (Pedir orçamento + Para aprofundar) e o número na barra do Turno ✅
 - [x] Admin: "Mandar ao operador para aprofundar" no pedido do técnico; resposta no painel e no trilho ✅
 - [x] Migration 116 em teste ✅ · teste de rotas 21/21 ✅ · telas conferidas no navegador ✅
-- [ ] Migration 116 em produção (antes do push)
-- [ ] Push
+- [x] Migration 116 em produção (30/11/2026, antes do push; colunas e CHECK conferidos) ✅
+- [x] Push (30/11/2026, acbd3c0) ✅
 - [ ] Depois de usar: o pedido do operador avisar o admin (hoje só aparece na lista como rascunho "via operador")
 - Ver [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116)
 
