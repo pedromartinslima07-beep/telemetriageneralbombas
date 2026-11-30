@@ -24,6 +24,8 @@ const TIPOS_SERVICO = [
 
 const RECEBIDO_TIPOS = ["gestor", "sindico", "portaria"];
 const SERVICO_RESULTADOS = ["resolvido", "paliativo", "agravado"];
+// Mínimo da descrição do que foi feito (observacoes) para finalizar (30/11/2026).
+const OBS_MIN = 10;
 const FOTO_TIPOS = ["antes", "depois", "geral"];
 
 const UPLOAD_ROOT = path.join(__dirname, "../../uploads/os");
@@ -874,6 +876,16 @@ router.post("/:id/finalizar", authRequired, osDonoOuAdmin({ forWrite: true }), a
     if (!os.servico_realizado) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Resultado do serviço é obrigatório (resolvido / paliativo / agravado)" });
+    }
+    // ⚠️ O QUE FOI FEITO É OBRIGATÓRIO (30/11/2026, pedido do Pedro). Antes a
+    // O.S. fechava só com o tipo marcado e "resolvido", sem uma linha sobre o
+    // serviço. Mínimo de 10 caracteres para "ok" e "feito" não passarem.
+    // O APK antigo não mostra o campo como obrigatório: o técnico só vê esta
+    // mensagem ao finalizar, preenche Observações e finaliza de novo (a
+    // assinatura já está salva na O.S.).
+    if (String(os.observacoes || "").trim().length < OBS_MIN) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: `Descreva o que foi feito no serviço (campo Observações, pelo menos ${OBS_MIN} caracteres).` });
     }
     if (!os.assinatura_b64 || !os.recebido_nome) {
       await client.query("ROLLBACK");

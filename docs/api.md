@@ -210,7 +210,7 @@ restringe escrita.
 | POST | `/:id/fotos/upload` · `/:id/fotos` | dono/admin (base64) |
 | DELETE | `/:id/fotos/:foto_id` | dono/admin |
 | POST/PATCH/DELETE | `/:id/pecas[/:peca_id]` | dono/admin |
-| POST | `/:id/finalizar` | dono/admin (gera PDF). Recusa assinatura **sem tinta** (400 "chegou em branco") desde 05/10/2026 |
+| POST | `/:id/finalizar` | dono/admin (gera PDF). Recusa assinatura **sem tinta** (400 "chegou em branco") desde 05/10/2026, e `observacoes` com menos de 10 caracteres (400 "Descreva o que foi feito") desde 30/11/2026 |
 | POST · DELETE | `/:id/pedir-assinatura` | **gestao** — liga/desliga o pedido de nova assinatura de O.S. **finalizada** (`assinatura_refazer_em`, migration 088) |
 | PUT | `/:id/assinatura` | admin/gerente, ou **técnico dono só com pedido aberto** — grava `assinatura_b64` + `recebido_nome` (+ `recebido_tipo?`) em O.S. finalizada, consome o pedido, marca `assinatura_refeita_em` e invalida o PDF. Recusa quadro sem tinta. Operador 403 |
 | GET | `/:id/destinatarios` | **gestao** — os `condominios.email` do prédio da O.S., ponto de partida do modal de envio |

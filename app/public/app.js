@@ -3620,7 +3620,7 @@ function _osMontarEtapas() {
 function _osEtapaInicial() {
   const d = OS.data || {};
   if (!(d.fotos || []).length) return "chegada";
-  if (!(d.tipos_servico || []).length) return "servico";
+  if (!(d.tipos_servico || []).length || !_osObsOk(d.observacoes)) return "servico";
   if (!d.servico_realizado) return "resultado";
   return "entrega";
 }
@@ -3628,7 +3628,7 @@ function _osEtapaInicial() {
 function _osEtapaFeita(id) {
   const d = OS.data || {};
   if (id === "chegada")   return (d.fotos || []).some((f) => f.tipo === "antes") || (d.fotos || []).length > 0;
-  if (id === "servico")   return (d.tipos_servico || []).length > 0;
+  if (id === "servico")   return (d.tipos_servico || []).length > 0 && _osObsOk(d.observacoes);
   if (id === "resultado") return !!d.servico_realizado;
   if (id === "entrega")   return !!(d.recebido_nome && (d.assinatura_b64 || d.tem_assinatura));
   return false;
@@ -4338,15 +4338,24 @@ function bindPecas() {
 }
 
 // ---- Seção 6: Observações ----
+// ⚠️ OBRIGATÓRIA DESDE 30/11/2026 (pedido do Pedro): o que foi feito, com pelo
+// menos OS_OBS_MIN caracteres. O servidor recusa a finalização sem isso
+// (POST /ordens-servico/:id/finalizar) — este mínimo tem de bater com o dele.
+const OS_OBS_MIN = 10;
+const _osObsOk = (t) => String(t || "").trim().length >= OS_OBS_MIN;
+const _osObsSub = (t) => {
+  const n = String(t || "").trim().length;
+  return !n ? `O que foi feito (mínimo ${OS_OBS_MIN} caracteres)` : n < OS_OBS_MIN ? `Faltam ${OS_OBS_MIN - n} caracteres` : `${n} caracteres`;
+};
 function sectionObservacoes() {
   const obs = OS.data.observacoes || "";
   return sectionTemplate({
     id: "observacoes",
     title: "Observações",
-    subtitle: obs ? `${obs.length} caracteres` : "Opcional",
-    required: false,
-    complete: false,
-    body: `<textarea class="os-textarea" id="osObs" maxlength="2000" placeholder="Detalhes do atendimento, peças encontradas, recomendações...">${escapeHtml(obs)}</textarea>`,
+    subtitle: _osObsSub(obs),
+    required: true,
+    complete: _osObsOk(obs),
+    body: `<textarea class="os-textarea" id="osObs" maxlength="2000" placeholder="O que foi feito no atendimento, peças encontradas, recomendações...">${escapeHtml(obs)}</textarea>`,
   });
 }
 function bindObservacoes() {
@@ -4356,7 +4365,11 @@ function bindObservacoes() {
     salvarOSDebounced({ observacoes: ta.value });
     const sec = document.querySelector('[data-section="observacoes"]');
     const sub = sec.querySelector(".os-section-title small");
-    if (sub) sub.textContent = ta.value ? `${ta.value.length} caracteres` : "Opcional";
+    if (sub) sub.textContent = _osObsSub(ta.value);
+    sec.classList.toggle("is-complete", _osObsOk(ta.value));
+    const obrig = sec.querySelector(".os-section-required");
+    if (obrig) obrig.hidden = _osObsOk(ta.value);
+    _osRenderPassos();
   });
 }
 
@@ -5032,6 +5045,10 @@ function _osPrimeiroPendente() {
       secao: "fotos",
       msg: "Anexe pelo menos 1 foto — os tipos selecionados (Instalação de peças / Chamado emergencial) exigem.",
     };
+  }
+
+  if (!_osObsOk(OS.data.observacoes)) {
+    return { secao: "observacoes", msg: `Descreva o que foi feito no serviço (Observações, pelo menos ${OS_OBS_MIN} caracteres).` };
   }
 
   if (!OS.data.servico_realizado) {

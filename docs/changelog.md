@@ -19386,3 +19386,11 @@ cliente pelo CPF/CNPJ (`ListarClientes`, só leitura), grava o código no prédi
 e traz os e-mails. Sem migration. Teste
 `scripts/testes/nota-cliente-omie.test.js` (7/7). Detalhe em
 [nota-fiscal.md](modulos/nota-fiscal.md#cliente-no-omie).
+
+## 2026-11-30 — O.S.: descrever o que foi feito é obrigatório
+
+`POST /ordens-servico/:id/finalizar` recusa (400) quando `observacoes` tem
+menos de 10 caracteres; o app marca Observações como obrigatória e leva até
+ela antes de finalizar. O APK antigo só vê a mensagem do servidor ao
+finalizar. Testes que finalizam O.S. passam a gravar a descrição. Detalhe em
+[ordens-servico.md](modulos/ordens-servico.md).

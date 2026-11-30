@@ -1703,3 +1703,10 @@ tem o código, grava o código e traz os e-mails (antes só na emissão, e a
 primeira nota de cliente novo saía "sem e-mail"). Caso LK2.
 [Detalhe](../docs/modulos/nota-fiscal.md#cliente-no-omie).
 [Detalhe](../docs/modulos/nota-fiscal.md#itens-editados-só-na-nota-30112026).
+
+### O.S.: o que foi feito é obrigatório (30/11/2026)
+
+Finalizar exige Observações com pelo menos 10 caracteres (servidor e app). No
+servidor vale para todos já; no app, a seção marcada como obrigatória só chega
+com APK novo. [Detalhe](../docs/modulos/ordens-servico.md#o-que-foi-feito-é-obrigatório-30112026).
+

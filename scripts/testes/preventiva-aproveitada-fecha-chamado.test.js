@@ -104,10 +104,10 @@ const ok = (nome, cond, extra) => {
 
     const os = (await pool.query(
       `INSERT INTO ordens_servico
-         (numero, chamado_id, condominio_id, tipos_servico, servico_realizado,
+         (numero, chamado_id, condominio_id, tipos_servico, servico_realizado, observacoes,
           assinatura_b64, recebido_nome, chegada_em)
        VALUES ($1, $2, $3, ARRAY['visita_tecnica','preventiva_mensal']::text[],
-               'resolvido', $4, 'Zelador TESTE', NOW())
+               'resolvido', 'Troca do selo e teste da bomba', $4, 'Zelador TESTE', NOW())
        RETURNING id`,
       ["OS-T-" + sufixo, chOutro.id, condo.id, ASSINATURA_OK])).rows[0];
     lixo.os.push(os.id);
@@ -178,10 +178,10 @@ const ok = (nome, cond, extra) => {
 
     const os2 = (await pool.query(
       `INSERT INTO ordens_servico
-         (numero, chamado_id, condominio_id, tipos_servico, servico_realizado,
+         (numero, chamado_id, condominio_id, tipos_servico, servico_realizado, observacoes,
           assinatura_b64, recebido_nome, chegada_em)
        VALUES ($1, $2, $3, ARRAY['visita_tecnica','preventiva_mensal']::text[],
-               'resolvido', $4, 'Zelador TESTE', NOW())
+               'resolvido', 'Troca do selo e teste da bomba', $4, 'Zelador TESTE', NOW())
        RETURNING id`,
       ["OS-T2-" + sufixo, chOutro2.id, condo.id, ASSINATURA_OK])).rows[0];
     lixo.os.push(os2.id);

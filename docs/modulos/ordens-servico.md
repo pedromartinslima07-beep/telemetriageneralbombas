@@ -124,6 +124,26 @@ PNG e exige **0,3% dos pixels com tinta e 15% de extensão** — corte medido na
 ⚠️ **O corte mora em dois lugares** — o serviço e o `_assinaturaTemTinta` do
 app. Mudou num, muda no outro.
 
+### O que foi feito é obrigatório (30/11/2026)
+
+Pedido do Pedro: a O.S. fechava só com o tipo marcado e "resolvido", sem uma
+linha sobre o serviço. Agora o `/finalizar` recusa com **400 "Descreva o que
+foi feito no serviço"** quando `observacoes` tem menos de **10 caracteres**
+(`OBS_MIN` na rota; "ok" e "feito" não passam). O app (`OS_OBS_MIN` em
+`app/public/app.js`, tem de bater com o da rota) marca a seção Observações
+como obrigatória, conta os caracteres que faltam e leva até ela no "Conferir e
+finalizar".
+
+⚠️ **APK antigo.** O app vai empacotado no APK, então quem não atualizou não vê
+o campo como obrigatório: só descobre ao finalizar, pela mensagem do servidor.
+Basta preencher Observações e finalizar de novo — a assinatura já está salva na
+O.S. Finalização feita **sem sinal** no APK antigo é recusada quando sobe; o app
+avisa ("A finalização desta O.S. não foi aceita…") e a O.S. fica aberta, para
+completar e finalizar.
+
+Prova: `scripts/testes/finalizar-historico-falha.test.js` (sem descrição e com
+"ok" → 400, O.S. aberta).
+
 ### ⚠️ O histórico do chamado não pode desfazer a finalização (18/11/2026)
 
 O `/finalizar` fecha o chamado e grava o `historico_chamados` **dentro da
