@@ -1752,6 +1752,11 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- trilho da ficha mostra situacao e numero; a previa completa
               -- vem de GET /admin/orcamentos/avulsos/:id/nota ao abrir o modal.
               o.nota_tipo, o.nota_status, o.nota_numero, o.nota_url, o.nota_erro,
+              -- QUANDO E QUANTO (30/11/2026). Financeiro, aba Notas, filtra pelo
+              -- mes da emissao: sem estas tres colunas a nota de orcamento nunca
+              -- caia em mes nenhum e a lista De orcamento ficava vazia.
+              -- (Sem crase: comentario dentro de template literal.)
+              o.nota_emitida_em, o.nota_solicitada_em, o.nota_valor,
               -- O boleto que saiu junto com a nota (migration 101).
               o.nota_conta_corrente, o.boleto_status, o.boleto_erro,
               -- O VENCIDO ARQUIVADO e o lembrete (migration 103). Arquivado

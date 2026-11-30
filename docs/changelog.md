@@ -19259,3 +19259,12 @@ lote" — resolver sem abrir o Omie. Detalhe em
 - `omie-lote.test.js` 60/60; `agenda` 49/49, `lote-avisos-preventiva` 28/28,
   `omie-contratos` 22/22, `omie-cobranca` 27/27, `painel-novo` 35/35.
 - `admin.css?v=419`, `admin-faturamento-lote.js?v=7`.
+
+## 2026-11-30 — Financeiro: notas de orçamento sumiam da aba Notas
+
+`src/routes/admin.routes.js` (`GET /admin/orcamentos/avulsos`). A aba Notas e o
+"Faturado" da Visão geral filtram pelo mês da emissão (`nota_emitida_em`), e a
+lista de orçamentos não mandava essa coluna: a nota de orçamento não caía em
+mês nenhum. Em produção eram duas, de 24/11 (NF-e 803 do OR-000329 e NFS-e 90
+do OR-000314). A rota passa a mandar `nota_emitida_em`, `nota_solicitada_em` e
+`nota_valor`. Sem migration.
