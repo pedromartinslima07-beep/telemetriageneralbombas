@@ -1291,7 +1291,7 @@ trabalho é no código, não na Meta. Detalhes e IDs em
 ### Fase 2 — Depende da Meta / do usuário ⏳
 
 - [ ] **Cartão** no WhatsApp Manager (usuário) — sem ele só o cliente inicia conversa.
-- [ ] **Análise da WABA** e **verificação da empresa** saírem (em análise desde 24/11).
+- [ ] **Análise da WABA** e **verificação da empresa** saírem (em análise desde 24/11). ⚠️ **01/12/2026: verificação da empresa REJEITADA** ("Não aprovado", painel sem motivo) — achar o motivo e reenviar documentos. Número da WABA segue Pendente.
 - [ ] Registrar o número com PIN, ligar "Assinar webhooks" da WABA, pôr `WHATSAPP_PHONE_NUMBER_ID=1447746398428187` no Railway, `hello_world` para o destinatário de teste — e conferir se o 130497 some.
 
 ### Fase 3 — Código: vários clientes (enquanto a Meta analisa) 📋

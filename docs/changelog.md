@@ -19561,3 +19561,11 @@ existia só na página da nota.
 Sem rota nova nem migration. Conferido na tela (banco de teste, Omie só
 lendo): a PRD00554 apareceu depois do clique, a 1900 px e 390 px. Ver
 [Peças no orçamento](modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
+
+## 2026-12-01 — Rodapé do site mostra razão social, CNPJ e endereço
+
+- `public/index.html`: a linha final do rodapé passou de "General Engenharia da
+  Manutenção" para a razão social, o CNPJ 26.427.361/0001-02 e o endereço da
+  Receita (Rua Bananal, 41 · CEP 03073-080). Serve à verificação da empresa na
+  Meta, que foi rejeitada com o portfólio sem detalhes cadastrados. Ver
+  [Meta Tech Provider](modulos/meta-tech-provider.md).

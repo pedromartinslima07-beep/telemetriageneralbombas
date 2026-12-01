@@ -164,6 +164,23 @@ Texto-base para o pedido da permissão — usar somente com a gravação real:
   documentação atual antes da ligação em produção.
 - Nenhuma dessas variáveis foi alterada nesta preparação.
 
+### Situação na Meta (conferida no painel em 01/12/2026)
+
+- **Verificação da empresa: rejeitada.** Central de Segurança: "Seu envio foi
+  rejeitado… Não foi possível verificar" (GENERAL BOMBAS ENGENHARIA DA
+  MANUTENCAO E SERVICOS LTDA); no app, Analisar › Verificação mostra **Não
+  aprovado** com o botão Reenviar. O painel não mostra o motivo; vale procurar
+  o e-mail/notificação da Meta antes de reenviar.
+- **Análise do app:** continua **Não enviado** (as três permissões no rascunho).
+- **WABA General Bombas:** número +55 11 92209-3834 ainda **Pendente**; aviso de
+  nenhuma forma de pagamento válida continua.
+- Sem a verificação, a Análise do app e o Tech Provider ficam parados.
+- **Prováveis causas (Informações da empresa):** "Detalhes da empresa" em
+  branco (razão social "Sem nome", sem endereço, sem telefone; só o site);
+  nenhuma Página do Facebook ligada ("Página principal: nenhuma"); e-mail de
+  contato do portfólio com **Confirmação pendente**, o que explica não chegar
+  e-mail da Meta. O CNPJ é diferente do usado no Petzu.
+
 ## Plano
 
 As fases (base na Meta, o que dá para fazer agora, o que depende da Meta, o
