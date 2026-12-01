@@ -19529,3 +19529,19 @@ o endereço (`_rotaLer`) e, se ele pede uma página (`*-detalhe` ou
 texto nenhum. Telas de lista ficam de fora da comparação: o `admin-nav.js`
 pode trocar uma por outra do grupo. Medido: orçamento ~1,6 s, nota ~3 s,
 prédio ~0,9 s, todos já desenhados.
+## 2026-12-01 — A nota guarda a hora da emissão no Omie, não a da consulta
+
+`nota_emitida_em` (o "autorizada em" da página da nota, a data do espelho e o
+faturamento do mês nos Relatórios) era o `now()` do primeiro **Atualizar** que
+via a nota emitida. A DANFE 808 (OR-000342), autorizada pela SEFAZ em
+**30/11 às 16h25**, aparecia "autorizada em 01/12, 12:46": o prazo de 24 h para
+cancelar foi lido errado e a nota caía em dezembro nos Relatórios.
+- `atualizar` (`src/services/nota-fiscal.service.js`) grava a data do Omie:
+  NFS-e `dDtFat`/`cHrFat` do `StatusOS`; DANFE `ide.dEmi`/`hEmi` do
+  `ConsultarNF`. As duas vêm no horário de Brasília (`-03:00`). Sem data do
+  Omie, fica a hora da descoberta, como antes.
+- Produção corrigida pelo Omie (só leitura lá): 4 notas emitidas, 3 mudaram
+  (a 808 em 20 h; as NFS-e 90 e 91 em 2 min).
+
+Sem migration. Teste: `nota-fiscal-danfe.test.js` **100/100** (mais as duas
+horas, DANFE e NFS-e). Ver [Nota fiscal](modulos/nota-fiscal.md#depois-do-faturamento).

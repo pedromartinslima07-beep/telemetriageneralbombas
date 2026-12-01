@@ -1069,13 +1069,20 @@ async function atualizar(orcId) {
 
   // ⚠️ $2 aparece duas vezes no UPDATE abaixo (valor e comparação): cast
   // explícito nos dois, senão 42P08 no parse (ver CLAUDE.md).
+  //
+  // ⚠️ `nota_emitida_em` é a hora da EMISSÃO NO OMIE (NFS-e: dDtFat/cHrFat do
+  // StatusOS; DANFE: ide.dEmi/hEmi), não a hora em que o sistema descobriu a
+  // nota. Até 01/12/2026 gravava now() no primeiro Atualizar que via a nota
+  // emitida: a DANFE 808 (OR-000342), autorizada em 30/11 às 16h25, apareceu
+  // "autorizada em 01/12, 12:46" — e o prazo de 24 h para cancelar foi lido
+  // errado. Sem a data do Omie, fica a hora da descoberta (comportamento antigo).
   await pool.query(
     `UPDATE orcamentos
         SET nota_status = $2::varchar, nota_numero = COALESCE($3, nota_numero), nota_url = COALESCE($4, nota_url),
             nota_erro = $5, omie_nf_codigo = COALESCE($6, omie_nf_codigo),
-            nota_emitida_em = CASE WHEN $2::varchar = 'emitida' AND nota_emitida_em IS NULL THEN now() ELSE nota_emitida_em END
+            nota_emitida_em = CASE WHEN $2::varchar = 'emitida' THEN COALESCE($7::timestamptz, nota_emitida_em, now()) ELSE nota_emitida_em END
       WHERE id = $1`,
-    [orcId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null]
+    [orcId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null, r.emitidaEm || null]
   );
   console.log(`[nota] orcamento=${orcId} tipo=${orc.nota_tipo || "nfse"} status=${r.status} numero=${r.numero || "-"}`);
 
@@ -1197,6 +1204,15 @@ async function linkBoleto(orcId, omieTitulo) {
   return { link: b.cLinkBoleto };
 }
 
+// Data e hora do Omie ("30/11/2026", "16:25:40") → ISO com o fuso de São
+// Paulo (o Omie responde no horário de Brasília). null se faltar ou não casar.
+function _quandoOmie(data, hora) {
+  const d = String(data || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!d) return null;
+  const h = String(hora || "").match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  return `${d[3]}-${d[2]}-${d[1]}T${h ? `${h[1]}:${h[2]}:${h[3] || "00"}` : "12:00:00"}-03:00`;
+}
+
 async function _lerNfse(orc) {
   const st = await omie.statusOs(Number(orc.omie_os_codigo));
   const rps = (st.ListaRpsNfse || [])[0] || {};
@@ -1206,7 +1222,7 @@ async function _lerNfse(orc) {
   if (st.cCancelada === "S") status = "cancelada";
   else if (st.cFaturada === "S" && numero) status = "emitida";
   else if (msgs && !numero) status = "erro";
-  return { status, numero, url: rps.cUrlNfse || null, erro: msgs };
+  return { status, numero, url: rps.cUrlNfse || null, erro: msgs, emitidaEm: _quandoOmie(st.dDtFat, st.cHrFat) };
 }
 
 // DANFE: a NF-e existe depois que o faturamento gera a nota. Antes disso o
@@ -1234,7 +1250,7 @@ async function _lerDanfe(orc) {
       console.error(`[nota] orcamento=${orc.id} ObterNfe: ${e.message}`);
     }
   }
-  return { status, numero, url, nfCodigo };
+  return { status, numero, url, nfCodigo, emitidaEm: _quandoOmie(ide.dEmi, ide.hEmi) };
 }
 
 module.exports = {

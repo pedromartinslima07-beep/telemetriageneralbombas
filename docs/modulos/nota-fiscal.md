@@ -513,6 +513,12 @@ número da nota pode não existir no instante em que a rota responde. Daí
 | `erro` | exceção na emissão, ou mensagens da prefeitura sem número. Texto em `nota_erro`; o trilho mostra **Tentar de novo** |
 | `cancelada` | `cCancelada S` (cancelada no Omie). Reemitir pelo sistema é bloqueado: o `ORC-<id>` já pertence à OS cancelada |
 
+**`nota_emitida_em` é a hora da emissão no Omie** (01/12/2026): NFS-e
+`dDtFat`/`cHrFat` do `StatusOS`, DANFE `ide.dEmi`/`hEmi`, no horário de
+Brasília. Antes era a hora do primeiro Atualizar que via a nota, e a DANFE
+808, autorizada em 30/11 às 16h25, apareceu "autorizada em 01/12, 12:46". É
+por essa hora que se conta o prazo de **24 h para cancelar** a NF-e na SEFAZ-SP.
+
 **DANFE:** `ConsultarNF` com `nIdPedido` (o único método que filtra por
 pedido; o `ListarNF` não filtra). Antes da nota existir ele responde
 Client-107 "NF não cadastrada para o pedido", que é **processando**, não erro.
