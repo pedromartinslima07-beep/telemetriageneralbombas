@@ -463,6 +463,19 @@ body{
 }
 .barra-nav a:hover,.barra-nav button:hover{color:#fff}
 .barra-nav a:hover::after,.barra-nav button:hover::after{transform:scaleX(1)}
+/* ⚠️ A TELA ATUAL FICA MARCADA, NÃO SOME (01/12/2026 — menu fixo). Antes cada
+   tela tirava o próprio link e os outros andavam uma casa; agora os quatro
+   links são os mesmos em todas, e o `aria-current` acende o sublinhado em
+   cheio e o texto em branco. */
+.barra-nav a[aria-current="page"]{color:#fff}
+.barra-nav a[aria-current="page"]::after{transform:scaleX(1)}
+/* ⚠️ E O RÓTULO AO LADO DA MARCA SAI quando a nav marca a tela atual. Ele
+   ("TURNO", "AGENDA"…) dizia o nome da tela — agora o sublinhado diz o
+   mesmo, e com o "Novo chamado" fixo a barra das telas sem trilho não tinha
+   largura para os dois: medido a 1900px, "Turno" pintava por cima de
+   "AGENDA". Só nas barras com menu: a do técnico (Equipamentos) não tem nav e
+   continua com o rótulo. */
+.barra:has(.barra-nav a[aria-current="page"]) .marca span{display:none}
 /* O anel de foco desta folha é `inset`, e num alvo sem caixa ele não tem
    onde pousar. Aqui o foco acende o mesmo sublinhado do hover, em cheio. */
 .barra-nav a:focus-visible,.barra-nav button:focus-visible{
@@ -2431,6 +2444,25 @@ body.com-ficha{overflow:hidden}
   .prova-tanques{max-width:340px}
 }
 
+/* ── A BARRA NO VÃO ENTRE CELULAR E MESA (01/12/2026) ─────────────────
+   ⚠️ Com o menu fixo (quatro telas + Ajuda + "Novo chamado" + conta em TODAS
+   as telas) a barra pede ~960px escrita por extenso. Medido nas telas sem
+   trilho: a 900px "Turno" pintava 51px por cima da marca, e a 800, 143.
+   Nesta faixa as AÇÕES viram ícone — o mesmo que o celular já faz: "+" no
+   Novo chamado, interrogação na Ajuda, silhueta na conta. Os QUATRO LINKS de
+   tela continuam escritos: é o que a calibragem de 28/08 protege. */
+@media (min-width:761px) and (max-width:1000px){
+  .barra-nav .nav-rot{display:none}
+  .barra-nav .nav-sim{display:block;width:20px;height:20px}
+  .barra-acoes .btn{padding:12px;min-height:44px;min-width:44px}
+  .btn-rot,.conta .conta-rot{
+    position:absolute;width:1px;height:1px;overflow:hidden;
+    clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;
+  }
+  .eu-seta{display:none}
+  .conta{padding:12px;min-height:44px;min-width:44px;justify-content:center}
+}
+
 /* ── CELULAR ───────────────────────────────────────────────────────
    ⚠️ 760px, não 660. É o número da landing e do painel do cliente — as duas
    deitam a coluna d'água aí, e a jornada não pode trocar de layout em
@@ -3362,8 +3394,23 @@ body.sem-trilho #tela{width:100%}
    Consequência: `.barra-acoes` deixa de gerar caixa, então o `padding` e o
    `gap` DELA morrem — quem os substitui é o `column-gap` do grid e a margem
    direita do `.eu` logo abaixo. Seletor descendente (`.barra-acoes .btn`)
-   continua valendo; só a caixa some. */
-@media (max-width:389px){
+   continua valendo; só a caixa some.
+
+   ⚠️ O LIMIAR SUBIU DE 389 PARA 520px EM 01/12/2026 (menu fixo). Com
+   "Turno" virando link em TODAS as telas e o "Novo chamado" fixo, a barra em
+   uma linha pede ~490px — medido no navegador a 390: a marca pintava por
+   cima de "Turno" e a conta saía 13px para fora da tela. Agora todo celular
+   usa as duas linhas: marca · Novo chamado · conta em cima, as quatro telas
+   + Ajuda embaixo. O que o parágrafo acima defendia (as telas trocarem de
+   forma JUNTAS) continua valendo — agora elas são idênticas.
+   ⚠️ O `scripts/medir-barra.js` deu "estouro 0" para este caso: confira no
+   navegador, não só nele. */
+@media (max-width:360px){
+  /* A linha da nav (4 telas + Ajuda) mede 255px de alvo; com o gap de 18 e o
+     recuo de 10 ela pedia 347 e o "?" saía da tela a 320. */
+  .barra .barra-nav{gap:12px;padding-inline:6px}
+}
+@media (max-width:520px){
   .barra{
     display:grid;
     grid-template-columns:1fr auto auto;

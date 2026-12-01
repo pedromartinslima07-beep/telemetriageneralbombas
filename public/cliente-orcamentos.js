@@ -80,6 +80,7 @@ function pedirEntrada(motivo) {
   if (!fundo) return;
   localStorage.removeItem("token");
   localStorage.removeItem("user");
+  pintarBarra();
 
   if (!_entradaAberta) {
     _entradaAberta = true;
@@ -285,7 +286,39 @@ async function carregar() {
   }
   pintarAbertura();
   pintarLista();
+  pintarBarra();
 }
+
+/* ── A barra (menu fixo, 01/12/2026) ───────────────────────────────────
+   A barra desta tela é a MESMA do painel: Meu prédio · Orçamentos · quem
+   está logado · Sair. Antes ela só tinha "Meu prédio", e aqui não havia como
+   sair do sistema. Nome e Sair nascem `hidden` e só aparecem com sessão
+   (quem chega do e-mail sem sessão vê o cartão de entrada, não um "Sair"). */
+function pintarBarra() {
+  let u = {};
+  try { u = JSON.parse(localStorage.getItem("user")) || {}; } catch (_) {}
+  const temSessao = Boolean(getToken());
+  _el("nomeSindico").textContent = u.nome || "";
+  _el("nomePredioBarra").textContent = PREDIO || "";
+  _el("barraEu").hidden = !(temSessao && u.nome);
+  _el("btnSair").hidden = !temSessao;
+
+  const selo = _el("orcSelo");
+  const pend = temSessao ? ORCS.filter(o => o.status === "enviado").length : 0;
+  selo.hidden = !pend;
+  selo.textContent = pend || "";
+  const link = selo.closest(".nav-orc");
+  if (pend) link.setAttribute("aria-label", pend === 1
+    ? "Orçamentos — 1 aguardando sua resposta"
+    : `Orçamentos — ${pend} aguardando sua resposta`);
+  else link.removeAttribute("aria-label");
+}
+
+_el("btnSair").addEventListener("click", () => {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+  window.location.href = "/login";
+});
 
 /* O título diz o que a tela quer da pessoa. Com pendência ele pergunta; sem
    pendência ele só nomeia o lugar — inventar urgência onde não há gasta o

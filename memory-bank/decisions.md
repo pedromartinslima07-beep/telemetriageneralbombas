@@ -1865,3 +1865,23 @@ número, situação, PDF, boletos e histórico na mesma página.
   mesmo prédio têm valores diferentes.
 - Condomínios diferentes (endereço e CNPJ próprios, como Maison Studio e Maison
   Residencial) continuam com uma preventiva cada.
+
+## Menu fixo: a tela atual é marcada, não removida (01/12/2026)
+
+- Relato do Pedro: *"qnd clica mts vezes o menu muda e so fica coisas
+  especificas, acho q n é assim q sites profissionais fazem"*. Cada tela tirava
+  o próprio link do menu e os outros andavam uma casa; no orçamento do cliente
+  sumiam até o nome e o Sair.
+- Regra: **um menu por perfil, idêntico em todas as telas dele**; a tela atual
+  fica marcada (`aria-current`, sublinhado âmbar). A pessoa aprende o menu uma
+  vez e clica sem reler.
+- ❌ Esconder o link da tela atual "porque não serve para nada ali": é o que
+  fazia o menu pular.
+- "Novo chamado" também é fixo. Fora do Turno ele é link para o Turno com
+  `?novo=1`, porque o diálogo depende da fila carregada lá.
+  ❌ Duplicar o diálogo nas outras telas: um formulário de chamado em dois
+  lugares, com a lista de prédios vindo de fontes diferentes.
+- Custo aceito: o celular do operador passou a usar duas linhas até 520px (antes
+  uma linha de 390 a 420, pedido de 10/09). Cinco itens + botão + conta não
+  cabem em 390 sem trocar palavra por ícone, que a calibragem de 28/08 proíbe.
+  Aprovado pelo Pedro no mesmo dia, vendo a tela: "Está bom assim".

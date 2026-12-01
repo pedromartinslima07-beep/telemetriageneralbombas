@@ -1211,6 +1211,9 @@ function identidade() {
   // Só o nome: o "— sua conta" era o rótulo de um botão que abria a ficha, e
   // a ficha não existe mais. Aqui isto é identificação, não caminho.
   $("nomeSindico").textContent = u.nome || "";
+  // Segunda linha do bloco "quem está logado" da barra (menu fixo, 01/12/2026).
+  $("nomePredioBarra").textContent = _status?.condominio?.nome || "";
+  $("barraEu").hidden = !u.nome;
   $("rodapeLinha").textContent = _status?.condominio?.nome
     ? `Painel do síndico · ${_status.condominio.nome}`
     : "Painel do síndico";
@@ -1374,7 +1377,7 @@ async function pintarSeloOrc() {
     selo.hidden = false;
     // O alvo é o link inteiro: quem usa leitor de tela ouve o motivo de o
     // selo estar aceso, não só o número solto.
-    selo.closest(".conta-orc")?.setAttribute(
+    selo.closest(".nav-orc")?.setAttribute(
       "aria-label",
       pend === 1 ? "Orçamentos — 1 aguardando sua resposta"
                  : `Orçamentos — ${pend} aguardando sua resposta`
@@ -1382,6 +1385,10 @@ async function pintarSeloOrc() {
   } catch (_) { /* silêncio proposital, ver acima */ }
 }
 
+// O Sair nasce `hidden` no HTML porque a barra é a mesma da tela de
+// orçamentos, onde dá para chegar sem sessão. Aqui, sem token, já fomos para
+// o /login no topo deste arquivo — então ele aparece já.
+$("btnSair").hidden = false;
 carregar();
 setInterval(carregar, 10000);
 pintarSeloOrc();

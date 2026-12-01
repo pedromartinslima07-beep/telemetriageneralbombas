@@ -16,7 +16,7 @@
 <!-- ⚠️ A MESMA FOLHA DAS IRMÃS. As três telas são a mesma superfície do
      operador; só obloco `.oa-*` é exclusivo daqui, e ele mora no operador.css
      junto com o resto. Ver o cabeçalho de `operador-orcamentos.html`. -->
-<link rel="stylesheet" href="/static/operador.css?v=119">
+<link rel="stylesheet" href="/static/operador.css?v=120">
 </head>
 <body class="sem-trilho">
 
@@ -66,9 +66,14 @@
   </div>
   <div class="barra-acoes">
     <nav class="barra-nav" aria-label="Telas do operador">
-      <a href="/operador/painel"><span class="nav-longo">A fila do turno</span><span class="nav-curto">Turno</span></a>
+      <!-- ⚠️ MENU FIXO (01/12/2026): os MESMOS quatro links, na MESMA ordem,
+           nas quatro telas — a tela atual fica MARCADA (aria-current), não
+           sai do menu. Antes cada tela tirava o próprio link e os outros
+           andavam uma casa a cada clique. Mexeu aqui, mexa nas quatro. -->
+      <a href="/operador/painel">Turno</a>
       <a href="/operador/painel/orcamentos">Aprovados</a>
       <a href="/operador/painel/preventivas">Preventivas</a>
+      <a href="/operador/painel/agenda" aria-current="page">Agenda</a>
       <!-- ⚠️ NO CELULAR "AJUDA" É UM SÍMBOLO, e isto NÃO revoga a calibragem de
            28/08 — ela protege "Aprovados" e "Preventivas", que são navegação
            para quem tem pouca familiaridade com computador. Ajuda não leva a
@@ -91,6 +96,10 @@
         <svg class="nav-sim" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4"/><path d="M12 17.4v.2"/></svg>
       </button>
     </nav>
+    <!-- ⚠️ "Novo chamado" também é FIXO (01/12/2026). O diálogo mora no
+         Turno (precisa da fila carregada), então aqui ele é um LINK para
+         lá com ?novo=1, e o operador.js abre o formulário ao chegar. -->
+    <a class="btn btn-novo" href="/operador/painel?novo=1" aria-label="Abrir novo chamado"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="btn-rot">Novo chamado</span></a>
     <!-- ⚠️ A GAVETA DE CONTA, e ela chegou aqui em 04/09/2026 porque
          "Trocar senha" era INALCANÇÁVEL nesta tela — só existia no Turno. O par
          solto "nome (texto) + Sair" que estava aqui também não cabia no

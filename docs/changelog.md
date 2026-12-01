@@ -19577,3 +19577,30 @@ Detalhes da empresa preenchidos (razão social, endereço e telefone da
 Receita), que estavam em branco e são a causa provável da verificação
 rejeitada. O reenvio da verificação ainda falta. Ver
 [Meta Tech Provider](modulos/meta-tech-provider.md).
+
+## 2026-12-01 — Menu fixo no topo do cliente e do operador
+
+O menu mudava a cada clique: cada tela tirava o link de si mesma e os outros
+andavam uma casa. Agora é o mesmo em todas as telas do perfil, com a tela atual
+sublinhada (`aria-current="page"`).
+- **Cliente** (`cliente.html`, `cliente-orcamentos.html`): `Meu prédio ·
+  Orçamentos` (selo no link) · nome e prédio em duas linhas · Sair. A tela de
+  orçamentos ganhou nome e Sair, que não tinha. `pintarBarra()` no
+  `cliente-orcamentos.js` mostra nome/Sair só com sessão.
+- **Operador** (as quatro telas): `Turno · Aprovados · Preventivas · Agenda ·
+  Ajuda` + `Novo chamado` + conta. "A fila do turno" virou "Turno". Fora do
+  Turno, "Novo chamado" é link para `/operador/painel?novo=1`, e o
+  `operador.js` abre o formulário depois da primeira carga e limpa a URL. O
+  rótulo ao lado da marca sai onde a nav marca a tela.
+- Larguras do operador: ações em ícone de 761 a 1000px; duas linhas no celular
+  até 520px (antes 389); nav mais apertada até 360px.
+- `scripts/medir-barra.js` passa a medir a Agenda — e deu "estouro 0" num caso
+  que o navegador mostrou quebrado a 390px.
+- Cache: `cliente.css?v=50`, `cliente.js?v=46`, `cliente-orcamentos.js?v=18`,
+  `operador.css?v=120`, `operador.js?v=92`.
+
+Sem rota nova nem migration. Conferido no navegador (banco de teste): 1900,
+1440, 1280, 1001, 1000, 900, 762, 521, 520, 390, 361 e 320px; "Novo chamado"
+da Agenda abre o formulário no Turno. Ver
+[Painel do cliente](modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
+e [Painel do operador](modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).

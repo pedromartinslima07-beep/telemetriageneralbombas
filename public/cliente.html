@@ -21,7 +21,7 @@
        cliente.css antes de reintroduzir qualquer dependência do admin. -->
   <link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/cliente.css?v=49">
+  <link rel="stylesheet" href="/static/cliente.css?v=50">
 </head>
 <body data-estado="carregando" data-atend="nao">
 
@@ -69,36 +69,33 @@
      os 64 da landing) e a alternativa era truncá-lo, que é esconder
      justamente o que precisa ter peso. -->
 <header class="barra" id="barra"><div class="barra-in">
-  <!-- logo-topo.png é o wordmark SEM a assinatura; a assinatura do
-       login-logo fica ilegível em qualquer escala de barra. O lockup
-       completo aparece uma vez só, no rodapé. -->
-  <span class="marca"><img src="/static/logo-topo.png" alt="GENERAL"></span>
-  <!-- ⚠️ CAMINHO PRIMÁRIO PARA OS ORÇAMENTOS. Antes o único acesso
-       permanente era um link DENTRO da ficha "Sua conta" — que é onde moram
-       trocar senha e sair, ou seja, gaveta de configuração. Orçamento não é
-       ajuste de conta: é coisa que a General mandou e espera resposta, e
-       coisa que espera resposta tem que estar visível sem procurar.
-
-       O selo só aparece quando há orçamento aguardando (ver `pintarSeloOrc`
-       em cliente.js): contador que mostra zero vira ruído permanente e
-       ensina a pessoa a ignorar o lugar onde o número aparece. -->
-  <a class="conta conta-orc" href="/cliente/painel/orcamentos">
-    <svg viewBox="0 0 24 24" stroke-linecap="square" aria-hidden="true"><path d="M14 3H7v18h11V7l-4-4z"/><path d="M14 3v4h4"/></svg>
-    <span class="conta-rot">Orçamentos</span>
-    <span class="conta-selo" id="orcSelo" hidden></span>
+  <!-- ⚠️ MENU FIXO (01/12/2026). Esta barra é IGUAL no painel e nos orçamentos:
+       mesmos itens, mesma ordem, mesmo lugar. A tela atual NÃO sai do menu —
+       ela fica marcada (aria-current, sublinhado âmbar). Antes cada tela
+       tirava o link de si mesma e o menu mudava a cada clique (no orçamento
+       sumiam até o nome e o Sair). Ao mexer, mexa nas DUAS páginas.
+       A marca sempre leva ao painel; no celular ela vira o símbolo
+       (logo-marca.png) para os dois links caberem escritos. -->
+  <a class="marca" href="/cliente/painel" aria-label="GENERAL — Meu prédio">
+    <picture>
+      <source media="(max-width:760px)" srcset="/static/logo-marca.png" width="160" height="102">
+      <img src="/static/logo-topo.png" alt="GENERAL" width="826" height="180">
+    </picture>
   </a>
-  <!-- ⚠️ NÃO EXISTE MAIS FICHA "SUA CONTA" (25/08/2026). Ela hospedava quatro
-       coisas; três perderam a função no mesmo dia — os orçamentos viraram o
-       ícone ao lado, e a troca de senha morreu junto com a senha do cliente.
-       O que sobrava era saber quem está logado e sair, e as duas coisas cabem
-       aqui: o nome é TEXTO (não abre nada) e o sair é a ação.
-
-       ⚠️ O nome não é botão de propósito: um alvo que não leva a lugar nenhum
-       ensina a pessoa a duvidar dos outros alvos da barra. -->
-  <span class="barra-eu" id="nomeSindico"></span>
-  <button class="conta conta-sair" id="btnSair" type="button">
-    <!-- porta à esquerda, seta saindo: o desenho é o do sistema (stroke 1.6,
-         ponta quadrada), não um ícone de biblioteca. -->
+  <nav class="barra-nav" aria-label="Telas do síndico">
+    <a href="/cliente/painel" aria-current="page">Meu prédio</a>
+    <!-- O selo só acende com orçamento aguardando resposta: contador em
+         zero vira ruído e ensina a ignorar o lugar onde o número aparece. -->
+    <a class="nav-orc" href="/cliente/painel/orcamentos">Orçamentos<span class="conta-selo" id="orcSelo" hidden></span></a>
+  </nav>
+  <!-- Quem está logado: TEXTO, não alvo (aqui não há gaveta). Duas linhas,
+       nome e prédio, separadas do menu por um fio — é o que impede o nome de
+       parecer mais um link. Some no celular. -->
+  <div class="barra-eu" id="barraEu" hidden>
+    <span class="eu-nome" id="nomeSindico"></span>
+    <span class="eu-predio" id="nomePredioBarra"></span>
+  </div>
+  <button class="conta conta-sair" id="btnSair" type="button" hidden>
     <svg viewBox="0 0 24 24" stroke-linecap="square" aria-hidden="true"><path d="M14 4H5v16h9"/><path d="M12 12h9M17.5 8l4 4-4 4"/></svg>
     <span class="conta-rot">Sair</span>
   </button>
@@ -378,7 +375,7 @@
 
 <script src="/static/inatividade.js?v=10" defer></script>
 
-<script src="/static/cliente.js?v=45" defer></script>
+<script src="/static/cliente.js?v=46" defer></script>
 <script src="/static/register-sw.js?v=52" defer></script>
 </body>
 </html>

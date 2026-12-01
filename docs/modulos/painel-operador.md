@@ -73,7 +73,7 @@ admin** (seria o mesmo painel com menos itens) e a **parede de instrumentos**.
 
 | Região | O que é |
 |---|---|
-| Barra | Marca · **Aprovados · Ajuda** (texto, como a landing) · `+ Novo chamado` (âmbar) · **o nome de quem está logado**, que abre a gaveta de conta (trocar senha · sair) |
+| Barra | **Menu fixo** (01/12/2026), igual nas quatro telas: Marca · **Turno · Aprovados · Preventivas · Agenda · Ajuda** (texto, como a landing; a tela atual sublinhada) · `+ Novo chamado` (âmbar) · **o nome de quem está logado**, que abre a gaveta de conta (trocar senha · sair). Ver [Menu fixo](#menu-fixo-nas-quatro-telas-01122026) |
 | Coluna principal | **Esperando alguém** (sem técnico) e, abaixo, **Já tem técnico** — cada cabeçalho conta os seus, inclusive os fora do prazo |
 | Trilho | Mapa do turno; **Equipe agora** (nome + estado) e **Despachados hoje** |
 
@@ -690,6 +690,46 @@ desenho seguinte e reabria na hora.
 A busca **atravessa a troca de mês**, ao contrário da seleção, que `carregar()`
 zera: quem chega aqui com um prédio na cabeça costuma precisar olhar o mês
 anterior também.
+
+### Menu fixo nas quatro telas (01/12/2026)
+
+Relato do Pedro: *"qnd clica mts vezes o menu muda e so fica coisas
+especificas"*. Cada tela montava a própria nav **tirando o link de si mesma**:
+no Turno a nav era Aprovados · Preventivas · Agenda; em Aprovados, "A fila do
+turno" ocupava a casa de Aprovados; e assim por diante — a cada clique os itens
+andavam uma casa. O "+ Novo chamado" só existia no Turno.
+
+Agora a barra é a mesma nas quatro telas (`operador.html`,
+`operador-orcamentos.html`, `operador-preventivas.html`,
+`operador-agenda.html`):
+
+| Peça | Como ficou |
+|---|---|
+| Nav | `Turno · Aprovados · Preventivas · Agenda · Ajuda`, sempre nessa ordem. A tela atual leva `aria-current="page"`: texto branco e sublinhado âmbar aceso (`operador.css`). "A fila do turno" virou **"Turno"** em todas as larguras (o par `.nav-longo`/`.nav-curto` saiu do HTML) |
+| `+ Novo chamado` | Fixo. Fora do Turno é `<a class="btn btn-novo" href="/operador/painel?novo=1">`: o diálogo (`dlgNovo`) monta a lista de prédios a partir da fila, então só existe no Turno. O `operador.js` lê `?novo=1`, tira o parâmetro da URL na hora (`history.replaceState`, senão um F5 reabriria) e abre o formulário **depois da primeira carga** |
+| Rótulo ao lado da marca ("TURNO", "AGENDA"…) | Sai quando a nav marca a tela atual (`.barra:has(.barra-nav a[aria-current]) .marca span`). Dizia o mesmo que o sublinhado, e nas telas sem trilho, a 1900px, "Turno" pintava por cima de "AGENDA". A barra do técnico (Equipamentos), que não tem nav, segue com o rótulo |
+
+⚠️ **Mexeu na nav de uma tela, mexa nas quatro** — é o contrato do menu fixo.
+
+**Larguras (medidas no navegador, telas Turno, Aprovados, Preventivas, Agenda):**
+
+| Faixa | Como a barra se arranja |
+|---|---|
+| > 1000px | Tudo por extenso, uma linha |
+| 761–1000px | **Ações viram ícone** (`+`, `?`, silhueta) e os quatro links continuam escritos. Por extenso a barra pede ~960px: a 900 "Turno" pintava 51px por cima da marca, a 800, 143 |
+| 521–760px | Uma linha, como antes |
+| ≤ 520px | **Duas linhas**: marca · `+` · conta em cima, as quatro telas + `?` embaixo. Em uma linha a barra pede ~490px — a 390 a marca cobria "Turno" e a conta saía 13px da tela |
+| ≤ 360px | A linha da nav aperta (`gap` 12, recuo 6) para o `?` caber a 320 |
+
+⚠️ **Isto muda a regra de 10/09** ("de 390 a 420px: uma linha", pedido do Pedro
+— ver abaixo): com cinco itens na nav mais o botão e a conta, uma linha a 390
+só caberia trocando palavra por ícone, que é o que a calibragem de 28/08
+proíbe. **Aprovado pelo Pedro em 01/12/2026** ("Está bom assim"): duas linhas
+no celular substituem a regra de 10/09.
+
+⚠️ **O `scripts/medir-barra.js` deu "estouro 0" em todas as larguras para o caso
+que o navegador mostrou quebrado a 390.** A tela Agenda entrou na lista dele,
+mas confira no navegador, não só no script.
 
 ### ⚠️ O terceiro link reabriu o defeito da barra no celular
 

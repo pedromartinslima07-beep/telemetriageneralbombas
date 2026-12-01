@@ -242,8 +242,32 @@ a { color: inherit; text-decoration: none; }
 /* ⚠️ `logo-topo.png`, não `login-logo.png`: o lockup completo traz
    "ENGENHARIA DA MANUTENÇÃO" embaixo, que a 40px vira borrão cinza. O
    lockup inteiro aparece uma vez só, grande, no rodapé. */
-.marca { margin-right: auto; display: flex; align-items: center; }
-.marca img { height: 40px; width: auto; }
+.marca { display: flex; align-items: center; flex-shrink: 0; }
+/* `<picture>` é inline e criaria um degrau de linha-base no flex da marca. */
+.marca picture { display: flex; }
+.marca img { height: 40px; width: auto; display: block; }
+
+/* ── O MENU FIXO (01/12/2026) ───────────────────────────────────────────
+   Mesma gramática da landing e do operador: navegação é TEXTO, com o
+   sublinhado âmbar que cresce da esquerda. A tela atual fica com o
+   sublinhado aceso (`aria-current`) em vez de sair do menu — o menu é o
+   mesmo nas duas telas, e é isso que deixa a pessoa clicar sem reler. */
+.barra-nav { display: flex; align-items: center; gap: clamp(18px, 2.4vw, 30px); margin-right: auto; }
+.barra-nav a {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  font-size: .95rem; font-weight: 600; color: var(--sobre-2); text-decoration: none;
+  padding: 8px 0; white-space: nowrap;
+  transition: color .2s var(--saida);
+}
+.barra-nav a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--amarelo); transform: scaleX(0); transform-origin: left;
+  transition: transform .3s var(--saida);
+}
+.barra-nav a:hover, .barra-nav a[aria-current="page"] { color: #fff; }
+.barra-nav a:hover::after, .barra-nav a[aria-current="page"]::after,
+.barra-nav a:focus-visible::after { transform: scaleX(1); }
+.barra-nav a:focus-visible { outline: none; color: #fff; }
 
 .conta {
   display: inline-flex; align-items: center; gap: 9px;
@@ -274,20 +298,25 @@ a { color: inherit; text-decoration: none; }
    todo, dizendo nada. O `pintarSeloOrc` sempre esteve certo — ele só mostra o
    selo quando há orçamento aguardando; quem o mantinha na tela era o CSS. */
 .conta-selo[hidden] { display: none; }
-/* o selo não some no celular junto com o rótulo: ele É a informação */
-.conta-orc { position: relative; }
 .conta svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 
 /* Quem está logado. É TEXTO, não alvo: um botão que não leva a lugar nenhum
-   ensina a duvidar dos outros alvos da barra. Some no celular junto com os
-   rótulos — lá a barra é só ícone, e o nome do síndico não é o que ele
-   precisa ler no aparelho dele. */
+   ensina a duvidar dos outros alvos da barra. Desde 01/12/2026 são DUAS
+   linhas (nome e prédio) separadas do menu por um fio — numa linha só, na
+   mesma cor e tamanho dos links, o nome lia como mais um link. Some no
+   celular: lá o nome do síndico não é o que ele precisa ler. */
 .barra-eu {
-  font-size: .95rem; color: var(--sobre-2);
-  padding: 7px 2px; position: relative; top: 1px;
-  max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; flex-direction: column; justify-content: center; line-height: 1.25;
+  padding-left: 22px; border-left: 1px solid var(--fio); min-width: 0; max-width: 30ch;
 }
-.barra-eu:empty { display: none; }
+/* ⚠️ `display: flex` acima VENCE o atributo `hidden` — sem isto o fio
+   aparece sozinho enquanto o nome não chegou (e nos orçamentos sem sessão).
+   Mesma armadilha do `.conta-selo`. */
+.barra-eu[hidden], .conta-sair[hidden] { display: none; }
+.eu-nome, .eu-predio { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eu-nome { color: #fff; font-size: .9rem; font-weight: 600; }
+.eu-predio { color: var(--sobre-2); font-size: .78rem; }
+.eu-predio:empty { display: none; }
 
 /* Sair não é ação de rotina: fica em tom secundário e só ganha ênfase no
    hover. Vermelho aqui puxaria o olho o tempo todo para a única coisa da
@@ -1313,16 +1342,17 @@ body[data-estado="carregando"] .frase { color: var(--sobre-2); }
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  /* o nome sai de cena no celular: a barra vira ícone, e ele não cabe */
+  /* o nome sai de cena no celular: o Sair vira ícone, e ele não cabe */
   .barra-eu { display: none; }
 
-  /* Sem rótulo, o selo não pode continuar em linha: com `gap: 0` ele
-     encostaria no ícone e viraria borrão. Vai para o canto, como distintivo,
-     e sai do fluxo para não empurrar o alvo de 48px. */
-  .conta-orc .conta-selo {
-    position: absolute; top: 4px; right: 0;
-    min-width: 17px; height: 17px; font-size: .68rem;
-  }
+  /* ⚠️ OS LINKS DO MENU FICAM ESCRITOS no celular (01/12/2026). "Meu prédio"
+     e "Orçamentos" são navegação, e trocar por ícone mudo é o que a
+     calibragem de 28/08 proíbe. Quem cede é a marca (vira o símbolo, pelo
+     `<picture>` do HTML) e o respiro. Altura de alvo 44px. */
+  .barra-in { gap: 14px; }
+  .barra-nav { gap: 16px; }
+  .barra-nav a { font-size: 14px; min-height: 44px; gap: 6px; }
+  .barra-nav .conta-selo { min-width: 17px; height: 17px; font-size: .68rem; }
 
   /* no celular o trilho deita: a data vira uma linha acima dos eventos */
   .dia-bloco { grid-template-columns: 1fr; gap: 10px; }

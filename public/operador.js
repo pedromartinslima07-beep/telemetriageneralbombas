@@ -2805,8 +2805,19 @@ function tique() {
   }
 }
 
+/* ⚠️ "NOVO CHAMADO" VEM DE OUTRA TELA COMO ?novo=1 (01/12/2026). O botão
+   agora é fixo nas quatro telas do operador (menu fixo), mas o diálogo mora
+   aqui e monta a lista de prédios a partir da fila — por isso ele abre DEPOIS
+   da primeira carga, e só uma vez. O parâmetro sai da URL na hora, senão um
+   F5 reabriria o formulário. */
+let _novoPelaUrl = new URLSearchParams(location.search).get("novo") === "1";
+if (_novoPelaUrl) history.replaceState(null, "", location.pathname);
+
 async function laco() {
-  try { await carregar(); }
+  try {
+    await carregar();
+    if (_novoPelaUrl) { _novoPelaUrl = false; dlgNovo(); }
+  }
   catch (e) { avisar(e.message); }
   // O pulso reflete a carga que acabou de acontecer, não a de 20s atrás: sem
   // isto o painel abre e fica até 20 segundos mostrando o estado anterior.

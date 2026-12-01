@@ -27,7 +27,7 @@
 <link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/leaflet.css">
-<link rel="stylesheet" href="/static/operador.css?v=119">
+<link rel="stylesheet" href="/static/operador.css?v=120">
 </head>
 <body data-corte="nunca">
 
@@ -98,6 +98,11 @@
          o sublinhado âmbar que cresce da esquerda, exatamente como
          "O serviço" e "Dúvidas" na landing. -->
     <nav class="barra-nav" aria-label="Telas do operador">
+      <!-- ⚠️ MENU FIXO (01/12/2026): os MESMOS quatro links, na MESMA ordem,
+           nas quatro telas — a tela atual fica MARCADA (aria-current), não
+           sai do menu. Antes cada tela tirava o próprio link e os outros
+           andavam uma casa a cada clique. Mexeu aqui, mexa nas quatro. -->
+      <a href="/operador/painel" aria-current="page">Turno</a>
       <a href="/operador/painel/orcamentos">Aprovados</a>
       <a href="/operador/painel/preventivas">Preventivas</a>
       <a href="/operador/painel/agenda">Agenda</a>
@@ -284,7 +289,7 @@
 <!-- ⚠️ SEM `defer`, e ANTES do operador.js. Ver a nota no admin.html. -->
 <script src="/static/condo-picker.js?v=2"></script>
 <script src="/static/inatividade.js?v=10" defer></script>
-<script src="/static/operador.js?v=91" defer></script>
+<script src="/static/operador.js?v=92" defer></script>
 <script src="/static/register-sw.js?v=52" defer></script>
 </body>
 </html>

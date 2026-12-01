@@ -81,6 +81,16 @@ ESP32 (sonda 4-20mA + SCT-013)
 | **status / leituras / jobs** | Endpoints auxiliares e disparo manual de jobs |
 | **leads** | Contatos da landing pública. `POST /leads` é público (rate limit + honeypot `site` + truncagem); leitura e funil exigem `gestaoOnly`. Fluxo em [landing-publica.md](../docs/modulos/landing-publica.md) |
 
+### ⚠️ Menu fixo no cliente e no operador (01/12/2026, sem migration, só front)
+
+A barra do topo deixou de mudar a cada clique: mesmos itens, mesma ordem e a
+tela atual sublinhada (`aria-current`) no painel e nos orçamentos do cliente
+(que ganharam nome e Sair) e nas quatro telas do operador (Turno · Aprovados ·
+Preventivas · Agenda · Ajuda + "Novo chamado" fixo, que fora do Turno abre o
+formulário via `?novo=1`). Celular do operador agora em duas linhas até 520px.
+Ver [painel-cliente.md](../docs/modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
+e [painel-operador.md](../docs/modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).
+
 ### ⚠️ "Atualizar catálogo" na busca de peça (01/12/2026, sem migration)
 
 A lista de sugestões do orçamento tem "Não achou? … Atualizar catálogo" no

@@ -108,7 +108,7 @@ mais** — o `cliente.js` foi reescrito e não usa mais nenhum token do admin.
 ## A estrutura
 
 ```
-<header class="barra">        a MESMA barra da landing: .marca (logo) · .conta
+<header class="barra">        menu fixo: .marca · .barra-nav (Meu prédio · Orçamentos) · .barra-eu · Sair
 <main class="folha">
   <section class="resposta">  ← a primeira tela inteira
     .eng                        engrenagem marinho sobre marinho, sangra p/ margem
@@ -339,7 +339,34 @@ ou vermelho é muito mais visível que o fio de 2px da coluna chata.
   ⚠️ **Sem numeração 01/02/03**: os três itens são paralelos, não uma
   sequência, e em âmbar seriam o segundo amarelo da tela.
 
+### Menu fixo: a mesma barra no painel e nos orçamentos (01/12/2026)
+
+Relato do Pedro: o menu mudava a cada clique. No painel a barra era
+"Orçamentos · nome · Sair"; na tela de orçamentos sobrava só "Meu prédio" —
+**sem nome e sem como sair do sistema**.
+
+Agora `cliente.html` e `cliente-orcamentos.html` têm o mesmo `<header>`:
+
+| Peça | Como ficou |
+|---|---|
+| `.marca` | Sempre `<a href="/cliente/painel">`. `<picture>`: no celular (≤760px) vira o símbolo `logo-marca.png`, para os dois links caberem escritos |
+| `.barra-nav` | `Meu prédio · Orçamentos`, texto com o sublinhado âmbar da landing. A tela atual leva `aria-current="page"` (sublinhado aceso) em vez de sair do menu. O selo `#orcSelo` mora no link de Orçamentos (`.nav-orc`) e só acende com orçamento `enviado` |
+| `.barra-eu` | Duas linhas — nome (`#nomeSindico`) e prédio (`#nomePredioBarra`) —, separadas do menu por um fio. Numa linha só, na cor e tamanho dos links, o nome lia como mais um link. Segue sendo **texto**. Some no celular |
+| `#btnSair` | Nasce `hidden` (nos orçamentos dá para chegar sem sessão, pelo link do e-mail). O `cliente.js` o mostra na carga; o `cliente-orcamentos.js` (`pintarBarra()`) mostra nome e Sair só com token, e o `pedirEntrada()` esconde de novo |
+
+⚠️ **`display:flex` vence o `[hidden]`** — `.barra-eu[hidden], .conta-sair[hidden]
+{display:none}` no `cliente.css` é obrigatório, mesma armadilha do `.conta-selo`.
+
+⚠️ **Mexeu na barra de uma das duas páginas, mexa na outra.**
+
+Medido no navegador: 1900px e, no celular, 390 e 320px — a 320 marca (20–70),
+"Meu prédio" (84–156), "Orçamentos" (172–252) e Sair (266–314), sem estourar a
+página.
+
 ### A ficha "Sua conta" deixou de existir (25/08/2026)
+
+> A barra descrita nesta seção foi substituída pelo
+> [menu fixo](#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026).
 
 A barra do topo tem hoje **três coisas**: a marca, o ícone de Orçamentos (com o
 selo de pendência) e, à direita, o **nome de quem está logado** seguido do
