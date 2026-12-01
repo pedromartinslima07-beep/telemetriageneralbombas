@@ -13117,6 +13117,12 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
 .av-pc-lemb { padding: 0 6px; border-radius: 8px; background: var(--pc-at-f); color: var(--pc-at-t); font-weight: 600; font-size: 11px; white-space: nowrap; }
 .av-pc-msg { padding: 12px 14px; color: var(--pc-muted); font-size: 12.5px; line-height: 1.5; }
 .av-pc-pe { display: flex; gap: 14px; padding: 6px 12px; color: var(--pc-muted); font-size: 11.5px; background: #fbfcfe; }
+/* "Não achou? … Atualizar catálogo" no fim da lista (01/12/2026). Fica no
+   celular também: lá o .av-pc-pe some. */
+.av-pc-cat { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 8px 12px; border-top: 1px solid var(--pc-fio-fraco); color: var(--pc-muted); font-size: 12px; line-height: 1.4; }
+.av-pc-cat.is-rodando { color: var(--pc-tinta-2); }
+/* O rodapé (catálogo + atalhos) fica preso no fim da lista que rola. */
+.av-pc-rodape { position: sticky; bottom: 0; background: #fff; }
 @media (max-width: 640px) { .av-pc-l2 { flex-wrap: wrap; } .av-pc-pe { display: none; } }
 
 /* Peças no orçamento, fase B (20/11/2026): o bloco "Peças da O.S." e a marca

@@ -81,6 +81,12 @@ ESP32 (sonda 4-20mA + SCT-013)
 | **status / leituras / jobs** | Endpoints auxiliares e disparo manual de jobs |
 | **leads** | Contatos da landing pública. `POST /leads` é público (rate limit + honeypot `site` + truncagem); leitura e funil exigem `gestaoOnly`. Fluxo em [landing-publica.md](../docs/modulos/landing-publica.md) |
 
+### ⚠️ "Atualizar catálogo" na busca de peça (01/12/2026, sem migration)
+
+A lista de sugestões do orçamento tem "Não achou? … Atualizar catálogo" no
+fim (a cópia do Omie só se renova sozinha em 24 h) e passou a caber na janela.
+Ver [pecas-no-orcamento.md](../docs/modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
+
 ### ⚠️ Hora da nota = hora do Omie (01/12/2026, sem migration)
 
 `nota_emitida_em` passa a ser a emissão no Omie (NFS-e `dDtFat`/`cHrFat`,

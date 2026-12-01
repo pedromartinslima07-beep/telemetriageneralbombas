@@ -58,6 +58,7 @@
     // mousedown, não click: o clique tiraria o foco do campo antes (e o
     // "change" do campo gravaria só o texto).
     el.addEventListener("mousedown", e => {
+      if (e.target.closest("[data-pc-cat]")) { e.preventDefault(); atualizarCatalogo(); return; }
       const it = e.target.closest("[data-pc-i]");
       if (!it) return;
       e.preventDefault();
@@ -74,9 +75,20 @@
     const largura = Math.max(r.width, 460);
     drop.el.style.width = Math.min(largura, innerWidth - 24) + "px";
     drop.el.style.left = Math.max(12, Math.min(r.left, innerWidth - 12 - Math.min(largura, innerWidth - 24))) + "px";
-    const embaixo = innerHeight - r.bottom;
-    if (embaixo < 260 && r.top > embaixo) { drop.el.style.top = ""; drop.el.style.bottom = (innerHeight - r.top + 4) + "px"; }
-    else { drop.el.style.bottom = ""; drop.el.style.top = (r.bottom + 4) + "px"; }
+    // A altura cabe no espaço que sobra na janela: com 360 px fixos e 265 px
+    // até o fim da tela, o fim da lista (e o "Atualizar catálogo") ficava
+    // fora da janela, sem rolagem que o alcançasse (01/12/2026).
+    // No celular a barra de baixo (.mob-nav, fixa) cobre o fim da janela.
+    const nav = document.querySelector(".mob-nav");
+    const navTopo = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : innerHeight;
+    const embaixo = Math.min(innerHeight, navTopo) - r.bottom;
+    if (embaixo < 260 && r.top > embaixo) {
+      drop.el.style.top = ""; drop.el.style.bottom = (innerHeight - r.top + 4) + "px";
+      drop.el.style.maxHeight = Math.max(120, Math.min(360, r.top - 16)) + "px";
+    } else {
+      drop.el.style.bottom = ""; drop.el.style.top = (r.bottom + 4) + "px";
+      drop.el.style.maxHeight = Math.max(120, Math.min(360, embaixo - 16)) + "px";
+    }
   }
 
   function fechar() {
@@ -96,7 +108,7 @@
     } else if (drop.estado && !drop.estado.total) {
       html = `<div class="av-pc-msg">O catálogo do Omie ainda não foi copiado para cá. O item fica como texto; escolha o produto antes de emitir a nota.</div>`;
     } else if (!drop.itens.length) {
-      html = `<div class="av-pc-msg">Nada parecido com "${esc(q)}" no catálogo do Omie. Fica como texto; para a nota (DANFE), cadastre a peça no Omie.</div>`;
+      html = `<div class="av-pc-msg">Nada parecido com "${esc(q)}" no catálogo do Omie. Fica como texto; para a nota (DANFE), cadastre a peça no Omie e atualize o catálogo aqui embaixo.</div>` + linhaCatalogo();
     } else {
       html = drop.itens.map((p, i) => {
         const uv = p.ultima_vez;
@@ -109,11 +121,57 @@
             ${uv && uv.valor != null ? `<span class="av-pc-uv">última vez ${moeda(uv.valor)}${uv.numero ? " · " + esc(uv.numero) : ""}</span>` : ""}
           </div>
         </div>`;
-      }).join("") + `<div class="av-pc-pe"><span>↑↓ e Enter escolhem</span><span>Esc deixa como texto</span></div>`;
+      }).join("") + `<div class="av-pc-rodape">${linhaCatalogo()}<div class="av-pc-pe"><span>↑↓ e Enter escolhem</span><span>Esc deixa como texto</span></div></div>`;
     }
     el.innerHTML = html;
     el.hidden = false;
     posicionar();
+  }
+
+  // ===== atualizar o catálogo pela busca (01/12/2026) =====
+  // A cópia do catálogo só se renova sozinha depois de 24 h: a peça
+  // cadastrada no Omie no mesmo dia não aparecia na busca, e o único botão
+  // era o da página da nota (só quando já havia peça sem produto). Aqui o
+  // mesmo POST, e a busca roda de novo com o texto do campo quando acaba.
+  // Só lê no Omie.
+  let catSinc = null;     // a atualização em andamento (uma por vez)
+  let catErro = null;
+  const quando = d => d ? new Date(d).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "";
+
+  function linhaCatalogo() {
+    const st = drop.estado || {};
+    if (catSinc || st.sincronizando) {
+      return `<div class="av-pc-cat is-rodando" aria-live="polite">Atualizando o catálogo do Omie (cerca de 1 min). A busca refaz sozinha quando acabar.</div>`;
+    }
+    return `<div class="av-pc-cat">
+        ${catErro ? `<span class="av-pc-aviso">${esc(catErro)}</span>` : "<span>Não achou? Peça cadastrada há pouco no Omie:</span>"}
+        <button type="button" class="av-pc-lk" data-pc-cat>Atualizar catálogo</button>
+        ${st.atualizado_em ? `<span class="av-pc-esp"></span><span class="av-pc-fraco">cópia de ${esc(quando(st.atualizado_em))}</span>` : ""}
+      </div>`;
+  }
+
+  async function atualizarCatalogo() {
+    if (catSinc) return;
+    catErro = null;
+    const input = drop.input;
+    catSinc = (async () => {
+      const r = await fetch(`/admin/omie/produtos/sincronizar`, { method: "POST", headers: authHeaders() });
+      const j = await lerRespostaJson(r, "Atualizar catálogo");
+      if (!r.ok) throw new Error(j.error || "Não consegui atualizar o catálogo do Omie.");
+      return j;
+    })();
+    if (drop.el && !drop.el.hidden) desenharDrop(false);
+    try {
+      const est = await catSinc;
+      drop.estado = { ...(drop.estado || {}), ...est };
+    } catch (e) {
+      catErro = e.message;
+    } finally {
+      catSinc = null;
+    }
+    // Refaz a busca se o campo ainda está ali com o foco; senão, só redesenha.
+    if (input && document.activeElement === input) buscar(input);
+    else if (drop.el && !drop.el.hidden) desenharDrop(false);
   }
 
   async function buscar(input) {

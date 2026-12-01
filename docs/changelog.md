@@ -19545,3 +19545,19 @@ cancelar foi lido errado e a nota caía em dezembro nos Relatórios.
 
 Sem migration. Teste: `nota-fiscal-danfe.test.js` **100/100** (mais as duas
 horas, DANFE e NFS-e). Ver [Nota fiscal](modulos/nota-fiscal.md#depois-do-faturamento).
+
+## 2026-12-01 — "Atualizar catálogo" na busca de peça do orçamento
+
+A peça cadastrada no Omie no mesmo dia não aparecia na busca do orçamento: a
+cópia do catálogo só se renova sozinha depois de 24 h, e o botão de atualizar
+existia só na página da nota.
+- O fim da lista de sugestões (`public/admin-orc-pecas.js`) tem sempre
+  "Não achou? … **Atualizar catálogo** · cópia de dd/mm hh:mm"; o clique chama
+  `POST /admin/omie/produtos/sincronizar` e refaz a busca quando acaba.
+- A lista passa a caber na janela (altura pelo espaço livre, descontando a
+  `.mob-nav` no celular); antes o fim dela ficava fora da tela.
+- Cache: `admin.css?v=392`, `admin-orc-pecas.js?v=9`.
+
+Sem rota nova nem migration. Conferido na tela (banco de teste, Omie só
+lendo): a PRD00554 apareceu depois do clique, a 1900 px e 390 px. Ver
+[Peças no orçamento](modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
