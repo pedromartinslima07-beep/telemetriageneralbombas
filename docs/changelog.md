@@ -19569,3 +19569,11 @@ lendo): a PRD00554 apareceu depois do clique, a 1900 px e 390 px. Ver
   Receita (Rua Bananal, 41 · CEP 03073-080). Serve à verificação da empresa na
   Meta, que foi rejeitada com o portfólio sem detalhes cadastrados. Ver
   [Meta Tech Provider](modulos/meta-tech-provider.md).
+
+## 2026-12-01 — Portfólio da Meta com os dados da Receita
+
+Sem código. No Business Suite: e-mail de contato do portfólio confirmado e
+Detalhes da empresa preenchidos (razão social, endereço e telefone da
+Receita), que estavam em branco e são a causa provável da verificação
+rejeitada. O reenvio da verificação ainda falta. Ver
+[Meta Tech Provider](modulos/meta-tech-provider.md).

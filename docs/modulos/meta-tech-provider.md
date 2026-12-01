@@ -180,6 +180,17 @@ Texto-base para o pedido da permissão — usar somente com a gravação real:
   nenhuma Página do Facebook ligada ("Página principal: nenhuma"); e-mail de
   contato do portfólio com **Confirmação pendente**, o que explica não chegar
   e-mail da Meta. O CNPJ é diferente do usado no Petzu.
+- **Corrigido no mesmo dia (01/12):** e-mail de contato confirmado por código
+  (o usuário digitou); Detalhes da empresa preenchidos como na Receita —
+  GENERAL BOMBAS, ENGENHARIA DA MANUTENCAO E SERVICOS LTDA, Rua Bananal, 41,
+  Maranhão, São Paulo/SP 03073-080, telefone `+551120388679` (a Meta recusa
+  o número com espaços), site telemetria.generalbombas.com. Campo
+  "Identificação fiscal (EIN)" deixado em branco. O rodapé do site passou a
+  mostrar razão social, CNPJ e endereço (cfeb993).
+- **Falta reenviar a verificação** (Central de Segurança › Iniciar
+  verificação): 1. conferir os dados; 2. confirmar a conexão por código
+  (e-mail, telefone ou domínio — quem recebe é o usuário); 3. carregar o
+  cartão CNPJ. Status segue **Rejeitada** até o reenvio.
 
 ## Plano
 
