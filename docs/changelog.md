@@ -19633,6 +19633,8 @@ Sem código do sistema, rota nem migration. Ver
   como se o prédio fosse teste) e vira "Seu prédio monitorado em quatro passos."
 - Slide 5: "contado em português" sai do cartão "A história do prédio", que
   fica "Cada aviso e chamado fica registrado com data e hora."
+- Slide 6: o título "O que faz a tela dizer a verdade." vira "Sensores,
+  central e equipe trabalhando juntos."
 
 Sem código do sistema. Ver
 [a nota da apresentação](apresentacoes/painel-sindica/README.md).
