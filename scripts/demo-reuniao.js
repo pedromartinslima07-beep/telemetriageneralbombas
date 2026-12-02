@@ -9,13 +9,23 @@
 //   node scripts/demo-reuniao.js --email <e-mail>          → banco de TESTE
 //   node scripts/demo-reuniao.js --email <e-mail> --prod   → PRODUÇÃO
 //   node scripts/demo-reuniao.js --apagar [--prod]         → remove tudo e desliga
+//   node scripts/demo-reuniao.js --orcamentos [--prod]     → só (re)cria os 3 orçamentos
+//                                                            (não mexe no login nem na senha)
 //
 // O e-mail é o login do cliente. Em produção o login pede código por e-mail,
 // então tem que ser uma caixa que você lê (ex.: um alias +demo do seu Gmail).
 // A senha é impressa no fim.
 //
 // De propósito NÃO cria alerta nem manutenção preventiva: alerta aparece na
-// fila da equipe, e preventiva vira O.S., agenda e faturamento no Omie.
+// fila da equipe, e preventiva vira O.S., agenda e faturamento no Omie. Alerta
+// e chamado nascem AO VIVO quando o admin põe um reservatório em "Baixo" ou
+// "Sem água" (Configurações → Operacional → Demonstração).
+//
+// Cria 3 orçamentos (número DEMO-…, fora da sequência OR- de verdade): dois
+// aguardando resposta e um aprovado já marcado como "cobrado pelo Omie", para
+// não cair na fila de faturar. ⚠️ Se a síndica aprovar um ao vivo, a equipe
+// recebe o e-mail de resposta e ele aparece como aprovado sem nota até o
+// --apagar.
 //
 // ⚠️ "Preciso de ajuda" no painel do cliente abre chamado DE VERDADE. Se for
 //    tocado na demonstração, o --apagar remove os chamados desse condomínio.
@@ -56,6 +66,84 @@ async function setDemoConfig(pool, valor) {
      ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor, atualizado_em = NOW()`,
     [String(valor)]
   );
+}
+
+// ── Orçamentos ────────────────────────────────────────────────────────────
+const DIA = 24 * H;
+const ORCAMENTOS = [
+  {
+    numero: "DEMO-0001", tipo: "limpeza_reservatorio", status: "enviado", enviadoHa: 2 * DIA,
+    constatacao: "Limpeza e desinfecção semestral dos quatro reservatórios do condomínio.",
+    prazo: "Agendado em comum acordo",
+    linhas: [
+      { descricao: "Limpeza e desinfecção de reservatórios", quantidade: 4, valor: 650, natureza: "servico",
+        tipo_servico: "limpeza_reservatorio",
+        ficha: [
+          "Esvaziamento com aproveitamento da água",
+          "Remoção de lodo e incrustações",
+          "Desinfecção com hipoclorito de sódio",
+          "Enxágue e reabastecimento",
+          "Laudo com fotos de antes e depois",
+        ].join("\n") },
+    ],
+  },
+  {
+    numero: "DEMO-0002", tipo: "pecas", status: "enviado", enviadoHa: 1 * DIA,
+    constatacao: "A boia elétrica da Caixa Superior Torre B está travando e o contator da bomba apresenta desgaste nos contatos. Recomendamos a troca dos dois antes que a bomba deixe de ligar.",
+    linhas: [
+      { descricao: "Boia elétrica de nível", quantidade: 1, valor: 189.9, natureza: "peca" },
+      { descricao: "Contator tripolar 25 A", quantidade: 1, valor: 164, natureza: "peca" },
+      { descricao: "Mão de obra de instalação e testes", quantidade: 1, valor: 280, natureza: "servico" },
+    ],
+  },
+  {
+    numero: "DEMO-0003", tipo: "pecas", status: "aprovado", enviadoHa: 20 * DIA, aprovadoHa: 18 * DIA, executadoHa: 12 * DIA,
+    constatacao: "O relé de nível do quadro de comando da bomba de recalque queimou, e a bomba só ligava no manual.",
+    linhas: [
+      { descricao: "Relé de nível", quantidade: 1, valor: 128.5, natureza: "peca" },
+      { descricao: "Disjuntor motor", quantidade: 1, valor: 212, natureza: "peca" },
+      { descricao: "Mão de obra do reparo no quadro de comando", quantidade: 1, valor: 320, natureza: "servico" },
+    ],
+  },
+];
+
+async function criarOrcamentos(pool, condoId) {
+  await pool.query("DELETE FROM orcamentos WHERE condominio_id = $1 AND numero LIKE 'DEMO-%'", [condoId]);
+  const agora = Date.now();
+  const em = (ha) => (ha == null ? null : new Date(agora - ha));
+  const resumo = [];
+  for (const o of ORCAMENTOS) {
+    const enviado = em(o.enviadoHa);
+    const validade = new Date(enviado.getTime() + 30 * DIA).toISOString().slice(0, 10);
+    const aprovado = em(o.aprovadoHa);
+    const executado = em(o.executadoHa);
+    const r = await pool.query(
+      `INSERT INTO orcamentos
+         (numero, condominio_id, status, tipo, origem, constatacao, prazo_entrega, valido_ate,
+          criado_em, enviado_em, enviado_para, data_documento,
+          aprovado_em, respondido_em, respondido_nome, respondido_cargo, resposta_vista_em, resposta_tratada_em,
+          executado_em, cobrado_fora_em, cobrado_fora_obs)
+       VALUES ($1,$2,$3::varchar,$4,'admin',$5,COALESCE($6,'5 dias úteis após aprovação'),$7::date,
+               $8::timestamptz,$8::timestamptz,'demonstração',$8::timestamptz::date,
+               $9::timestamptz,$9::timestamptz,$10::varchar,$10::varchar,$9::timestamptz,$9::timestamptz,
+               $11,$12,$13)
+       RETURNING id`,
+      [o.numero, condoId, o.status, o.tipo, o.constatacao, o.prazo || null, validade,
+       enviado, aprovado, aprovado ? "Síndica" : null,
+       executado, aprovado ? new Date(agora) : null, aprovado ? "Condomínio de demonstração" : null]
+    );
+    const id = r.rows[0].id;
+    for (const l of o.linhas) {
+      await pool.query(
+        `INSERT INTO orcamento_linhas (orcamento_id, descricao, ficha_tecnica, quantidade, valor_unitario, natureza, tipo_servico)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [id, l.descricao, l.ficha || null, l.quantidade, l.valor, l.natureza, l.tipo_servico || null]
+      );
+    }
+    const total = o.linhas.reduce((t, l) => t + l.quantidade * l.valor, 0);
+    resumo.push({ numero: o.numero, status: o.status, total: total.toFixed(2) });
+  }
+  console.table(resumo);
 }
 
 async function criar(pool, email) {
@@ -154,8 +242,10 @@ async function criar(pool, email) {
     .catch(() => {});
 
   await setDemoConfig(pool, condoId);
+  await pool.query("UPDATE configuracoes SET valor = '' WHERE chave = 'demo.cenario'");
 
   console.table(resumo);
+  await criarOrcamentos(pool, condoId);
   console.log(`\n✓ ${CONDO.nome} (id ${condoId}) com ${DIAS_HISTORICO} dias de histórico`);
   console.log(`✓ demo.condominio_id = ${condoId} — o servidor grava 1 leitura/min (até ~30s para pegar a config)`);
   console.log(`\n  Login:  ${email}`);
@@ -178,6 +268,7 @@ async function apagar(pool) {
     cont.leituras = (await client.query("DELETE FROM leituras WHERE device_id = ANY($1)", [devices])).rowCount;
     cont.alertas = (await client.query("DELETE FROM alertas WHERE device_id = ANY($1)", [devices])).rowCount;
     cont.chamados = (await client.query("DELETE FROM chamados WHERE condominio_id = $1", [condoId])).rowCount;
+    cont.orcamentos = (await client.query("DELETE FROM orcamentos WHERE condominio_id = $1", [condoId])).rowCount;
     cont.reservatorios = (await client.query("DELETE FROM reservatorios WHERE condominio_id = $1", [condoId])).rowCount;
     const us = await client.query("SELECT id FROM usuarios WHERE condominio_id = $1 AND role = 'cliente'", [condoId]);
     const ids = us.rows.map((u) => u.id);
@@ -192,6 +283,7 @@ async function apagar(pool) {
       `INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES ('demo.condominio_id', '0', NOW())
        ON CONFLICT (chave) DO UPDATE SET valor = '0', atualizado_em = NOW()`
     );
+    await client.query("UPDATE configuracoes SET valor = '' WHERE chave = 'demo.cenario'");
     await client.query("COMMIT");
     console.table([cont]);
     console.log(`✓ ${CONDO.nome} removido e demo.condominio_id = 0.`);
@@ -219,6 +311,13 @@ async function main() {
   console.log(`→ ${alvo} — ${descreverAlvo(url)}\n`);
   try {
     if (args.includes("--apagar")) return await apagar(pool);
+    if (args.includes("--orcamentos")) {
+      const c = await pool.query("SELECT id FROM condominios WHERE nome = $1", [CONDO.nome]);
+      if (!c.rows.length) throw new Error(`${CONDO.nome} não existe — crie com --email primeiro`);
+      await criarOrcamentos(pool, c.rows[0].id);
+      console.log(`✓ 3 orçamentos em ${CONDO.nome} (id ${c.rows[0].id})`);
+      return;
+    }
     const email = (arg("--email") || "").trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       console.error("✗ Informe --email <e-mail do login do cliente>");

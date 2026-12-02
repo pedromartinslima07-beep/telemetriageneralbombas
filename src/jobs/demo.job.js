@@ -1,33 +1,109 @@
 // src/jobs/demo.job.js — alimenta o condomínio de demonstração
 //
-// A cada minuto, se a config `demo.condominio_id` > 0, grava uma leitura em
-// cada reservatório daquele condomínio cujo device_id tem curva em
-// src/services/demo.service.js. Com a config em 0 não faz nada (só lê a config).
+// Se a config `demo.condominio_id` > 0, grava uma leitura em cada reservatório
+// daquele condomínio cujo device_id tem curva em src/services/demo.service.js.
+// Com a config em 0 não faz nada (só lê a config).
+//
+// O cenário de cada reservatório (`demo.cenario`, escolhido no admin em
+// Configurações → Operacional) desvia a curva: "baixo"/"vazio" fazem a água
+// descer até o alvo, e cruzar os limiares abre alerta e chamado [AUTO] como a
+// telemetria de verdade — para a síndica ver o chamado nascer ao vivo.
+//
+// ⚠️ O alerta só é avaliado para reservatório FORA do normal. A Cisterna da
+// demonstração vive entre 31% e 39% (abaixo dos 45%) no modo normal; avaliar
+// sempre abriria um chamado sozinho no minuto do deploy.
+//
+// ⚠️ Sem e-mail. A rota real (POST /telemetria) manda o e-mail de alerta para
+// a equipe; aqui é só alerta + chamado, que o --apagar do script remove.
 //
 // Ver o cabeçalho de demo.service.js para o porquê de não usar POST /telemetria.
 
 const { pool } = require("../db");
-const { getConfigInt } = require("../services/config.service");
-const { RESERVATORIOS, leituraDemo } = require("../services/demo.service");
+const { getConfig, getConfigInt } = require("../services/config.service");
+const { upsertAlertaAberto } = require("../services/alertas.service");
+const { abrirChamadoAuto } = require("../services/chamados.service");
+const { RESERVATORIOS, leituraComCenario, lerCenario } = require("../services/demo.service");
+const { LIMIARES_NIVEL } = require("../config");
 
 const INTERVALO_MS = 60_000;
+const INTERVALO_TRANSICAO_MS = 20_000; // enquanto a água anda, leitura a cada 20 s
+const RESOLVE_PCT = LIMIARES_NIVEL.baixo + 5; // mesma histerese da rota real
+
+const TIPOS_NIVEL = ["nivel_baixo", "nivel_muito_baixo"];
+
+async function alertasDemo(condoId, res, pct, modo, sincronizado) {
+  const abertos = (await pool.query(
+    `SELECT tipo FROM alertas WHERE device_id = $1 AND status = 'aberto' AND tipo = ANY($2::text[])`,
+    [res.device_id, TIPOS_NIVEL]
+  )).rows.map((r) => r.tipo);
+
+  if (modo === "normal") {
+    if (abertos.length && (pct >= RESOLVE_PCT || sincronizado)) {
+      await pool.query(
+        `UPDATE alertas SET status = 'resolvido'
+          WHERE device_id = $1 AND status = 'aberto' AND tipo = ANY($2::text[])`,
+        [res.device_id, TIPOS_NIVEL]
+      );
+    }
+    return;
+  }
+
+  const alvo = pct < LIMIARES_NIVEL.critico ? "nivel_muito_baixo"
+             : pct < LIMIARES_NIVEL.baixo   ? "nivel_baixo"
+             : null;
+  if (!alvo) return;
+  // Fora do normal a água só desce: nunca "melhora" de muito baixo para baixo.
+  if (alvo === "nivel_baixo" && abertos.includes("nivel_muito_baixo")) return;
+
+  const outros = TIPOS_NIVEL.filter((t) => t !== alvo && abertos.includes(t));
+  if (outros.length) {
+    await pool.query(
+      `UPDATE alertas SET status = 'resolvido'
+        WHERE device_id = $1 AND status = 'aberto' AND tipo = ANY($2::text[])`,
+      [res.device_id, outros]
+    );
+  }
+
+  // Mesmos textos e prioridades de POST /telemetria.
+  const msg = alvo === "nivel_baixo"
+    ? `Nível baixo detectado no dispositivo ${res.device_id}`
+    : `NÍVEL MUITO BAIXO detectado no dispositivo ${res.device_id}`;
+  const r = await upsertAlertaAberto(res.device_id, alvo, msg);
+  if (r.action !== "inserted") return;
+  await abrirChamadoAuto({
+    condominio_id: condoId,
+    titulo: `[AUTO] ${msg}`,
+    descricao: `Alerta automático de telemetria — ${msg} (reservatório ${res.nome}, ${pct}%).`,
+    prioridade: alvo === "nivel_baixo" ? "p3" : "p2",
+    categoria: "nivel_baixo",
+  });
+}
 
 async function jobDemo() {
   const condoId = await getConfigInt("demo.condominio_id", 0);
-  if (!condoId) return { ok: true, ativo: false };
+  if (!condoId) return { ok: true, ativo: false, transicao: false };
 
+  const cenario = lerCenario(await getConfig("demo.cenario", ""));
   const devices = RESERVATORIOS.map((r) => r.device_id);
   const existentes = await pool.query(
-    "SELECT device_id FROM reservatorios WHERE condominio_id = $1 AND device_id = ANY($2)",
+    `SELECT r.device_id,
+            (SELECT l.nivel_pct FROM leituras l WHERE l.device_id = r.device_id
+              ORDER BY l.criado_em DESC LIMIT 1) AS ultimo_pct
+       FROM reservatorios r
+      WHERE r.condominio_id = $1 AND r.device_id = ANY($2)`,
     [condoId, devices]
   );
-  const presentes = new Set(existentes.rows.map((r) => r.device_id));
+  const ultimo = new Map(existentes.rows.map((r) => [r.device_id, r.ultimo_pct]));
 
   const ts = Date.now();
   let gravadas = 0;
+  let transicao = false;
   for (const [k, res] of RESERVATORIOS.entries()) {
-    if (!presentes.has(res.device_id)) continue;
-    const l = leituraDemo(res, ts, k);
+    if (!ultimo.has(res.device_id)) continue;
+    const modo = cenario[res.device_id];
+    const u = ultimo.get(res.device_id);
+    const l = leituraComCenario(res, ts, k, u == null ? null : Number(u), modo);
+    if (!l.sincronizado) transicao = true;
     await pool.query(
       `INSERT INTO leituras (device_id, nivel, nivel_pct, bomba_ligada, adc_raw, bomba_rms, criado_em)
        VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -35,18 +111,25 @@ async function jobDemo() {
     );
     await pool.query("UPDATE reservatorios SET last_seen = $2 WHERE device_id = $1", [res.device_id, l.ts]);
     gravadas++;
+    try {
+      await alertasDemo(condoId, res, l.pct, modo, l.sincronizado);
+    } catch (e) {
+      console.error(`[demo] alerta ${res.device_id}:`, e.message);
+    }
   }
-  return { ok: true, ativo: true, condominio_id: condoId, gravadas };
+  return { ok: true, ativo: true, condominio_id: condoId, gravadas, transicao };
 }
 
 function startDemoScheduler() {
   async function tick() {
+    let espera = INTERVALO_MS;
     try {
-      await jobDemo();
+      const r = await jobDemo();
+      if (r.transicao) espera = INTERVALO_TRANSICAO_MS;
     } catch (e) {
       console.error("❌ Job DEMO falhou:", e.message);
     } finally {
-      setTimeout(tick, INTERVALO_MS);
+      setTimeout(tick, espera);
     }
   }
   setTimeout(tick, 5_000);

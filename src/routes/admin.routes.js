@@ -14,7 +14,9 @@ const { adminOnly } = require("../middleware/adminOnly");
 const { gestaoOnly } = require("../middleware/gestaoOnly");
 const { masterAdminOnly } = require("../middleware/masterAdminOnly");
 const { OFFLINE_MINUTES } = require("../config");
-const { getAllConfigs, setConfig, CHAVES } = require("../services/config.service");
+const { getAllConfigs, setConfig, CHAVES, getConfig, getConfigInt } = require("../services/config.service");
+const { RESERVATORIOS: DEMO_RESERVATORIOS, lerCenario: lerCenarioDemo, MODOS: DEMO_MODOS } = require("../services/demo.service");
+const { jobDemo } = require("../jobs/demo.job");
 const { checarStatusConexao } = require("../services/evolution.service");
 const { SYSTEM_PROMPT_PADRAO } = require("../services/ia.service");
 const { getOfflineJobStatus } = require("../jobs/offline.job");
@@ -726,6 +728,69 @@ router.patch("/configuracoes", authRequired, masterAdminOnly, async (req, res) =
   } catch (err) {
     console.error("[admin] PATCH /configuracoes:", err);
     return res.status(400).json({ error: err.message || "Erro ao atualizar configurações" });
+  }
+});
+
+// ── Condomínio de demonstração (02/12/2026) ──────────────────────────────
+// Cartão "Demonstração" em Configurações → Operacional: o nível de agora de
+// cada reservatório do demo e o cenário escolhido. Ver src/jobs/demo.job.js.
+async function _demoEstado() {
+  const condoId = await getConfigInt("demo.condominio_id", 0);
+  if (!condoId) return { ativo: false };
+  const c = await pool.query("SELECT id, nome FROM condominios WHERE id = $1", [condoId]);
+  if (!c.rows.length) return { ativo: false };
+  const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));
+  const r = await pool.query(
+    `SELECT r.device_id, r.nome, l.nivel_pct, l.bomba_ligada, l.criado_em
+       FROM reservatorios r
+       LEFT JOIN LATERAL (
+         SELECT nivel_pct, bomba_ligada, criado_em FROM leituras
+          WHERE device_id = r.device_id ORDER BY criado_em DESC LIMIT 1
+       ) l ON true
+      WHERE r.condominio_id = $1`,
+    [condoId]
+  );
+  const porDev = new Map(r.rows.map((x) => [x.device_id, x]));
+  const reservatorios = DEMO_RESERVATORIOS.filter((d) => porDev.has(d.device_id)).map((d) => {
+    const x = porDev.get(d.device_id);
+    return { device_id: d.device_id, nome: x.nome, nivel_pct: x.nivel_pct, bomba: x.bomba_ligada,
+             leitura_em: x.criado_em, modo: cenario[d.device_id] };
+  });
+  const ch = await pool.query(
+    `SELECT id, titulo, status, prioridade FROM chamados
+      WHERE condominio_id = $1 AND status NOT IN ('fechado','cancelado') ORDER BY id DESC`,
+    [condoId]
+  );
+  return { ativo: true, condominio: c.rows[0], reservatorios, chamados: ch.rows };
+}
+
+// GET /admin/demo — estado do condomínio de demonstração
+router.get("/demo", authRequired, masterAdminOnly, async (req, res) => {
+  try {
+    return res.json(await _demoEstado());
+  } catch (err) {
+    console.error("[admin] GET /demo:", err);
+    return res.status(500).json({ error: "Erro ao ler a demonstração" });
+  }
+});
+
+// POST /admin/demo/cenario — { device_id, modo: normal|baixo|vazio }
+// Grava o cenário e roda uma leitura na hora, para a água já começar a andar.
+router.post("/demo/cenario", authRequired, masterAdminOnly, async (req, res) => {
+  const { device_id, modo } = req.body || {};
+  if (!DEMO_RESERVATORIOS.some((d) => d.device_id === device_id)) return res.status(400).json({ error: "Reservatório inválido" });
+  if (!DEMO_MODOS.includes(modo)) return res.status(400).json({ error: "Cenário inválido" });
+  try {
+    if (!(await getConfigInt("demo.condominio_id", 0))) return res.status(409).json({ error: "Não há condomínio de demonstração ligado" });
+    const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));
+    cenario[device_id] = modo;
+    const soForaDoNormal = Object.fromEntries(Object.entries(cenario).filter(([, m]) => m !== "normal"));
+    await setConfig("demo.cenario", JSON.stringify(soForaDoNormal), req.user.id);
+    await jobDemo();
+    return res.json(await _demoEstado());
+  } catch (err) {
+    console.error("[admin] POST /demo/cenario:", err);
+    return res.status(500).json({ error: "Erro ao mudar o cenário" });
   }
 });
 

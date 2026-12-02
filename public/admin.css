@@ -14477,3 +14477,32 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
 @media (max-width: 760px) {
   .nfi-tab .nfi-c-tipo { width: 132px; }
 }
+
+/* ── Demonstração (Configurações → Operacional, 02/12/2026) ─────────────── */
+.demo-lista { display: flex; flex-direction: column; margin-top: 12px; border-top: 1px solid var(--ls-fio); }
+.demo-res {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 14px;
+  padding: 10px 0; border-bottom: 1px solid var(--ls-fio);
+}
+.demo-res-nome { min-width: 0; font-weight: 600; color: var(--ls-tinta); }
+.demo-res-nome small { display: block; font-weight: 400; color: var(--ls-muted); font-size: 12px; }
+.demo-res-pct { font-family: var(--ls-mono); font-size: 18px; font-weight: 600; text-align: right; color: var(--ls-tinta); }
+.demo-res-pct.baixo { color: var(--ls-at-t); }
+.demo-res-pct.critico { color: var(--ls-ri-t); }
+.demo-seg { display: inline-flex; border: 1px solid var(--ls-fio-forte); border-radius: 8px; overflow: hidden; }
+.demo-seg button {
+  border: 0; border-left: 1px solid var(--ls-fio); background: var(--ls-placa); color: var(--ls-tinta-2);
+  font: inherit; font-size: 13px; padding: 7px 12px; cursor: pointer;
+}
+.demo-seg button:first-child { border-left: 0; }
+.demo-seg button:hover:not(.is-on) { background: var(--ls-hover); }
+.demo-seg button.is-on { background: var(--ls-sel); color: var(--ls-mar); font-weight: 600; }
+.demo-seg button.is-on[data-modo="vazio"] { background: var(--ls-ri-f); color: var(--ls-ri-t); }
+.demo-seg button.is-on[data-modo="baixo"] { background: var(--ls-at-f); color: var(--ls-at-t); }
+.demo-seg button:focus-visible { outline: 2px solid var(--ls-mar-2); outline-offset: -2px; }
+#cfgDemoChamados { margin-top: 10px; }
+@media (max-width: 640px) {
+  .demo-res { grid-template-columns: minmax(0, 1fr) auto; }
+  .demo-seg { grid-column: 1 / -1; }
+  .demo-seg button { flex: 1; }
+}

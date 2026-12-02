@@ -19722,3 +19722,19 @@ reservatórios foi redesenhada (estudo em
 - `cliente.css?v=51`, `cliente.js?v=47`.
 
 Ver [painel-cliente.md](modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).
+
+## 2026-12-02 — Demonstração: esvaziar reservatório pelo admin + orçamentos
+
+Sem migration (config nova `demo.cenario`).
+
+- Configurações → Operacional → **Demonstração**: Normal · Baixo · Sem água por
+  reservatório (`GET /admin/demo`, `POST /admin/demo/cenario`). A água anda
+  4 pontos a cada 20 s; ao cruzar 45%/20% abre alerta e chamado `[AUTO]` como
+  a telemetria real, sem e-mail. De volta ao Normal, enche com a bomba e
+  resolve o alerta; o chamado fica para a equipe fechar.
+- `scripts/demo-reuniao.js` cria 3 orçamentos `DEMO-…` (dois aguardando
+  resposta, um aprovado marcado como cobrado pelo Omie); `--orcamentos` só
+  (re)cria eles; `--apagar` remove orçamentos e zera o cenário.
+- `admin.css?v=434`, `admin.js?v=462`. Teste: `scripts/testes/demo-cenario.test.js`.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).

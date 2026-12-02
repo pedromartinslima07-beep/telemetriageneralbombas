@@ -98,4 +98,59 @@ function leituraDemo(res, ts, k) {
   return { ts: new Date(ts), pct, nivel: nivelFromPct(pct), bomba: b.bomba, adc, rms };
 }
 
-module.exports = { RESERVATORIOS, leituraDemo, ADC_ZERO, ADC_POR_METRO };
+// ── Cenário escolhido no admin (02/12/2026) ───────────────────────────────
+// Na reunião o Pedro escolhe, por reservatório, "normal" (a curva acima),
+// "baixo" ou "vazio" (sem água). A água NÃO salta para o alvo: desce ou sobe
+// alguns pontos por leitura, para a síndica ver o tubo andar no celular e o
+// chamado abrir quando cruza 45% — como numa falta de água de verdade, só que
+// em minutos. Voltar para "normal" enche com a bomba ligada até reencontrar
+// a curva.
+const MODOS = ["normal", "baixo", "vazio"];
+const ALVO_MODO = { baixo: 30, vazio: 3 };
+const PASSO_DESCE = 4; // pontos por leitura (a cada 20 s no modo de transição)
+const PASSO_SOBE = 3;
+
+// "demo.cenario" é JSON {device_id: modo}. Qualquer coisa inválida = normal.
+function lerCenario(texto) {
+  let obj = {};
+  try { obj = JSON.parse(texto || "{}") || {}; } catch { obj = {}; }
+  const out = {};
+  for (const r of RESERVATORIOS) {
+    const m = obj[r.device_id];
+    out[r.device_id] = MODOS.includes(m) ? m : "normal";
+  }
+  return out;
+}
+
+function _leituraEm(res, ts, k, pct, bomba) {
+  pct = Math.round(Math.max(0, Math.min(100, pct)));
+  const adc = Math.round(ADC_ZERO + (pct / 100) * res.altura_total_m * ADC_POR_METRO);
+  const rms = bomba
+    ? 420 + Math.round(Math.abs(ruido(ts, k + 9)) * 40)
+    : Math.round(Math.abs(ruido(ts, k + 5)) * 6);
+  return { ts: new Date(ts), pct, nivel: nivelFromPct(pct), bomba, adc, rms };
+}
+
+// Próxima leitura considerando o cenário. `ultimoPct` = a última gravada
+// (null = sem histórico). `sincronizado` = está seguindo a curva normal.
+function leituraComCenario(res, ts, k, ultimoPct, modo) {
+  const curva = leituraDemo(res, ts, k);
+  if (ultimoPct == null) return { ...curva, sincronizado: modo === "normal" };
+
+  const alvo = ALVO_MODO[modo];
+  if (alvo == null) {
+    const dif = curva.pct - ultimoPct;
+    if (Math.abs(dif) <= PASSO_SOBE + 1) return { ...curva, sincronizado: true };
+    return dif > 0
+      ? { ..._leituraEm(res, ts, k, ultimoPct + PASSO_SOBE, true), sincronizado: false }
+      : { ..._leituraEm(res, ts, k, ultimoPct - PASSO_DESCE, false), sincronizado: false };
+  }
+  if (ultimoPct > alvo + PASSO_DESCE) {
+    return { ..._leituraEm(res, ts, k, ultimoPct - PASSO_DESCE, false), sincronizado: false };
+  }
+  return { ..._leituraEm(res, ts, k, alvo + Math.round(ruido(ts, k)), false), sincronizado: false };
+}
+
+module.exports = {
+  RESERVATORIOS, leituraDemo, leituraComCenario, lerCenario, MODOS, ADC_ZERO, ADC_POR_METRO,
+};

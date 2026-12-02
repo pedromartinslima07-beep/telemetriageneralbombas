@@ -484,6 +484,7 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 | GET/POST/PATCH/DELETE | `/admin/usuarios[/:id]` | GET adminOnly; escrita masterAdmin. **`senha` é opcional para `role='cliente'`** (25/08/2026): ele entra por código no e-mail, e nasce com hash de 32 bytes aleatórios. Para acesso interno a senha segue obrigatória |
 | POST | `/admin/usuarios/:id/reset-senha` | masterAdmin. **Não vale para cliente** — ele não tem senha; o botão some da lista |
 | GET/PATCH | `/admin/configuracoes` | masterAdmin (config dinâmica) |
+| GET · POST | `/admin/demo` · `/admin/demo/cenario` | masterAdmin — estado e cenário (Normal/Baixo/Sem água) do [condomínio de demonstração](modulos/condominio-demonstracao.md) |
 | GET | `/admin/integracoes/status` | masterAdmin (OpenAI/WhatsApp/Resend configurados?) |
 | POST | `/admin/jobs/{leituras-cleanup,alertas-cleanup,conversas-cleanup}/run` | masterAdmin |
 | GET/PATCH | `/admin/sla[/:prioridade]` | masterAdmin |

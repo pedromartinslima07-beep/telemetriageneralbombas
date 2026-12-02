@@ -1212,8 +1212,9 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 
 - [x] Estudo visual em [prova-reservatorios.html](../docs/comps/prova-reservatorios.html); escolhida a direção 3 ✅
 - [x] O pior reservatório grande + número enorme + ritmo ("dura cerca de", "cheia em"); outros em texto no pé ✅ (teste 16/16 e tela no demo, 1440 e 375)
-- [ ] Commit e push (o Pedro decide); sem migration
+- [x] Commit e push (`7ea0595`, 02/12/2026); sem migration
 - [ ] Ver a autonomia aparecer num prédio real (as regras são conservadoras: na dúvida cala)
+- [x] Demonstração: esvaziar reservatório pelo admin (chamado ao vivo, sem e-mail) + 3 orçamentos DEMO- ✅ 02/12/2026
 - Ver [painel-cliente.md](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026)
 
 ## Backlog futuro (ideias não-MVP já mapeadas)

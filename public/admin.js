@@ -9670,6 +9670,8 @@ function _cfgMostrarTab(tab) {
     _cfgCarregado[tab] = true;
     conf.carregar();
   }
+  // A demonstração relê toda vez que a aba abre (o % anda o tempo todo).
+  if (tab === "operacional") _cfgCarregarDemo();
 }
 
 // Decodifica id do usuário do JWT (pra marcar "Você" e bloquear auto-remoção)
@@ -9912,6 +9914,68 @@ async function _cfgSalvarOperacional() {
     "gps.retencao_horas":              document.getElementById("cfgGpsRetencaoHoras")?.value || "24",
   };
   await _cfgEnviarConfigs(payload, "cfgOperMsg", "Configurações operacionais salvas");
+}
+
+// ── Condomínio de demonstração (02/12/2026) ─────────────────────────────────
+// Só aparece com demo.condominio_id ligado. Enquanto a aba Operacional está
+// aberta, relê a cada 10 s para o % andar junto com o celular da síndica.
+const _DEMO_MODOS = [["normal", "Normal"], ["baixo", "Baixo"], ["vazio", "Sem água"]];
+let _demoTimer = null;
+
+function _cfgRenderDemo(d) {
+  const card = document.getElementById("cfgDemoCard");
+  if (!card) return;
+  if (!d || !d.ativo) { card.hidden = true; return; }
+  card.hidden = false;
+  document.getElementById("cfgDemoNome").textContent = d.condominio?.nome || "";
+  document.getElementById("cfgDemoLista").innerHTML = (d.reservatorios || []).map(r => {
+    const pct = r.nivel_pct == null ? null : Number(r.nivel_pct);
+    const cls = pct == null ? "" : pct < 20 ? "critico" : pct < 45 ? "baixo" : "";
+    const sub = r.bomba ? "bomba ligada" : r.modo === "normal" ? "simulação normal" : "bomba desligada";
+    return `<div class="demo-res">
+      <div class="demo-res-nome">${escapeHtml(r.nome)}<small>${sub}</small></div>
+      <div class="demo-res-pct ${cls}">${pct == null ? "—" : pct + "%"}</div>
+      <div class="demo-seg" role="group" aria-label="Cenário de ${escapeHtml(r.nome)}">
+        ${_DEMO_MODOS.map(([m, rot]) =>
+          `<button type="button" data-demo-dev="${escapeHtml(r.device_id)}" data-modo="${m}" class="${r.modo === m ? "is-on" : ""}" aria-pressed="${r.modo === m}">${rot}</button>`
+        ).join("")}
+      </div>
+    </div>`;
+  }).join("");
+  const ch = d.chamados || [];
+  document.getElementById("cfgDemoChamados").textContent = ch.length
+    ? `Chamado aberto no condomínio: ${ch.map(c => "Nº " + c.id + " (" + c.status + ")").join(", ")}. Feche pela tela de chamados quando terminar.`
+    : "Nenhum chamado aberto no condomínio.";
+}
+
+async function _cfgCarregarDemo() {
+  clearTimeout(_demoTimer);
+  try {
+    const r = await fetch("/admin/demo", { headers: authHeaders() });
+    if (!r.ok) throw new Error(r.status);
+    _cfgRenderDemo(await r.json());
+  } catch (e) {
+    console.error("[cfg] demo:", e);
+  }
+  const card = document.getElementById("cfgDemoCard");
+  if (card && !card.hidden && card.offsetParent !== null) _demoTimer = setTimeout(_cfgCarregarDemo, 10000);
+}
+
+async function _cfgMudarCenarioDemo(device_id, modo) {
+  try {
+    const r = await fetch("/admin/demo/cenario", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id, modo }),
+    });
+    const d = await r.json();
+    if (!r.ok) return _cfgMostrarMsg("cfgDemoMsg", d.error || "Erro ao mudar", "err");
+    _cfgRenderDemo(d);
+    _cfgMostrarMsg("cfgDemoMsg", "Cenário aplicado", "ok");
+    _cfgCarregarDemo();
+  } catch (e) {
+    _cfgMostrarMsg("cfgDemoMsg", "Erro de conexão", "err");
+  }
 }
 
 // ── SLA configurável (Fase 8B) ────────────────────────────────────────────────
@@ -10733,6 +10797,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // Botões da tabela SLA (data-sla-save) — tratados antes do data-cfg-action
     const slaSave = e.target.closest("[data-sla-save]")?.dataset.slaSave;
     if (slaSave) return _slaSalvarLinha(slaSave);
+
+    const demoBtn = e.target.closest("[data-demo-dev]");
+    if (demoBtn) return _cfgMudarCenarioDemo(demoBtn.dataset.demoDev, demoBtn.dataset.modo);
 
     const btn = e.target.closest("[data-cfg-action]");
     if (!btn) return;
