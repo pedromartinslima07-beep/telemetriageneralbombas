@@ -179,6 +179,9 @@ function leituras() {
          reservatório de fato reportou. Num painel cujo produto é medir,
          inventar um "desligada" que ninguém mediu é o pior erro possível. */
       bomba: e === "mudo" ? null : (r.ultima_leitura?.bomba_ligada ?? null),
+      // tendência da última hora + autonomia (src/services/ritmo.service.js);
+      // null quando o servidor não tem conta confiável para mostrar
+      ritmo: e === "mudo" ? null : (r.ritmo ?? null),
     };
   });
 }
@@ -447,32 +450,55 @@ function motivoDoPior(r, todas) {
   return `o mais baixo dos ${todas.length}`;
 }
 
+/* Duração em palavras de gente: "40 min", "1,5 h", "14 h". Arredonda para
+   não fingir precisão — o número vem de uma reta sobre a última hora. */
+function duracaoTxt(min) {
+  if (min < 60) return `${Math.max(5, Math.round(min / 5) * 5)} min`;
+  if (min < 600) {
+    const h = Math.round(min / 30) / 2;
+    return `${String(h).replace(".", ",")} h`;
+  }
+  return `${Math.round(min / 60)} h`;
+}
+
+/* A frase do ritmo: para onde o nível está indo e, quando a conta é
+   confiável, quanto tempo dura ou quanto falta para encher. Sem `ritmo`
+   do servidor, a frase não existe — melhor calar que chutar. */
+function ritmoHTML(r) {
+  const x = r.ritmo;
+  if (!x) return "";
+  const d = Math.abs(x.delta_pts);
+  const pts = `${d} ponto${d === 1 ? "" : "s"}`;
+  let txt = x.tendencia === "desce" ? `Caiu ${pts} na última hora.`
+          : x.tendencia === "sobe"  ? (r.bomba ? "Subindo, a bomba está enchendo." : `Subiu ${pts} na última hora.`)
+          : "Estável na última hora.";
+  if (x.autonomia_min) txt += ` <b>Dura cerca de ${duracaoTxt(x.autonomia_min)}</b> no ritmo de agora.`;
+  else if (x.cheia_em_min) txt += ` <b>Cheia em cerca de ${duracaoTxt(x.cheia_em_min)}</b>.`;
+  return `<p class="ritmo">${txt}</p>`;
+}
+
 function provaHTML(r, todas) {
   const mudo = r.estado === "mudo";
-  const bomba = r.bomba == null ? "" : `
-      <div>
-        <dt>Bomba</dt>
-        <dd class="bomba${r.bomba ? "" : " off"}">
-          <span class="lamp" aria-hidden="true"></span>${r.bomba ? "Ligada" : "Desligada"}
-        </dd>
-      </div>`;
 
-  /* ⚠️ A SEGUNDA LEITURA DO ESTADO MUDO. Sem ela a coluna do instrumento
-     colapsava para "NÍVEL —": um traço solto ao lado de um tubo hachurado,
-     que é o desenho de uma tela inacabada, não o de um estado. A anatomia
-     de duas leituras vale para TODOS os estados — o que muda é o que a
-     segunda mede. Aqui ela mede o tempo, que é o dado que sobra e o que o
-     síndico de fato quer ("desde quando estamos cegos?").
-     Não é leitura inventada: sai de `ultima_leitura.criado_em`, o mesmo
-     carimbo que alimenta a linha ao lado do botão. */
+  /* ⚠️ A bomba só aparece quando o reservatório de fato reportou. Num painel
+     cujo produto é medir, inventar um "desligada" que ninguém mediu é o
+     pior erro possível. */
+  const bomba = r.bomba == null ? "" :
+    `<p class="bomba${r.bomba ? "" : " off"}"><span class="lamp" aria-hidden="true"></span>Bomba ${r.bomba ? "ligada" : "desligada"}</p>`;
+
+  /* ⚠️ NO MUDO O MOSTRADOR MEDE TEMPO. Sem leitura não há nível nem bomba a
+     reportar, e o número grande virava um traço solto ao lado de um tubo
+     hachurado — o desenho de uma tela inacabada, não o de um estado. Sobra
+     o dado honesto que o síndico quer: desde quando estamos cegos. Sai de
+     `last_seen`, o mesmo carimbo da linha ao lado do botão. */
   const ha = mudo ? semSinalHa(r.quando) : null;
-  const semSinal = !mudo ? "" : `
-      <div>
-        <dt>${ha ? "Sem resposta há" : "Sensor"}</dt>
-        ${ha
-          ? `<dd class="mudo-tempo">${ha.n}<i>${ha.u}</i></dd>`
-          : `<dd class="bomba off"><span class="lamp" aria-hidden="true"></span>Nunca respondeu</dd>`}
-      </div>`;
+  const mostrador = mudo
+    ? (ha
+        ? `<p class="rot">Sem resposta há</p>
+           <p class="grande"><span class="num">${ha.n}</span><i>${ha.u}</i></p>`
+        : `<p class="rot">Sensor</p><p class="bomba off"><span class="lamp" aria-hidden="true"></span>Nunca respondeu</p>`)
+    : `<p class="grande" aria-label="Nível ${r.n} por cento"><span class="num">${r.n}</span><i>%</i></p>
+       ${ritmoHTML(r)}${bomba}`;
 
   return `<div class="prova-in">
       <button class="res ${r.cls}" type="button"
@@ -487,12 +513,7 @@ function provaHTML(r, todas) {
           ${mudo ? ICO_SEM_SINAL : ""}
         </span>
       </button>
-      <dl class="leituras res-estado ${r.cls}">
-        <div>
-          <dt>Nível</dt>
-          <dd>${mudo ? `<span class="num">—</span>` : `<span class="num">${r.n}</span><i>%</i>`}</dd>
-        </div>${bomba}${semSinal}
-      </dl>
+      <div class="mostrador res-estado ${r.cls}">${mostrador}</div>
     </div>
     <p class="qual">
       <b>${esc(r.nome)}</b>
@@ -500,13 +521,35 @@ function provaHTML(r, todas) {
     </p>`;
 }
 
-/* O botão dos outros. Não existe quando não há outros — um botão que abre
-   uma lista de um item só é mobília. */
-function restoHTML(todas) {
-  const n = todas.length - 1;
-  if (n < 1) return "";
-  return `<button class="resto" type="button" data-abrir="todos">` +
-    `Ver os outros ${n} reservatóri${n > 1 ? "os" : "o"}</button>`;
+/* Os outros, como TEXTO na faixa do pé da placa (02/12/2026). Antes era só
+   o botão "Ver os outros N" e o síndico precisava abrir uma ficha para saber
+   se o resto estava bem. Até três, os de pior estado primeiro; o resto vira
+   uma frase com a faixa real. A ficha completa continua em "Ver todos".
+   Não existe quando não há outros. */
+const MAX_OUTROS = 3;
+function outrosHTML(pior, todas) {
+  const outros = todas.filter(r => r.device_id !== pior.device_id)
+    .sort((a, b) => (ORDEM_PIOR[a.estado] ?? 9) - (ORDEM_PIOR[b.estado] ?? 9) || a.n - b.n);
+  if (!outros.length) return "";
+  const vistos = outros.slice(0, MAX_OUTROS), resto = outros.slice(MAX_OUTROS);
+  const item = r => {
+    const mudo = r.estado === "mudo";
+    const enchendo = !mudo && r.bomba && r.ritmo?.tendencia === "sobe";
+    return `<li><button class="outro" type="button" data-abrir="reservatorio" data-device="${esc(r.device_id)}"
+        aria-label="${esc(r.nome)}: ${mudo ? "sem leitura" : r.n + " por cento"}. Ver histórico.">
+        <span class="nm">${esc(r.nome)}${enchendo ? `<small><span class="lamp" aria-hidden="true"></span>enchendo</small>` : ""}</span>
+        ${mudo ? `<span class="vl mudo">sem leitura</span>` : `<span class="vl ${r.cls}">${r.n}<i>%</i></span>`}
+      </button></li>`;
+  };
+  let mais = "";
+  if (resto.length) {
+    const ns = resto.filter(r => r.estado !== "mudo").map(r => r.n);
+    const faixa = ns.length ? `, entre ${Math.min(...ns)}% e ${Math.max(...ns)}%` : "";
+    mais = `<li class="mais">mais ${resto.length}${faixa}</li>`;
+  }
+  return `<h2>Os outros ${outros.length}</h2>
+    <ul>${vistos.map(item).join("")}${mais}</ul>
+    <button class="todos" type="button" data-abrir="todos">Ver todos</button>`;
 }
 
 /* na ficha a leitura é barra horizontal, não tubo: ali não é prova, é
@@ -549,12 +592,16 @@ function renderResposta() {
   const box = $("prova");
   const pior = oPior(todas);
   const assinatura = pior
-    ? `${pior.device_id}:${pior.estado}:${pior.n}:${pior.bomba}/${todas.length}`
+    ? `${pior.device_id}:${pior.estado}:${pior.n}:${pior.bomba}:${JSON.stringify(pior.ritmo)}/${todas.length}`
     : `vazio/${todas.length}`;
+
+  /* A faixa dos outros não tem animação: reescrever a cada tick é barato e
+     mantém os números em dia sem mexer na assinatura da prova. */
+  $("outros").innerHTML = pior ? outrosHTML(pior, todas) : "";
 
   if (pior && assinatura !== _assinaturaProva) {
     _assinaturaProva = assinatura;
-    box.innerHTML = provaHTML(pior, todas) + restoHTML(todas);
+    box.innerHTML = provaHTML(pior, todas);
 
     /* A água sobe uma vez, na chegada — o único momento autoral da tela.
        ⚠️ O rAF é só o GATILHO da animação, nunca a fonte do dado: ele não

@@ -548,7 +548,7 @@ com o fantasia. Ver [`modulos/painel-admin.md`](modulos/painel-admin.md).
 
 ## Cliente / síndico (`/cliente`) — role `cliente`
 
-| GET | `/cliente/status` | reservatórios do próprio condomínio |
+| GET | `/cliente/status` | reservatórios do próprio condomínio; cada um traz `ritmo` (tendência da última hora + `autonomia_min`/`cheia_em_min`, ou `null`) |
 | GET | `/cliente/historico` | série temporal agregada |
 | POST | `/cliente/trocar-senha` | |
 | GET | `/cliente/chamados` · `/chamados/:id` | chamados do condomínio |

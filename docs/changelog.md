@@ -19703,3 +19703,22 @@ não apaga um número já gravado). Testado no banco de teste: 78 números
 apagados de propósito voltaram numa sincronização. Os 68 se resolvem na
 primeira sincronização depois do deploy, sem mexer nos dados à mão. Ver
 [omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Painel do cliente: instrumento grande
+
+Sem migration. Depois de mostrar o painel a uma síndica, a prova dos
+reservatórios foi redesenhada (estudo em
+[prova-reservatorios.html](comps/prova-reservatorios.html), direção 3).
+
+- A prova é **um** reservatório, o pior, com tubo maior e o `.mostrador`:
+  número enorme, frase de ritmo da última hora, linha da bomba (só se ela
+  reportou). No mudo, "Sem resposta há X".
+- Os outros saem em texto na faixa `.outros` no pé da placa (até 3, "mais N,
+  entre X% e Y%", "Ver todos"); `restoHTML` saiu.
+- `src/services/ritmo.service.js` (novo, função pura) + `GET /cliente/status`
+  com `reservatorios[].ritmo`: tendência, "dura cerca de" e "cheia em", com
+  regras conservadoras (na dúvida, `null`). Testes em
+  `scripts/testes/ritmo.test.js` (16/16).
+- `cliente.css?v=51`, `cliente.js?v=47`.
+
+Ver [painel-cliente.md](modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).

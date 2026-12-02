@@ -21,7 +21,7 @@
        cliente.css antes de reintroduzir qualquer dependência do admin. -->
   <link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/cliente.css?v=50">
+  <link rel="stylesheet" href="/static/cliente.css?v=51">
 </head>
 <body data-estado="carregando" data-atend="nao">
 
@@ -176,8 +176,9 @@
       </div>
 
       <!-- A prova é UMA coluna d'água: a `.coluna-tubo` da landing, mostrando
-           o PIOR reservatório do prédio. Os outros abrem no botão, na ficha
-           #fTodos. Três objetos idênticos lado a lado voltavam a ler como
+           o PIOR reservatório do prédio, com o número grande ao lado. Os
+           outros ficam como texto na faixa .outros, no pé da placa, e a ficha
+           #fTodos continua em "Ver todos". Três objetos idênticos lado a lado voltavam a ler como
            gráfico de barras — ver o aviso em cliente.css, `.prova`. -->
       <div class="placa-cel">
         <div class="prova" id="prova"></div>
@@ -209,6 +210,11 @@
              e uma ressalva contratual não é o que se lê em três segundos. -->
         <p class="oferta-nota" id="ofertaNota">Seu contrato de manutenção continua igual.</p>
       </div>
+
+      <!-- Os outros reservatórios, como texto, numa faixa que atravessa a
+           placa (02/12/2026). Montada pelo cliente.js; vazia quando o prédio
+           tem um reservatório só ou nenhum. -->
+      <div class="outros" id="outros"></div>
     </div>
   </section>
 
@@ -375,7 +381,7 @@
 
 <script src="/static/inatividade.js?v=10" defer></script>
 
-<script src="/static/cliente.js?v=46" defer></script>
+<script src="/static/cliente.js?v=47" defer></script>
 <script src="/static/register-sw.js?v=52" defer></script>
 </body>
 </html>

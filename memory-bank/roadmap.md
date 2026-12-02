@@ -1208,6 +1208,14 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [ ] Vencimento das notas do lote configurável (hoje vem da regra de cada contrato no Omie; dá para alterar pelo AlterarContrato)
 - Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
 
+## Painel do cliente: instrumento grande (02/12/2026)
+
+- [x] Estudo visual em [prova-reservatorios.html](../docs/comps/prova-reservatorios.html); escolhida a direção 3 ✅
+- [x] O pior reservatório grande + número enorme + ritmo ("dura cerca de", "cheia em"); outros em texto no pé ✅ (teste 16/16 e tela no demo, 1440 e 375)
+- [ ] Commit e push (o Pedro decide); sem migration
+- [ ] Ver a autonomia aparecer num prédio real (as regras são conservadoras: na dúvida cala)
+- Ver [painel-cliente.md](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026)
+
 ## Backlog futuro (ideias não-MVP já mapeadas)
 
 Itens levantados durante o desenvolvimento, conscientemente deixados para

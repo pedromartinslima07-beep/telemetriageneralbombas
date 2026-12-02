@@ -1795,3 +1795,11 @@ com APK novo. [Detalhe](../docs/modulos/ordens-servico.md#o-que-foi-feito-é-obr
 `scripts/demo-reuniao.js --prod` cria um prédio de mentira que o próprio
 servidor alimenta (config `demo.condominio_id`), sem alerta, chamado nem
 preventiva; `--apagar` remove. [Detalhe](../docs/modulos/condominio-demonstracao.md).
+
+### Painel do cliente: instrumento grande (02/12/2026)
+
+A prova virou **um** reservatório (o pior) grande, com número enorme, frase de
+ritmo da última hora e, quando a conta é confiável, "dura cerca de X" ou
+"cheia em cerca de X" (`src/services/ritmo.service.js`, campo `ritmo` em
+`GET /cliente/status`). Os outros saem em texto numa faixa no pé da placa.
+[Detalhe](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).

@@ -15,6 +15,7 @@ const { gerarPdfAvulso } = require("../services/orcamento-pdf.service");
 const { sendOrcamentoRespondido } = require("../services/email");
 const { salvarFotoMensagemChamado } = require("../services/chamado-mensagens.service");
 const { registrarCriacao } = require("../services/chamado-historico.service");
+const { calcularRitmo } = require("../services/ritmo.service");
 
 const router = express.Router();
 
@@ -110,6 +111,23 @@ router.get("/status", authRequired, clienteOnly, async (req, res) => {
       [condominioId, limiteMinutos]
     );
 
+    // Ritmo (tendência da última hora + autonomia) — ver ritmo.service.js.
+    // 24 h porque o "cheia em" precisa do ponto mais alto do dia. Uma query
+    // só para todos, pelo índice (device_id, criado_em).
+    const devicesOnline = reservsRes.rows.filter(r => !r.offline).map(r => r.device_id);
+    const serieDe = {};
+    if (devicesOnline.length) {
+      const lr = await pool.query(
+        `SELECT device_id, criado_em, nivel_pct, bomba_ligada
+           FROM leituras
+          WHERE device_id = ANY($1) AND criado_em > NOW() - interval '24 hours'
+            AND nivel_pct IS NOT NULL
+          ORDER BY device_id, criado_em`,
+        [devicesOnline]
+      );
+      for (const l of lr.rows) (serieDe[l.device_id] ||= []).push(l);
+    }
+
     const reservatorios = reservsRes.rows.map(r => ({
       id: r.id,
       nome: r.nome,
@@ -127,6 +145,9 @@ router.get("/status", authRequired, clienteOnly, async (req, res) => {
       last_seen: r.last_seen,
       minutos_sem_atualizar: r.minutos_sem_atualizar,
       alertas_abertos_count: r.alertas_abertos_count,
+      // null quando offline, quando falta leitura ou quando a conta não é
+      // confiável — o painel só mostra o que vier preenchido.
+      ritmo: r.offline ? null : calcularRitmo(serieDe[r.device_id] || []),
     }));
 
     // 3) Alertas abertos (de TODOS os reservatórios do condomínio)
