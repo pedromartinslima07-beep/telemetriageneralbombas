@@ -19614,3 +19614,23 @@ e [Painel do operador](modulos/painel-operador.md#menu-fixo-nas-quatro-telas-011
   [Meta Tech Provider](modulos/meta-tech-provider.md).
 
 Sem rota nova nem migration.
+## 2026-12-02 — RPS 2026/00020 encerrado no Omie (dados, sem código)
+
+Primeiro "Encerrar no Omie" de verdade (`omie-lote.service.js` → `encerrar`):
+o contrato do RPS foi de 90 para 99, conferido por consulta seguinte (itens,
+valor e vigência iguais) e registrado em `omie_contratos_alteracoes`. A marca
+"deixar para outro mês" de dezembro dele foi desfeita, então sai do "Fora do
+lote". O Joaquim Floriano fatura pelo 2024/00099. Ver
+[omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Lote: a nota volta ao item pelo contrato, não pela OS
+
+Primeiro lote real (78 contratos, R$ 58.175,16): todos faturados, mas a
+conciliação (`omie-lote.service.js` → `conciliar`) não ligou nenhuma nota. O
+`nCodOS` que o `FaturarContrato` devolve não existe como OS no Omie; a nota
+vem com outra. Agora liga por contrato + competência (nota emitida no dia do
+envio ou depois, ou com a mesma OS), só nota com número, e o item passa a
+guardar a OS da nota — a que o título traz e a cobrança
+(`omie-receber.service.js`) usa. O incerto também só liga nota com número.
+`omie-lote.test.js` 64/64 com a nota de OS diferente e a nota sem número. Ver
+[omie-integracao.md](modulos/omie-integracao.md).

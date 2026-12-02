@@ -239,16 +239,26 @@ async function main() {
   ok("uma linha por contrato no mês", linhas.rows[0].n === 6);
 
   // ── A volta da sincronização ─────────────────────────────────────────────
+  // Como no Omie de verdade (1º lote, 02/12/2026): a nota vem com OUTRA OS,
+  // não a que o FaturarContrato devolveu. E a prefeitura devolve a nota "F"
+  // primeiro sem número.
   const osA = de(C.a).omie_os;
+  const osNotaA = osA + 50000;
   await pool.query(
     `INSERT INTO omie_contrato_notas (omie_nfse, omie_contrato, numero_nfse, competencia, emitida_em, valor, status, omie_os)
-     VALUES ($1, $2, '4501', $3, CURRENT_DATE, 500, 'F', $4), ($5, $6, '4502', $3, CURRENT_DATE, 500, 'F', NULL)`,
-    [C.a + 100, C.a, comp, osA, C.queda + 100, C.queda]);
+     VALUES ($1, $2, '', $3, CURRENT_DATE, 500, 'F', $4), ($5, $6, '', $3, CURRENT_DATE, 500, 'F', NULL)`,
+    [C.a + 100, C.a, comp, osNotaA, C.queda + 100, C.queda]);
+  await lote.conciliar();
+  m = await lote.montar(comp);
+  ok("nota ainda sem número não liga (o item espera)", de(C.a)?.nfse == null && de(C.a).omie_os === osA && de(C.queda)?.estado === "incerto");
+  await pool.query(`UPDATE omie_contrato_notas SET numero_nfse = CASE omie_nfse WHEN $1 THEN '4501' ELSE '4502' END WHERE omie_nfse IN ($1, $2)`,
+    [C.a + 100, C.queda + 100]);
   titulosFalsos = [{ numero_documento_fiscal: "0004501", codigo_cliente_fornecedor: CLI, codigo_lancamento_omie: 777001,
     data_vencimento: "10/12/2026", valor_documento: 500, status_titulo: "A VENCER", boleto: { cNumBoleto: "B-1", cNumBancario: "12345678" } }];
   const conc = await lote.conciliar();
   m = await lote.montar(comp);
-  ok("a nota volta ao item pela OS", de(C.a)?.nfse === "4501");
+  ok("a nota volta ao item pelo contrato e mês, mesmo com outra OS", de(C.a)?.nfse === "4501");
+  ok("e o item passa a guardar a OS de verdade (a da nota)", de(C.a)?.omie_os === osNotaA);
   ok("o título e o boleto voltam pela nota", de(C.a)?.titulo?.nosso_numero === "12345678" && de(C.a).titulo.vencimento && conc.titulos >= 1);
   ok("o incerto vira faturado quando a nota do mês aparece", de(C.queda)?.estado === "faturado" && de(C.queda).nfse === "4502");
 

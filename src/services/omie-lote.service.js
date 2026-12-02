@@ -537,18 +537,30 @@ async function liberar(competencia, omieContrato, usuarioId) {
 // Chamado pela sincronização (omie-faturamento.service), depois de copiar as
 // notas: a nota volta ao item pela OS; o `incerto` vira `faturado` se a nota
 // do mês apareceu; e o título a receber (com o boleto) volta pela nota.
+// ⚠️ A NOTA SE LIGA PELO CONTRATO E MÊS, NÃO PELA OS (1º lote real,
+// 02/12/2026). O `nCodOS` que o FaturarContrato devolve NÃO é a OS da nota: o
+// ConsultarOS responde "OS não cadastrada" para ele, e a nota vem com outra.
+// Casando pela OS, nenhuma das 78 notas de dezembro voltava ao lote (sem
+// número, sem título, sem boleto, e a cobrança sem reconhecer o título). Ao
+// ligar, o item passa a guardar a OS de verdade (é por ela que a cobrança acha
+// o título, omie-receber.service). Só liga nota COM número: a prefeitura
+// devolve a nota "F" ainda sem número por um tempo, e um '' gravado aqui
+// travava o item (deixa de ser NULL e casa título errado).
 async function conciliar() {
   const a = await pool.query(
-    `UPDATE omie_faturamento_itens i SET nfse_numero = n.numero_nfse, atualizado_em = NOW()
+    `UPDATE omie_faturamento_itens i SET nfse_numero = n.numero_nfse, omie_os = COALESCE(n.omie_os, i.omie_os), atualizado_em = NOW()
        FROM omie_contrato_notas n
-      WHERE i.status = 'faturado' AND i.nfse_numero IS NULL AND i.omie_os IS NOT NULL
-        AND n.omie_os = i.omie_os AND COALESCE(n.status, '') <> 'C'`);
+      WHERE i.status = 'faturado' AND i.nfse_numero IS NULL
+        AND n.omie_contrato = i.omie_contrato AND n.competencia = i.competencia
+        AND COALESCE(n.status, '') <> 'C' AND COALESCE(n.numero_nfse, '') <> ''
+        AND (n.omie_os = i.omie_os OR n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date)`);
   const b = await pool.query(
     `UPDATE omie_faturamento_itens i SET status = 'faturado', nfse_numero = n.numero_nfse,
-            omie_os = COALESCE(i.omie_os, n.omie_os), omie_mensagem = 'A nota apareceu no Omie depois do envio sem resposta.', atualizado_em = NOW()
+            omie_os = COALESCE(n.omie_os, i.omie_os), omie_mensagem = 'A nota apareceu no Omie depois do envio sem resposta.', atualizado_em = NOW()
        FROM omie_contrato_notas n
       WHERE i.status IN ('incerto', 'enviando') AND n.omie_contrato = i.omie_contrato AND n.competencia = i.competencia
-        AND COALESCE(n.status, '') <> 'C' AND n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date`);
+        AND COALESCE(n.status, '') <> 'C' AND COALESCE(n.numero_nfse, '') <> ''
+        AND n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date`);
 
   // Os títulos: dos itens faturados nos últimos 60 dias, lidos de uma vez.
   const t = await pool.query(

@@ -130,8 +130,12 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
 > pendente no mês (`ObterContratos cEtapa 20`) e só esses vão; a lista e o
 > total têm de bater com o que a tela mostrou; um lote por vez; queda sem
 > resposta vira `incerto` e não vai de novo sozinha. A sincronização de hora
-> em hora devolve a nota (pela OS) e o título com o boleto (pela nota) ao
-> item, e resolve o incerto quando a nota aparece. Exige **`OMIE_EMISSAO=1`**
+> em hora devolve a nota (pelo **contrato e mês**, só quando ela já tem
+> número) e o título com o boleto (pela nota) ao item, e resolve o incerto
+> quando a nota aparece. ⚠️ **Não pela OS** (corrigido no 1º lote real,
+> 02/12/2026): o `nCodOS` que o `FaturarContrato` devolve não é a OS da nota
+> (o `ConsultarOS` responde "OS não cadastrada"); ao ligar, o item troca para
+> a OS da nota, que é a que o título traz e a cobrança usa. Exige **`OMIE_EMISSAO=1`**
 > no servidor; sem ela o painel monta o lote e avisa que confirmar não envia.
 >
 > **Testado:** `scripts/testes/omie-lote.test.js` 36/36, com o Omie simulado
@@ -343,6 +347,22 @@ cobrado direto** pelo contrato **2024/00099**, e não mais pelo RPS
 neste mês (o aviso de dobro está certo). Para dezembro: encerrar o
 **2026/00020 (RPS)** — pela linha dele no lote, quando aparecer com o aviso
 de dobro, ou no Omie.
+
+✅ **Feito em 02/12/2026** — primeiro "Encerrar no Omie" de verdade: o RPS
+2026/00020 foi de 90 (suspenso) para 99 (encerrado); o Omie respondeu
+"Contrato de Serviço alterado com sucesso!", a consulta seguinte confirmou o
+99 e o contrato voltou idêntico fora a situação (itens, valor, vigência). O
+registro está em `omie_contratos_alteracoes`. ⚠️ O Omie recusa uma segunda
+consulta do mesmo contrato logo em seguida ("Consumo redundante", 1 minuto).
+O RPS ainda aparecia em "Fora do lote" porque tinha a marca "deixar para
+outro mês" em dezembro (contrato com item no mês não some); a marca foi
+desfeita. Dezembro: o 2024/00099 entra, e o "Fora do lote" ficou vazio.
+
+**Primeiro lote real (02/12/2026):** 78 contratos, R$ 58.175,16, todos
+"faturado" em ~2 min; o Omie gerou 78 notas com o mesmo total e zerou a lista
+de pendentes (`ObterContratos cEtapa 20`). A prefeitura devolve as notas aos
+poucos, primeiro como "F" sem número. A conciliação casava pela OS e não ligou
+nenhuma — ver o ⚠️ na seção do lote; corrigido no mesmo dia.
 
 ### 3. Contas a receber: quem pagou, quem atrasou
 

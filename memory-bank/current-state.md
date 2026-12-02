@@ -255,8 +255,10 @@ Condomínios e na página do prédio. Plano das outras fases em
 [`../docs/modulos/omie-integracao.md`](../docs/modulos/omie-integracao.md).
 **Omie, fase 2 (20/11):** o painel do faturamento do mês é o lote
 (`admin-faturamento-lote.js`): o sistema prepara, o Pedro confere e confirma,
-e só então o Omie fatura (`FaturarContrato`). Nenhuma nota real emitida ainda;
-migration 097.
+e só então o Omie fatura (`FaturarContrato`); migration 097. **Primeiro lote
+real em 02/12/2026:** 78 contratos, R$ 58.175,16, todos faturados; a nota volta
+ao item pelo contrato e mês (a OS devolvida pelo `FaturarContrato` não é a da
+nota — corrigido no mesmo dia).
 **Contrato ligado à preventiva (27/11, ✅ no ar):** cada contrato do Omie
 sabe qual preventiva paga (automático pelo prédio ou escolha em Contratos,
 migration 109). O lote avisa nota em dobro, contrato sem preventiva, prédio com

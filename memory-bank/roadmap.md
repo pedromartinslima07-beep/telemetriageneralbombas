@@ -1200,7 +1200,7 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
 - [x] Editar os itens só na nota (descrição, serviços, qtd, unitário) ✅ (teste 14/14 e tela; sem migration)
 - [ ] Primeira nota real emitida com itens editados, conferindo a OS no Omie
-- [ ] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099)
+- [x] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099) ✅ 02/12/2026, pelo "Encerrar no Omie" (primeira chamada real, conferida)
 - Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
 
 ## Backlog futuro (ideias não-MVP já mapeadas)
