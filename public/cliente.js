@@ -1238,7 +1238,10 @@ async function baixarPDF(deviceId, dias, btn, msgEl) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(a.href);
+    // Revogar na hora cancela o download em alguns navegadores (Safari do
+    // iPhone): o arquivo ainda não foi lido quando o endereço morre.
+    const href = a.href;
+    setTimeout(() => URL.revokeObjectURL(href), 60_000);
   } catch (e) {
     if (msgEl) { msgEl.className = "ficha-msg ruim"; msgEl.textContent = "Não deu para gerar o PDF: " + e.message; }
     else alert("Não deu para gerar o PDF: " + e.message);
@@ -1370,6 +1373,14 @@ document.addEventListener("click", ev => {
   if (ev.target.closest("#avalEnviar"))  { enviarAvaliacao(); return; }
   if (ev.target.closest("#btnSair"))     { logout(); return; }
   if (ev.target.closest("#avisoBtn"))    { carregar(); return; }
+
+  /* ⚠️ Este botão ficou sem clique de 14/08 a 02/12/2026: a reescrita do
+     painel trocava o rótulo ("Baixar PDF de 7 dias") e ninguém ligou o
+     clique. Achado na reunião com a síndica. */
+  if (ev.target.closest("#fResPdf")) {
+    if (_resDevice) baixarPDF(_resDevice, _resDias, $("fResPdf"), $("fResMsg"));
+    return;
+  }
 
   if (ev.target.closest("#btnPdf")) {
     const todas = leituras();

@@ -19738,3 +19738,11 @@ Sem migration (config nova `demo.cenario`).
 - `admin.css?v=434`, `admin.js?v=462`. Teste: `scripts/testes/demo-cenario.test.js`.
 
 Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Painel do cliente: "Baixar PDF" da ficha do reservatório
+
+O botão "Baixar PDF de N dias" da ficha do reservatório não fazia nada desde a
+reescrita do painel (14/08): o código trocava o rótulo, mas nenhum clique
+estava ligado a ele. Agora baixa o período escolhido. O endereço do arquivo
+deixa de ser revogado no mesmo instante do clique (no Safari do iPhone isso
+cancelava o download). `cliente.js?v=48`.
