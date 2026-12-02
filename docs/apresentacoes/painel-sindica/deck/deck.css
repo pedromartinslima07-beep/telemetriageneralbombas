@@ -191,3 +191,9 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 .contato-r { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); text-transform: uppercase; letter-spacing: 2px; }
 .contato-v { font-size: 36px; font-weight: 700; color: var(--claro); }
 .fim-logo { width: 300px; height: 100px; object-fit: contain; margin-top: auto; }
+
+/* ── instalação ── */
+.inst-fotos { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-self: stretch; padding: 24px 0 48px; }
+.inst-foto { display: flex; flex-direction: column; gap: 18px; }
+.inst-img { flex: 1; background: #fff; border: 2px solid var(--papel2); border-top: 6px solid #fbb329; display: flex; align-items: center; justify-content: center; padding: 32px; overflow: hidden; }
+.inst-img img { max-width: 100%; max-height: 620px; object-fit: contain; }

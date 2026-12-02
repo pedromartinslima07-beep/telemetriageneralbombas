@@ -19619,3 +19619,16 @@ computador, painel em alerta e o histórico com o relatório em PDF.
 
 Sem código do sistema, rota nem migration. Ver
 [a nota da apresentação](apresentacoes/painel-sindica/README.md).
+
+## 2026-12-02 — Apresentação para síndicos: genérica e com a instalação
+
+- Slide 2 vira **"A instalação"**: sonda em cada reservatório, sensor de
+  corrente na bomba (tipo alicate, sem cortar fio) e a caixa do equipamento na
+  casa de máquinas, com fotos da sonda e da caixa em `imagens/`.
+- Sem condomínio específico: sai "[Nome do condomínio] · [data]" da capa,
+  "O painel da síndica" vira "O painel do condomínio" e as notas de fala
+  deixam de falar "ela".
+- Sem valores: sai o quadro de investimento, mensalidade e prazo do slide 7.
+
+Sem código do sistema. Ver
+[a nota da apresentação](apresentacoes/painel-sindica/README.md).

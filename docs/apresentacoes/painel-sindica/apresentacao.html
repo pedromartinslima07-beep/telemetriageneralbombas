@@ -207,6 +207,12 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 .contato-r { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); text-transform: uppercase; letter-spacing: 2px; }
 .contato-v { font-size: 36px; font-weight: 700; color: var(--claro); }
 .fim-logo { width: 300px; height: 100px; object-fit: contain; margin-top: auto; }
+
+/* ── instalação ── */
+.inst-fotos { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-self: stretch; padding: 24px 0 48px; }
+.inst-foto { display: flex; flex-direction: column; gap: 18px; }
+.inst-img { flex: 1; background: #fff; border: 2px solid var(--papel2); border-top: 6px solid #fbb329; display: flex; align-items: center; justify-content: center; padding: 32px; overflow: hidden; }
+.inst-img img { max-width: 100%; max-height: 620px; object-fit: contain; }
 </style>
 </head>
 <body>
@@ -219,7 +225,6 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 <p class="olho a" style="--i:1">Monitoramento predial</p>
 <h1 class="a" style="--i:2">Monitoramento de água do seu <span class="am">condomínio</span></h1>
 <p class="lead a" style="--i:3; margin-top:36px; max-width:1000px">Saber quanto tem de água e se a bomba está funcionando, o tempo todo, e ser avisado antes de faltar.</p>
-<p class="capa-para a" style="--i:4">[Nome do condomínio] · [data da reunião]</p>
 </div>
 <div class="capa-cel e" style="--i:3">
 <div class="cel">
@@ -227,26 +232,33 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 </div>
 </div>
 </div>
-<aside>Abrir agradecendo o tempo dela. Em uma frase: a gente acompanha a água e as bombas do prédio o tempo todo e avisa antes de faltar. O celular na capa é a tela real do painel (prédio de demonstração). Preencher o nome do condomínio e a data antes da reunião.</aside>
+<aside>Abrir agradecendo o tempo de quem está ouvindo. Em uma frase: a gente acompanha a água e as bombas do prédio o tempo todo e avisa antes de faltar. O celular na capa é a tela real do painel (prédio de demonstração).</aside>
 </section>
 
-<section id="objetivo" class="amarelo">
-<svg class="engrenagem" aria-label="" width="900" height="900" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><g fill="#071b5c"><rect x="172" y="8" width="56" height="52" transform="rotate(0 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(36 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(72 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(108 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(144 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(180 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(216 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(252 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(288 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(324 200 200)"/></g><circle cx="200" cy="200" r="118" fill="none" stroke="#071b5c" stroke-width="72"/></svg>
-<p class="olho a">O que muda no prédio</p>
-<p class="efeito a" style="--i:1">A falta d’água deixa de ser descoberta pelo interfone.</p>
-<div class="mudancas">
-<div class="mudanca a" style="--i:2"><p class="mudanca-tx">Você sabe quanto tem de água agora, de onde estiver.</p></div>
-<div class="mudanca a" style="--i:3"><p class="mudanca-tx">Uma bomba parada vira aviso antes de o morador perceber.</p></div>
-<div class="mudanca a" style="--i:4"><p class="mudanca-tx">Cada aviso e cada atendimento ficam registrados.</p></div>
+<section id="objetivo" class="claro">
+<div class="lado-a-lado">
+<div class="col-tx" style="flex:none; width:760px">
+<p class="olho a">A instalação</p>
+<h2 class="a" style="--i:1">Pouca coisa no prédio. Nada muda no que já funciona.</h2>
+<div class="itens">
+<div class="item a" style="--i:2"><h3>Uma sonda em cada reservatório</h3><p class="item-tx">Fica no fundo, submersa, e mede a altura real da água pela pressão.</p></div>
+<div class="item a" style="--i:3"><h3>Um sensor de corrente na bomba</h3><p class="item-tx">Abraça o fio do motor, sem cortar nem emendar nada, e diz se a bomba está ligada.</p></div>
+<div class="item a" style="--i:4"><h3>Uma caixa na casa de máquinas</h3><p class="item-tx">Caixa fechada com o equipamento que envia as leituras pelo Wi-Fi do prédio.</p></div>
+</div>
+</div>
+<div class="inst-fotos">
+<div class="inst-foto e" style="--i:2"><div class="inst-img"><img src="imagens/instalacao-sonda.jpg" alt="Sonda de nível em aço inox, presa ao cabo"></div><p class="legenda">Sonda de nível, em inox</p></div>
+<div class="inst-foto e" style="--i:3"><div class="inst-img"><img src="imagens/instalacao-caixa.jpg" alt="Caixa plástica cinza fechada, onde fica o equipamento"></div><p class="legenda">Caixa do equipamento</p></div>
+</div>
 </div>
 <div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
-<aside>Essa é a ideia central da conversa. Não é vender sensor: é ela não precisar explicar falta d’água na assembleia. Deixar a frase respirar antes de seguir.</aside>
+<aside>Mostrar que a instalação é pequena e não mexe no que já funciona: a boia continua comandando a bomba, o quadro elétrico fica como está. A sonda desce pela tampa do reservatório até o fundo; o sensor de corrente é do tipo alicate, abre e fecha em volta do fio. A caixa fica na casa de máquinas e usa o Wi-Fi do prédio. Termos técnicos, se perguntarem: sonda 4–20 mA, sensor de corrente SCT-013, ESP32.</aside>
 </section>
 
 <section id="painel">
 <div class="lado-a-lado">
 <div class="col-tx" style="flex:none; width:520px">
-<p class="olho a">O painel da síndica</p>
+<p class="olho a">O painel do condomínio</p>
 <h2 class="a" style="--i:1">A resposta vem primeiro.</h2>
 <div class="itens">
 <div class="item a" style="--i:2"><h3>Uma frase</h3><p class="item-tx">Diz em português se o prédio está bem.</p></div>
@@ -264,7 +276,7 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 </div>
 </div>
 <div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
-<aside>Esta é a tela de verdade, com um prédio de demonstração. Funciona no navegador do celular e do computador e pode ser instalada como aplicativo. Se der, abrir o painel ao vivo no celular. Se ela perguntar de WhatsApp: o atendimento por WhatsApp está em configuração; não prometer data.</aside>
+<aside>Esta é a tela de verdade, com um prédio de demonstração. Funciona no navegador do celular e do computador e pode ser instalada como aplicativo. Se der, abrir o painel ao vivo no celular. Se perguntarem de WhatsApp: o atendimento por WhatsApp está em configuração; não prometer data.</aside>
 </section>
 
 <section id="faixas">
@@ -292,7 +304,7 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 </section>
 
 <section id="historia">
-<p class="olho a">O painel da síndica</p>
+<p class="olho a">O painel do condomínio</p>
 <h2 class="a" style="--i:1">Tudo o que aconteceu fica registrado.</h2>
 <div class="lado-a-lado" style="margin-top:40px; align-items:flex-start">
 <div class="col-tela e" style="--i:2">
@@ -311,7 +323,7 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 </div>
 </div>
 <div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
-<aside>Este é o argumento que mais pesa para síndico: prestar contas. Quando alguém perguntar na assembleia o que aconteceu com a água ou com a bomba, ela abre o painel ou leva o PDF. Cada chamado abre a ordem de serviço com fotos e assinatura do técnico.</aside>
+<aside>Este é o argumento que mais pesa para síndico: prestar contas. Quando alguém perguntar na assembleia o que aconteceu com a água ou com a bomba, o síndico abre o painel ou leva o PDF. Cada chamado abre a ordem de serviço com fotos e assinatura do técnico.</aside>
 </section>
 
 <section id="portras" class="claro">
@@ -335,7 +347,7 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 </div>
 </div>
 <div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
-<aside>Um slide só para o “como”, sem entrar em detalhe técnico. Se ela perguntar da boia: a boia continua ligando e desligando a bomba; o monitoramento só mostra o que está acontecendo. Termos técnicos, se perguntarem: sonda 4–20 mA e sensor de corrente SCT-013. Prazos do contrato: P1 até 3 h, P2 até 48 h, P3 até 72 h.</aside>
+<aside>Um slide só para o “como”, sem entrar em detalhe técnico. Se perguntarem da boia: a boia continua ligando e desligando a bomba; o monitoramento só mostra o que está acontecendo. Termos técnicos, se perguntarem: sonda 4–20 mA e sensor de corrente SCT-013. Prazos do contrato: P1 até 3 h, P2 até 48 h, P3 até 72 h.</aside>
 </section>
 
 <section id="contato" class="cheio">
@@ -349,15 +361,12 @@ p { font-size: 28px; line-height: 1.4; margin: 0; }
 <div class="pl a" style="--i:4"><p class="pl-n">03</p><p class="pl-tx">Calibração e testes</p></div>
 <div class="pl a" style="--i:5"><p class="pl-n">04</p><p class="pl-tx">Painel no seu celular</p></div>
 </div>
-<div class="condicoes a" style="--i:6; margin-top:48px">
-<p class="cond-tx">Investimento: [R$ ____] · Mensalidade: [R$ ____] · Prazo de instalação: [__ dias]</p>
-</div>
 <div class="contatos a" style="--i:7">
 <div class="contato"><p class="contato-r">Telefone</p><p class="contato-v">(11) 2038-8679</p></div>
 <div class="contato"><p class="contato-r">WhatsApp</p><p class="contato-v">(11) 96653-6110</p></div>
 <div class="contato"><p class="contato-r">E-mail</p><p class="contato-v">comercial@generalbombas.com</p></div>
 </div>
-<aside>Fechar propondo a data da visita técnica. Preencher as condições antes da reunião, ou apagar o quadro se preferir falar de valores só depois da visita. Perguntar quem mais no condomínio deveria ver isso (conselho, administradora).</aside>
+<aside>Fechar propondo a data da visita técnica. Valores ficam para depois da visita, com o tamanho do prédio na mão. Perguntar quem mais no condomínio deveria ver isso (conselho, administradora).</aside>
 </section>
 
 <script>
