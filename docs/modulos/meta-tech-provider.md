@@ -211,6 +211,18 @@ Texto-base para o pedido da permissão — usar somente com a gravação real:
   Meta pedir documento da empresa, tirar um atualizado na Receita.
   O rodapé do site (`public/index.html`) dizia Bananal 41; corrigido para
   **37** no mesmo dia.
+- **Rejeitada de novo (conferido depois, ainda em 02/12):** "Não foi possível
+  verificar". O "Saiba mais" agora mostra o motivo: **problema com o documento
+  de identidade enviado — tentar outro documento**. Era o RG escaneado em
+  1237 × 483 e ampliado; o resto do envio (registro, endereço) não foi
+  apontado. Próximo: foto nítida de outro documento (CNH ou RG fotografado
+  de novo, frente e verso), mesma sócia; o botão Continuar do aviso reabre o
+  envio. Número segue Pendente.
+- **Reenviada de novo em 02/12 → Em análise.** Mesmos dados (opção 2,
+  Bananal 37, telefone 2038-8679, site telemetria); confirmação por ligação
+  para o 2038-8679; depois a Meta pediu o documento e o usuário carregou as
+  fotos novas do RG (frente girada, verso recortado, 1600 × 1200 cada,
+  no Dropbox `DOC (B) DIRETORIA`).
 
 ## Plano
 
