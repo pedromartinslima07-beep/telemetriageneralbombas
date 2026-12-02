@@ -9,6 +9,7 @@
 //   node scripts/demo-reuniao.js --email <e-mail>          → banco de TESTE
 //   node scripts/demo-reuniao.js --email <e-mail> --prod   → PRODUÇÃO
 //   node scripts/demo-reuniao.js --apagar [--prod]         → remove tudo e desliga
+//   node scripts/demo-reuniao.js --reservatorios [--prod]  → só refaz reservatórios e histórico
 //   node scripts/demo-reuniao.js --orcamentos [--prod]     → só (re)cria os 3 orçamentos
 //                                                            (não mexe no login nem na senha)
 //
@@ -193,7 +194,36 @@ async function criar(pool, email) {
     );
   }
 
-  // ── Reservatórios + histórico ──
+  await criarReservatorios(pool, condoId);
+
+  // Sobras da versão anterior deste script (planos só existiam no banco de teste).
+  await pool.query("DELETE FROM planos_manutencao WHERE condominio_id = $1 AND descricao = 'Plano da demonstração.'", [condoId])
+    .catch(() => {});
+
+  await setDemoConfig(pool, condoId);
+  await pool.query("UPDATE configuracoes SET valor = '' WHERE chave = 'demo.cenario'");
+
+  await criarOrcamentos(pool, condoId);
+  console.log(`\n✓ ${CONDO.nome} (id ${condoId}) com ${DIAS_HISTORICO} dias de histórico`);
+  console.log(`✓ demo.condominio_id = ${condoId} — o servidor grava 1 leitura/min (até ~30s para pegar a config)`);
+  console.log(`\n  Login:  ${email}`);
+  console.log(`  Senha:  ${senha}`);
+}
+
+// Reservatórios + 7 dias de histórico. Tira do condomínio o que não está mais
+// em RESERVATORIOS (a Reserva de Incêndio virou o poço em 02/12/2026).
+async function criarReservatorios(pool, condoId) {
+  const devices = RESERVATORIOS.map((r) => r.device_id);
+  const velhos = (await pool.query(
+    "SELECT device_id FROM reservatorios WHERE condominio_id = $1 AND device_id <> ALL($2)", [condoId, devices]
+  )).rows.map((r) => r.device_id);
+  if (velhos.length) {
+    await pool.query("DELETE FROM leituras WHERE device_id = ANY($1)", [velhos]);
+    await pool.query("DELETE FROM alertas WHERE device_id = ANY($1)", [velhos]);
+    await pool.query("DELETE FROM reservatorios WHERE device_id = ANY($1)", [velhos]);
+    console.log(`✓ removidos: ${velhos.join(", ")}`);
+  }
+
   const agora = Date.now();
   const inicio = agora - DIAS_HISTORICO * 24 * H;
   const resumo = [];
@@ -203,15 +233,16 @@ async function criar(pool, email) {
     if (existe.rows.length) {
       await pool.query(
         `UPDATE reservatorios SET condominio_id=$2, nome=$3, tipo=$4, altura_total_m=$5, adc_zero=$6,
-                adc_por_metro=$7, limiar_bomba=200, ativo=TRUE WHERE device_id=$1`,
-        [res.device_id, condoId, res.nome, res.tipo, res.altura_total_m, ADC_ZERO, ADC_POR_METRO]
+                adc_por_metro=$7, limiar_bomba=200, ativo=TRUE, altura_extravasor_m=$8,
+                extravasor_desde=NULL, extravasor_bomba_desde=NULL WHERE device_id=$1`,
+        [res.device_id, condoId, res.nome, res.tipo, res.altura_total_m, ADC_ZERO, ADC_POR_METRO, res.ladrao_m ?? null]
       );
     } else {
       await pool.query(
-        `INSERT INTO reservatorios (condominio_id, nome, tipo, device_id, device_key, altura_total_m, adc_zero, adc_por_metro, limiar_bomba)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,200)`,
+        `INSERT INTO reservatorios (condominio_id, nome, tipo, device_id, device_key, altura_total_m, adc_zero, adc_por_metro, limiar_bomba, altura_extravasor_m)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,200,$9)`,
         [condoId, res.nome, res.tipo, res.device_id, crypto.randomBytes(16).toString("hex"),
-         res.altura_total_m, ADC_ZERO, ADC_POR_METRO]
+         res.altura_total_m, ADC_ZERO, ADC_POR_METRO, res.ladrao_m ?? null]
       );
     }
 
@@ -237,19 +268,7 @@ async function criar(pool, email) {
                   bomba: ultima.bomba ? "ligada" : "desligada", leituras: cols.c.length });
   }
 
-  // Sobras da versão anterior deste script (planos só existiam no banco de teste).
-  await pool.query("DELETE FROM planos_manutencao WHERE condominio_id = $1 AND descricao = 'Plano da demonstração.'", [condoId])
-    .catch(() => {});
-
-  await setDemoConfig(pool, condoId);
-  await pool.query("UPDATE configuracoes SET valor = '' WHERE chave = 'demo.cenario'");
-
   console.table(resumo);
-  await criarOrcamentos(pool, condoId);
-  console.log(`\n✓ ${CONDO.nome} (id ${condoId}) com ${DIAS_HISTORICO} dias de histórico`);
-  console.log(`✓ demo.condominio_id = ${condoId} — o servidor grava 1 leitura/min (até ~30s para pegar a config)`);
-  console.log(`\n  Login:  ${email}`);
-  console.log(`  Senha:  ${senha}`);
 }
 
 async function apagar(pool) {
@@ -265,8 +284,11 @@ async function apagar(pool) {
   try {
     await client.query("BEGIN");
     const cont = {};
-    cont.leituras = (await client.query("DELETE FROM leituras WHERE device_id = ANY($1)", [devices])).rowCount;
-    cont.alertas = (await client.query("DELETE FROM alertas WHERE device_id = ANY($1)", [devices])).rowCount;
+    // Todo device do condomínio, inclusive os que saíram de RESERVATORIOS.
+    const doCondo = (await client.query("SELECT device_id FROM reservatorios WHERE condominio_id = $1", [condoId])).rows.map((x) => x.device_id);
+    const todos = [...new Set([...devices, ...doCondo])];
+    cont.leituras = (await client.query("DELETE FROM leituras WHERE device_id = ANY($1)", [todos])).rowCount;
+    cont.alertas = (await client.query("DELETE FROM alertas WHERE device_id = ANY($1)", [todos])).rowCount;
     cont.chamados = (await client.query("DELETE FROM chamados WHERE condominio_id = $1", [condoId])).rowCount;
     cont.orcamentos = (await client.query("DELETE FROM orcamentos WHERE condominio_id = $1", [condoId])).rowCount;
     cont.reservatorios = (await client.query("DELETE FROM reservatorios WHERE condominio_id = $1", [condoId])).rowCount;
@@ -311,6 +333,14 @@ async function main() {
   console.log(`→ ${alvo} — ${descreverAlvo(url)}\n`);
   try {
     if (args.includes("--apagar")) return await apagar(pool);
+    if (args.includes("--reservatorios")) {
+      const c = await pool.query("SELECT id FROM condominios WHERE nome = $1", [CONDO.nome]);
+      if (!c.rows.length) throw new Error(`${CONDO.nome} não existe — crie com --email primeiro`);
+      await criarReservatorios(pool, c.rows[0].id);
+      await pool.query("UPDATE configuracoes SET valor = '' WHERE chave = 'demo.cenario'");
+      console.log(`✓ reservatórios refeitos em ${CONDO.nome} (id ${c.rows[0].id}); cenário de volta ao normal`);
+      return;
+    }
     if (args.includes("--orcamentos")) {
       const c = await pool.query("SELECT id FROM condominios WHERE nome = $1", [CONDO.nome]);
       if (!c.rows.length) throw new Error(`${CONDO.nome} não existe — crie com --email primeiro`);

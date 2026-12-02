@@ -13,6 +13,12 @@
 // demonstração vive entre 31% e 39% (abaixo dos 45%) no modo normal; avaliar
 // sempre abriria um chamado sozinho no minuto do deploy.
 //
+// Extravasamento (o poço, 02/12/2026): reservatório com ladrão cadastrado
+// passa pela MESMA regra da telemetria (`avaliarExtravasor`, com as configs
+// `telemetria.extravasor_*`): nível no ladrão com a bomba ligada por 3 min
+// abre alerta e chamado de vazamento P2. Avaliado sempre — no modo normal o
+// poço não passa de 88%, longe do ladrão (95%).
+//
 // ⚠️ Sem e-mail. A rota real (POST /telemetria) manda o e-mail de alerta para
 // a equipe; aqui é só alerta + chamado, que o --apagar do script remove.
 //
@@ -23,6 +29,7 @@ const { getConfig, getConfigInt } = require("../services/config.service");
 const { upsertAlertaAberto } = require("../services/alertas.service");
 const { abrirChamadoAuto } = require("../services/chamados.service");
 const { RESERVATORIOS, leituraComCenario, lerCenario } = require("../services/demo.service");
+const { avaliarExtravasor, alturaAguaM } = require("../services/extravasor.service");
 const { LIMIARES_NIVEL } = require("../config");
 
 const INTERVALO_MS = 60_000;
@@ -79,6 +86,57 @@ async function alertasDemo(condoId, res, pct, modo, sincronizado) {
   });
 }
 
+async function extravasamentoDemo(condoId, res, linha, l) {
+  if (linha.altura_extravasor_m == null) return;
+  const cfg = {
+    minutos:      await getConfigInt("telemetria.extravasor_minutos", 10),
+    bombaMinutos: await getConfigInt("telemetria.extravasor_bomba_minutos", 3),
+    toleranciaCm: await getConfigInt("telemetria.extravasor_tolerancia_cm", 2),
+    histereseCm:  await getConfigInt("telemetria.extravasor_histerese_cm", 3),
+  };
+  const ext = avaliarExtravasor({
+    alturaAgua: alturaAguaM(l.adc, linha),
+    ladrao:     linha.altura_extravasor_m,
+    bombaLigada: l.bomba,
+    desde:      linha.extravasor_desde,
+    bombaDesde: linha.extravasor_bomba_desde,
+    lastSeen:   linha.last_seen,
+    agora:      l.ts,
+    cfg,
+  });
+  const _t = (x) => (x ? new Date(x).getTime() : null);
+  if (_t(ext.desde) !== _t(linha.extravasor_desde) || _t(ext.bombaDesde) !== _t(linha.extravasor_bomba_desde)) {
+    await pool.query(
+      `UPDATE reservatorios SET extravasor_desde = $2::timestamptz, extravasor_bomba_desde = $3::timestamptz
+        WHERE device_id = $1`,
+      [res.device_id, ext.desde, ext.bombaDesde]
+    );
+  }
+  if (ext.disparo) {
+    // Mesmos textos, categoria e prioridade de POST /telemetria.
+    const comBomba = ext.disparo === "bomba";
+    const msg = comBomba
+      ? `EXTRAVASAMENTO: nível no ladrão com a bomba ligada no dispositivo ${res.device_id}`
+      : `Extravasamento: nível no ladrão no dispositivo ${res.device_id}`;
+    const r = await upsertAlertaAberto(res.device_id, "extravasamento", msg);
+    if (r.action === "inserted") {
+      await abrirChamadoAuto({
+        condominio_id: condoId,
+        titulo: `[AUTO] ${msg}`,
+        descricao: `Alerta automático de telemetria — ${msg} (reservatório ${res.nome}).`,
+        prioridade: comBomba ? "p2" : "p3",
+        categoria: "vazamento",
+      });
+    }
+  } else if (!ext.noLadrao) {
+    await pool.query(
+      `UPDATE alertas SET status = 'resolvido'
+        WHERE device_id = $1 AND tipo = 'extravasamento' AND status = 'aberto'`,
+      [res.device_id]
+    );
+  }
+}
+
 async function jobDemo() {
   const condoId = await getConfigInt("demo.condominio_id", 0);
   if (!condoId) return { ok: true, ativo: false, transicao: false };
@@ -86,22 +144,23 @@ async function jobDemo() {
   const cenario = lerCenario(await getConfig("demo.cenario", ""));
   const devices = RESERVATORIOS.map((r) => r.device_id);
   const existentes = await pool.query(
-    `SELECT r.device_id,
+    `SELECT r.device_id, r.last_seen, r.adc_zero, r.adc_por_metro, r.altura_extravasor_m,
+            r.extravasor_desde, r.extravasor_bomba_desde,
             (SELECT l.nivel_pct FROM leituras l WHERE l.device_id = r.device_id
               ORDER BY l.criado_em DESC LIMIT 1) AS ultimo_pct
        FROM reservatorios r
       WHERE r.condominio_id = $1 AND r.device_id = ANY($2)`,
     [condoId, devices]
   );
-  const ultimo = new Map(existentes.rows.map((r) => [r.device_id, r.ultimo_pct]));
+  const linhas = new Map(existentes.rows.map((r) => [r.device_id, r]));
 
   const ts = Date.now();
   let gravadas = 0;
   let transicao = false;
   for (const [k, res] of RESERVATORIOS.entries()) {
-    if (!ultimo.has(res.device_id)) continue;
+    if (!linhas.has(res.device_id)) continue;
     const modo = cenario[res.device_id];
-    const u = ultimo.get(res.device_id);
+    const u = linhas.get(res.device_id).ultimo_pct;
     const l = leituraComCenario(res, ts, k, u == null ? null : Number(u), modo);
     if (!l.sincronizado) transicao = true;
     await pool.query(
@@ -112,7 +171,8 @@ async function jobDemo() {
     await pool.query("UPDATE reservatorios SET last_seen = $2 WHERE device_id = $1", [res.device_id, l.ts]);
     gravadas++;
     try {
-      await alertasDemo(condoId, res, l.pct, modo, l.sincronizado);
+      if (modo !== "extravasando") await alertasDemo(condoId, res, l.pct, modo, l.sincronizado);
+      await extravasamentoDemo(condoId, res, linhas.get(res.device_id), l);
     } catch (e) {
       console.error(`[demo] alerta ${res.device_id}:`, e.message);
     }

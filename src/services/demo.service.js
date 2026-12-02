@@ -70,12 +70,21 @@ const RESERVATORIOS = [
     },
   },
   {
-    device_id: "JB-INCENDIO",
-    nome: "Reserva de Incêndio",
+    // Caixa enchida pela bomba do poço artesiano (troca da Reserva de
+    // Incêndio, 02/12/2026). O risco típico é a boia falhar e a bomba seguir
+    // ligada: a água sobe até o ladrão e sai pelo cano — extravasamento.
+    device_id: "JB-POCO",
+    nome: "Reservatório do Poço",
     tipo: "outro",
-    altura_total_m: 2.5,
-    curva() {
-      return { pct: 96, bomba: false };
+    altura_total_m: 2.0,
+    ladrao_m: 1.9, // altura_extravasor_m (95%): liga a detecção real de extravasamento
+    modos: ["normal", "extravasando"],
+    curva(ts) {
+      // 2h: a bomba do poço enche em 20 min (62→88), consome em 1h40.
+      const f = fase(ts, 2 * H, 0.7 * H);
+      const enche = 20 / 120;
+      if (f < enche) return { pct: 62 + 26 * (f / enche), bomba: true };
+      return { pct: 88 - 26 * ((f - enche) / (1 - enche)), bomba: false };
     },
   },
 ];
@@ -100,13 +109,17 @@ function leituraDemo(res, ts, k) {
 
 // ── Cenário escolhido no admin (02/12/2026) ───────────────────────────────
 // Na reunião o Pedro escolhe, por reservatório, "normal" (a curva acima),
-// "baixo" ou "vazio" (sem água). A água NÃO salta para o alvo: desce ou sobe
+// "baixo" ou "vazio" (sem água) — ou, no poço, "extravasando" (a boia falhou,
+// a bomba não desliga e a água fica no ladrão). A água NÃO salta para o alvo: desce ou sobe
 // alguns pontos por leitura, para a síndica ver o tubo andar no celular e o
 // chamado abrir quando cruza 45% — como numa falta de água de verdade, só que
 // em minutos. Voltar para "normal" enche com a bomba ligada até reencontrar
 // a curva.
-const MODOS = ["normal", "baixo", "vazio"];
+const MODOS = ["normal", "baixo", "vazio", "extravasando"];
+const MODOS_PADRAO = ["normal", "baixo", "vazio"];
 const ALVO_MODO = { baixo: 30, vazio: 3 };
+const PCT_NO_LADRAO = 96; // 1,92 m numa caixa de 2 m com ladrão a 1,90 m
+const modosDe = (res) => res.modos || MODOS_PADRAO;
 const PASSO_DESCE = 4; // pontos por leitura (a cada 20 s no modo de transição)
 const PASSO_SOBE = 3;
 
@@ -117,7 +130,7 @@ function lerCenario(texto) {
   const out = {};
   for (const r of RESERVATORIOS) {
     const m = obj[r.device_id];
-    out[r.device_id] = MODOS.includes(m) ? m : "normal";
+    out[r.device_id] = modosDe(r).includes(m) ? m : "normal";
   }
   return out;
 }
@@ -137,6 +150,15 @@ function leituraComCenario(res, ts, k, ultimoPct, modo) {
   const curva = leituraDemo(res, ts, k);
   if (ultimoPct == null) return { ...curva, sincronizado: modo === "normal" };
 
+  if (modo === "extravasando") {
+    // Bomba ligada o tempo todo; a água sobe até o ladrão e para ali (o
+    // excesso sai pelo cano), oscilando 1 ponto.
+    if (ultimoPct < PCT_NO_LADRAO - PASSO_SOBE) {
+      return { ..._leituraEm(res, ts, k, ultimoPct + PASSO_SOBE, true), sincronizado: false };
+    }
+    return { ..._leituraEm(res, ts, k, PCT_NO_LADRAO + Math.round(ruido(ts, k)), true), sincronizado: false };
+  }
+
   const alvo = ALVO_MODO[modo];
   if (alvo == null) {
     const dif = curva.pct - ultimoPct;
@@ -152,5 +174,5 @@ function leituraComCenario(res, ts, k, ultimoPct, modo) {
 }
 
 module.exports = {
-  RESERVATORIOS, leituraDemo, leituraComCenario, lerCenario, MODOS, ADC_ZERO, ADC_POR_METRO,
+  RESERVATORIOS, leituraDemo, leituraComCenario, lerCenario, modosDe, MODOS, ADC_ZERO, ADC_POR_METRO,
 };

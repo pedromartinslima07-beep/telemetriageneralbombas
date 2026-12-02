@@ -15,7 +15,7 @@ const { gestaoOnly } = require("../middleware/gestaoOnly");
 const { masterAdminOnly } = require("../middleware/masterAdminOnly");
 const { OFFLINE_MINUTES } = require("../config");
 const { getAllConfigs, setConfig, CHAVES, getConfig, getConfigInt } = require("../services/config.service");
-const { RESERVATORIOS: DEMO_RESERVATORIOS, lerCenario: lerCenarioDemo, MODOS: DEMO_MODOS } = require("../services/demo.service");
+const { RESERVATORIOS: DEMO_RESERVATORIOS, lerCenario: lerCenarioDemo, modosDe: demoModosDe } = require("../services/demo.service");
 const { jobDemo } = require("../jobs/demo.job");
 const { checarStatusConexao } = require("../services/evolution.service");
 const { SYSTEM_PROMPT_PADRAO } = require("../services/ia.service");
@@ -754,7 +754,7 @@ async function _demoEstado() {
   const reservatorios = DEMO_RESERVATORIOS.filter((d) => porDev.has(d.device_id)).map((d) => {
     const x = porDev.get(d.device_id);
     return { device_id: d.device_id, nome: x.nome, nivel_pct: x.nivel_pct, bomba: x.bomba_ligada,
-             leitura_em: x.criado_em, modo: cenario[d.device_id] };
+             leitura_em: x.criado_em, modo: cenario[d.device_id], modos: demoModosDe(d) };
   });
   const ch = await pool.query(
     `SELECT id, titulo, status, prioridade FROM chamados
@@ -774,12 +774,13 @@ router.get("/demo", authRequired, masterAdminOnly, async (req, res) => {
   }
 });
 
-// POST /admin/demo/cenario — { device_id, modo: normal|baixo|vazio }
+// POST /admin/demo/cenario — { device_id, modo: normal|baixo|vazio|extravasando (só o poço) }
 // Grava o cenário e roda uma leitura na hora, para a água já começar a andar.
 router.post("/demo/cenario", authRequired, masterAdminOnly, async (req, res) => {
   const { device_id, modo } = req.body || {};
-  if (!DEMO_RESERVATORIOS.some((d) => d.device_id === device_id)) return res.status(400).json({ error: "Reservatório inválido" });
-  if (!DEMO_MODOS.includes(modo)) return res.status(400).json({ error: "Cenário inválido" });
+  const demoRes = DEMO_RESERVATORIOS.find((d) => d.device_id === device_id);
+  if (!demoRes) return res.status(400).json({ error: "Reservatório inválido" });
+  if (!demoModosDe(demoRes).includes(modo)) return res.status(400).json({ error: "Cenário inválido" });
   try {
     if (!(await getConfigInt("demo.condominio_id", 0))) return res.status(409).json({ error: "Não há condomínio de demonstração ligado" });
     const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));

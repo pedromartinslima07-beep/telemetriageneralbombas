@@ -9919,7 +9919,7 @@ async function _cfgSalvarOperacional() {
 // ── Condomínio de demonstração (02/12/2026) ─────────────────────────────────
 // Só aparece com demo.condominio_id ligado. Enquanto a aba Operacional está
 // aberta, relê a cada 10 s para o % andar junto com o celular da síndica.
-const _DEMO_MODOS = [["normal", "Normal"], ["baixo", "Baixo"], ["vazio", "Sem água"]];
+const _DEMO_ROTULO = { normal: "Normal", baixo: "Baixo", vazio: "Sem água", extravasando: "Extravasando" };
 let _demoTimer = null;
 
 function _cfgRenderDemo(d) {
@@ -9931,13 +9931,14 @@ function _cfgRenderDemo(d) {
   document.getElementById("cfgDemoLista").innerHTML = (d.reservatorios || []).map(r => {
     const pct = r.nivel_pct == null ? null : Number(r.nivel_pct);
     const cls = pct == null ? "" : pct < 20 ? "critico" : pct < 45 ? "baixo" : "";
-    const sub = r.bomba ? "bomba ligada" : r.modo === "normal" ? "simulação normal" : "bomba desligada";
+    const sub = r.modo === "extravasando" ? "boia travada: a bomba não desliga"
+              : r.bomba ? "bomba ligada" : r.modo === "normal" ? "simulação normal" : "bomba desligada";
     return `<div class="demo-res">
       <div class="demo-res-nome">${escapeHtml(r.nome)}<small>${sub}</small></div>
       <div class="demo-res-pct ${cls}">${pct == null ? "—" : pct + "%"}</div>
       <div class="demo-seg" role="group" aria-label="Cenário de ${escapeHtml(r.nome)}">
-        ${_DEMO_MODOS.map(([m, rot]) =>
-          `<button type="button" data-demo-dev="${escapeHtml(r.device_id)}" data-modo="${m}" class="${r.modo === m ? "is-on" : ""}" aria-pressed="${r.modo === m}">${rot}</button>`
+        ${(r.modos || ["normal", "baixo", "vazio"]).map(m =>
+          `<button type="button" data-demo-dev="${escapeHtml(r.device_id)}" data-modo="${m}" class="${r.modo === m ? "is-on" : ""}" aria-pressed="${r.modo === m}">${_DEMO_ROTULO[m] || m}</button>`
         ).join("")}
       </div>
     </div>`;

@@ -19746,3 +19746,15 @@ reescrita do painel (14/08): o código trocava o rótulo, mas nenhum clique
 estava ligado a ele. Agora baixa o período escolhido. O endereço do arquivo
 deixa de ser revogado no mesmo instante do clique (no Safari do iPhone isso
 cancelava o download). `cliente.js?v=48`.
+
+## 2026-12-02 — Demonstração: o poço que extravasa
+
+Sem migration. No condomínio de demonstração a Reserva de Incêndio virou o
+**Reservatório do Poço** (enchido pela bomba do poço, ladrão a 95%). No cartão
+do admin ele tem **Normal · Extravasando**: a bomba não desliga, a água para no
+ladrão e, pela mesma regra da telemetria (3 min com a bomba ligada), abre o
+alerta de extravasamento e o chamado de vazamento P2. `demo-reuniao.js
+--reservatorios` refaz só os reservatórios. `admin.css?v=435`,
+`admin.js?v=463`. Teste: `scripts/testes/demo-poco.test.js`.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).

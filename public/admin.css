@@ -14499,6 +14499,7 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
 .demo-seg button.is-on { background: var(--ls-sel); color: var(--ls-mar); font-weight: 600; }
 .demo-seg button.is-on[data-modo="vazio"] { background: var(--ls-ri-f); color: var(--ls-ri-t); }
 .demo-seg button.is-on[data-modo="baixo"] { background: var(--ls-at-f); color: var(--ls-at-t); }
+.demo-seg button.is-on[data-modo="extravasando"] { background: var(--ls-at-f); color: var(--ls-at-t); }
 .demo-seg button:focus-visible { outline: 2px solid var(--ls-mar-2); outline-offset: -2px; }
 #cfgDemoChamados { margin-top: 10px; }
 @media (max-width: 640px) {

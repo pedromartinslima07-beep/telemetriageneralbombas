@@ -16,6 +16,7 @@ máquina do Pedro. Criado em 02/12/2026.
 
 ```
 node scripts/demo-reuniao.js --email <e-mail> --prod   # cria/recria em produção
+node scripts/demo-reuniao.js --reservatorios --prod    # só refaz reservatórios e histórico, sem mexer na senha
 node scripts/demo-reuniao.js --orcamentos --prod       # só (re)cria os 3 orçamentos, sem mexer na senha
 node scripts/demo-reuniao.js --apagar --prod           # remove tudo depois da reunião
 ```
@@ -33,7 +34,7 @@ dias de histórico e 3 orçamentos, e grava `demo.condominio_id` na tabela
 | Caixa Superior Torre A | cheia, bomba enche a cada 4h |
 | Caixa Superior Torre B | bomba liga a cada ~90 min (aparece ligando durante a reunião) |
 | Cisterna | faixa baixa, 31–39% — é a que o painel destaca |
-| Reserva de Incêndio | parada em 96% |
+| Reservatório do Poço | a bomba do poço enche a cada 2h (62→88%); ladrão a 1,90 m (95%) — o caso do extravasamento |
 
 ## Esvaziar um reservatório ao vivo (02/12/2026)
 
@@ -52,10 +53,19 @@ com `demo.condominio_id` ligado). Cada reservatório tem **Normal · Baixo · Se
   aberto**, como na vida real: feche pela tela de chamados — dá para mostrar
   a equipe atendendo.
 
-⚠️ Fora do "Normal" o job avalia alerta; **no Normal, não**. A Cisterna vive
+**Poço → Extravasando** (só ele tem essa opção, e não tem Baixo/Sem água): a
+boia "trava", a bomba do poço fica ligada e a água sobe 3 pontos por leitura
+até o ladrão (95%), onde para. O job passa a leitura pela **mesma regra da
+telemetria** (`avaliarExtravasor`, configs `telemetria.extravasor_*`): no
+ladrão com a bomba ligada por **3 min** abre o alerta `extravasamento` e o
+chamado `[AUTO]` de **vazamento P2**. Do clique ao chamado, ~6 min. O painel
+da síndica mostra "no nível do ladrão — pode estar extravasando". De volta ao
+Normal a água desce e o alerta resolve.
+
+⚠️ Fora do "Normal" o job avalia alerta de nível; **no Normal, não**. A Cisterna vive
 entre 31% e 39% e abriria um chamado sozinha no minuto do deploy.
 
-Guardado na config `demo.cenario` (JSON `{device_id: "baixo"|"vazio"}`), lida
+Guardado na config `demo.cenario` (JSON `{device_id: "baixo"|"vazio"|"extravasando"}`), lida
 e escrita por `GET /admin/demo` e `POST /admin/demo/cenario`.
 
 ## Os 3 orçamentos
@@ -99,6 +109,7 @@ aparece como "aprovado sem nota" até o `--apagar`.
 - O `--apagar` remove orçamentos (as linhas vão em cascata) e chamados. O.S.
   criada para ele trava o `--apagar` (FK sem cascade): ele faz rollback e
   avisa, sem apagar nada pela metade.
-- Testes: `node scripts/testes/demo-cenario.test.js` (banco de teste).
+- Testes: `node scripts/testes/demo-cenario.test.js` e
+  `node scripts/testes/demo-poco.test.js` (~4 min), no banco de teste.
 
 Ver [telemetria.md](telemetria.md) e [painel-cliente.md](painel-cliente.md).
