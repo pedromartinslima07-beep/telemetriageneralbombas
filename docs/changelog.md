@@ -19629,6 +19629,8 @@ Sem código do sistema, rota nem migration. Ver
   "O painel da síndica" vira "O painel do condomínio" e as notas de fala
   deixam de falar "ela".
 - Sem valores: sai o quadro de investimento, mensalidade e prazo do slide 7.
+- O título do slide 7 deixa de ser "Vamos começar pelo seu prédio?" (soava
+  como se o prédio fosse teste) e vira "Seu prédio monitorado em quatro passos."
 
 Sem código do sistema. Ver
 [a nota da apresentação](apresentacoes/painel-sindica/README.md).
