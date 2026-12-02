@@ -19690,3 +19690,16 @@ Sem migration. Para mostrar o painel do cliente a um síndico pelo celular.
 - `offline.job.js` ignora esse condomínio.
 
 Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Lote: o número da nota chega depois da prefeitura
+
+68 dos 78 itens do primeiro lote ficaram em "aguardando a prefeitura" com a
+nota já emitida no Omie. A sincronização (`omie-faturamento.service.js`)
+copiou as notas enquanto a prefeitura ainda não tinha devolvido o número, e o
+`ON CONFLICT` de `omie_contrato_notas` não atualizava `numero_nfse`: a nota
+ficava sem número para sempre, e a conciliação (que só liga nota com número)
+nunca a ligava ao item. Agora o número é atualizado quando chega (um vazio
+não apaga um número já gravado). Testado no banco de teste: 78 números
+apagados de propósito voltaram numa sincronização. Os 68 se resolvem na
+primeira sincronização depois do deploy, sem mexer nos dados à mão. Ver
+[omie-integracao.md](modulos/omie-integracao.md).

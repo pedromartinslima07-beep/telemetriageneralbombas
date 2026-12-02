@@ -633,6 +633,8 @@ Ver [agenda.md](modulos/agenda.md).
 `omie_nfse` (PK, nCodNF), `omie_contrato` (OrdemServico.nCodigoContrato),
 `numero_nfse`, `competencia` ('AAAA-MM' da emissão), `emitida_em`, `valor`,
 `status` (cStatusNFSe; `C` = cancelada, ignorada no retrato).
+  O `numero_nfse` chega vazio enquanto a prefeitura não devolve a nota e é
+  atualizado nas cópias seguintes (vazio não apaga número já gravado).
 
 **`omie_sincronizacoes`** — `nome` (PK, `faturamento_contratos`), `ultima_em`,
 `ultimo_erro`, `detalhe` (JSONB com as contagens).

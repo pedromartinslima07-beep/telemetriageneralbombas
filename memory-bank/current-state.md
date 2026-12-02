@@ -258,7 +258,9 @@ Condomínios e na página do prédio. Plano das outras fases em
 e só então o Omie fatura (`FaturarContrato`); migration 097. **Primeiro lote
 real em 02/12/2026:** 78 contratos, R$ 58.175,16, todos faturados; a nota volta
 ao item pelo contrato e mês (a OS devolvida pelo `FaturarContrato` não é a da
-nota — corrigido no mesmo dia).
+nota — corrigido no mesmo dia). O número da nota também passou a ser
+atualizado na cópia (vinha vazio da prefeitura e não mudava mais; 68 itens
+presos em "aguardando a prefeitura").
 **Aprovado "cobrado pelo Omie" (02/12, migration 117 em prod):** o aprovado
 cobrado à mão no Omie sai da fila de sem nota ("Já cobrado" no Financeiro,
 desfazer na ficha). Os 48 de antes de 24/11 marcados em lote. Ver
