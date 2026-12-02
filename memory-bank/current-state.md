@@ -1795,9 +1795,12 @@ com APK novo. [Detalhe](../docs/modulos/ordens-servico.md#o-que-foi-feito-é-obr
 `scripts/demo-reuniao.js --prod` cria um prédio de mentira que o próprio
 servidor alimenta (config `demo.condominio_id`), sem alerta, chamado nem
 preventiva; `--apagar` remove. Desde a tarde de 02/12, o admin esvazia um
-reservatório ao vivo (Configurações → Operacional → Demonstração), o que abre
-alerta e chamado sem e-mail, e o prédio tem 3 orçamentos `DEMO-…`.
-[Detalhe](../docs/modulos/condominio-demonstracao.md).
+reservatório ao vivo (admin novo: Configurações → Operação → Demonstração), o
+que abre alerta e chamado sem e-mail, e o prédio tem 3 orçamentos `DEMO-…`.
+No fim do dia o fluxo foi revisto do clique ao painel da síndica: título
+`[AUTO]` traduzido, "Abrimos um chamado e a equipe já foi avisada", a frase do
+baixo sem "a bomba costuma repor sozinha" (recusada pelo Pedro), Cisterna em
+64–76%. [Detalhe](../docs/modulos/condominio-demonstracao.md).
 
 ### Painel do cliente: instrumento grande (02/12/2026)
 

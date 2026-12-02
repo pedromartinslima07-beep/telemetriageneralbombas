@@ -33,37 +33,54 @@ dias de histórico e 3 orçamentos, e grava `demo.condominio_id` na tabela
 |---|---|
 | Caixa Superior Torre A | cheia, bomba enche a cada 4h |
 | Caixa Superior Torre B | bomba liga a cada ~90 min (aparece ligando durante a reunião) |
-| Cisterna | faixa baixa, 31–39% — é a que o painel destaca |
+| Cisterna | estável, 64–76% (bomba de recalque, não enche sozinha) |
 | Reservatório do Poço | a bomba do poço enche a cada 2h (62→88%); ladrão a 1,90 m (95%) — o caso do extravasamento |
 
 ## Esvaziar um reservatório ao vivo (02/12/2026)
 
-No admin, **Configurações → Operacional → Demonstração** (o cartão só aparece
-com `demo.condominio_id` ligado). Cada reservatório tem **Normal · Baixo · Sem
-água**, e o botão vale na hora:
+No admin novo, **menu do usuário → Configurações → Operação → Demonstração**
+(o cartão só aparece com `demo.condominio_id` ligado, e o painel legado não o
+tem). Cada reservatório tem **Normal · Baixo · Sem água**, e o botão vale na
+hora, sem Salvar. Embaixo do nome, uma linha diz o que está acontecendo e o
+que vem a seguir ("Descendo — o chamado abre abaixo de 45%", "Alerta aberto —
+a síndica já vê", "Enchendo de volta — o alerta fecha sozinho", "No ladrão com
+a bomba ligada — o alerta abre em ~N min"), e o rodapé do cartão diz o número
+e a prioridade do chamado aberto.
 
-- **Baixo** (alvo 30%) e **Sem água** (alvo 3%): a água desce 4 pontos por
-  leitura, com leitura a cada **20 s** enquanto anda (de 80% a 45% em ~3 min,
-  a 3% em ~7 min). Ao cruzar 45% abre o alerta `nivel_baixo` e o chamado
+- **Baixo** (alvo 30%) e **Sem água** (alvo 3%): a água desce 7 pontos por
+  leitura, com leitura a cada **10 s** enquanto anda (de 80% a 45% em ~50 s,
+  a 3% em ~2 min). Ao cruzar 45% abre o alerta `nivel_baixo` e o chamado
   `[AUTO]` (P3); ao cruzar 20% vira `nivel_muito_baixo` e o chamado sobe para
   P2 — os mesmos textos e prioridades de `POST /telemetria`, **sem o e-mail**
   para a equipe. A síndica vê o tubo descer e o chamado aparecer no painel.
-- **Normal**: enche 3 pontos por leitura com a bomba ligada até reencontrar a
-  curva, e o alerta resolve (≥ 50% ou de volta na curva). O **chamado fica
+- **Normal**: enche 10 pontos por leitura com a bomba ligada até reencontrar a
+  curva (de 3% a 50% em ~50 s). Aos 25% o `nivel_muito_baixo` desce para
+  `nivel_baixo` (a mesma histerese da rota real — sem isso o painel falava em
+  "abaixo de 20%" com a caixa em 30%), e o alerta resolve com ≥ 50% ou de
+  volta na curva. O **chamado fica
   aberto**, como na vida real: feche pela tela de chamados — dá para mostrar
   a equipe atendendo.
 
 **Poço → Extravasando** (só ele tem essa opção, e não tem Baixo/Sem água): a
-boia "trava", a bomba do poço fica ligada e a água sobe 3 pontos por leitura
+boia "trava", a bomba do poço fica ligada e a água sobe 10 pontos por leitura
 até o ladrão (95%), onde para. O job passa a leitura pela **mesma regra da
 telemetria** (`avaliarExtravasor`, configs `telemetria.extravasor_*`): no
-ladrão com a bomba ligada por **3 min** abre o alerta `extravasamento` e o
-chamado `[AUTO]` de **vazamento P2**. Do clique ao chamado, ~6 min. O painel
+ladrão com a bomba ligada por **1 min** (relógio de reunião; a telemetria real usa 3) abre o alerta `extravasamento` e o
+chamado `[AUTO]` de **vazamento P2**. Do clique ao chamado, ~1,5 min. O painel
 da síndica mostra "no nível do ladrão — pode estar extravasando". De volta ao
 Normal a água desce e o alerta resolve.
 
-⚠️ Fora do "Normal" o job avalia alerta de nível; **no Normal, não**. A Cisterna vive
-entre 31% e 39% e abriria um chamado sozinha no minuto do deploy.
+⚠️ Fora do "Normal" o job avalia alerta de nível; **no Normal, não** (só
+resolve). Até 02/12 a Cisterna vivia entre 31% e 39% e abriria um chamado
+sozinha no minuto do deploy; hoje fica em 64–76%, mas a regra continua — é ela
+que garante que nenhum chamado nasce sem alguém ter clicado.
+
+**O que a síndica vê** (detalhe em [painel-cliente.md](painel-cliente.md)):
+o título `[AUTO]` do chamado chega traduzido ("Nível baixo — Caixa Superior
+Torre A", "Pode estar extravasando — Reservatório do Poço"), com a linha
+"Abrimos um chamado e a equipe já foi avisada"; quando um técnico assume,
+"Fulano está atendendo". Quando o chamado escala de P3 para P2, o título
+acompanha ("Nível muito baixo — …").
 
 Guardado na config `demo.cenario` (JSON `{device_id: "baixo"|"vazio"|"extravasando"}`), lida
 e escrita por `GET /admin/demo` e `POST /admin/demo/cenario`.

@@ -36,7 +36,11 @@ async function abrirChamadoAuto({ condominio_id, titulo, descricao, prioridade, 
     const atual = existente.rows[0];
     // 'p1'..'p4' comparam corretamente como string (mesmo prefixo, 1 dígito)
     if (prioridade < atual.prioridade) {
-      await pool.query(`UPDATE chamados SET prioridade = $1 WHERE id = $2`, [prioridade, atual.id]);
+      // O título acompanha a escalada (02/12/2026): o chamado aberto como
+      // "Nível baixo" que vira P2 por "NÍVEL MUITO BAIXO" ficava com o título
+      // velho — na fila da equipe e no painel do cliente.
+      await pool.query(`UPDATE chamados SET prioridade = $1, titulo = COALESCE($3, titulo) WHERE id = $2`,
+        [prioridade, atual.id, titulo || null]);
       registrarMudancas({
         chamadoId: atual.id,
         antes: { prioridade: atual.prioridade },

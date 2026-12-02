@@ -33,8 +33,10 @@ const { avaliarExtravasor, alturaAguaM } = require("../services/extravasor.servi
 const { LIMIARES_NIVEL } = require("../config");
 
 const INTERVALO_MS = 60_000;
-const INTERVALO_TRANSICAO_MS = 20_000; // enquanto a água anda, leitura a cada 20 s
+const INTERVALO_TRANSICAO_MS = 10_000; // enquanto a água anda, leitura a cada 10 s (o painel da síndica lê a cada 10 s)
 const RESOLVE_PCT = LIMIARES_NIVEL.baixo + 5; // mesma histerese da rota real
+const DEMO_EXTRAVASOR_MIN = 2;       // real: telemetria.extravasor_minutos (10)
+const DEMO_EXTRAVASOR_BOMBA_MIN = 1; // real: telemetria.extravasor_bomba_minutos (3)
 
 const TIPOS_NIVEL = ["nivel_baixo", "nivel_muito_baixo"];
 
@@ -51,6 +53,15 @@ async function alertasDemo(condoId, res, pct, modo, sincronizado) {
           WHERE device_id = $1 AND status = 'aberto' AND tipo = ANY($2::text[])`,
         [res.device_id, TIPOS_NIVEL]
       );
+    } else if (abertos.includes("nivel_muito_baixo") && pct >= LIMIARES_NIVEL.critico + 5) {
+      // Enchendo de volta: desce um degrau aos 25%, como a histerese da rota
+      // real. Sem isto o painel dizia "abaixo de 20%, urgência" a 30%.
+      await pool.query(
+        `UPDATE alertas SET status = 'resolvido'
+          WHERE device_id = $1 AND status = 'aberto' AND tipo = 'nivel_muito_baixo'`,
+        [res.device_id]
+      );
+      await upsertAlertaAberto(res.device_id, "nivel_baixo", `Nível baixo detectado no dispositivo ${res.device_id}`);
     }
     return;
   }
@@ -88,9 +99,12 @@ async function alertasDemo(condoId, res, pct, modo, sincronizado) {
 
 async function extravasamentoDemo(condoId, res, linha, l) {
   if (linha.altura_extravasor_m == null) return;
+  // Mesma regra, relógio de reunião: 1 min no ladrão com a bomba ligada (a
+  // telemetria real usa 3) e 2 min sem ela (real: 10). Tolerância e histerese
+  // seguem as configs de verdade.
   const cfg = {
-    minutos:      await getConfigInt("telemetria.extravasor_minutos", 10),
-    bombaMinutos: await getConfigInt("telemetria.extravasor_bomba_minutos", 3),
+    minutos:      DEMO_EXTRAVASOR_MIN,
+    bombaMinutos: DEMO_EXTRAVASOR_BOMBA_MIN,
     toleranciaCm: await getConfigInt("telemetria.extravasor_tolerancia_cm", 2),
     histereseCm:  await getConfigInt("telemetria.extravasor_histerese_cm", 3),
   };

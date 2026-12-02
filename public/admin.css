@@ -14481,11 +14481,13 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
 /* ── Demonstração (Configurações → Operacional, 02/12/2026) ─────────────── */
 .demo-lista { display: flex; flex-direction: column; margin-top: 12px; border-top: 1px solid var(--ls-fio); }
 .demo-res {
-  display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px 248px; align-items: center; gap: 14px;
   padding: 10px 0; border-bottom: 1px solid var(--ls-fio);
 }
 .demo-res-nome { min-width: 0; font-weight: 600; color: var(--ls-tinta); }
 .demo-res-nome small { display: block; font-weight: 400; color: var(--ls-muted); font-size: 12px; }
+.demo-res-nome small.aviso { color: var(--ls-at-t); font-weight: 600; }
+.demo-seg { justify-self: end; }
 .demo-res-pct { font-family: var(--ls-mono); font-size: 18px; font-weight: 600; text-align: right; color: var(--ls-tinta); }
 .demo-res-pct.baixo { color: var(--ls-at-t); }
 .demo-res-pct.critico { color: var(--ls-ri-t); }
@@ -14504,6 +14506,7 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
 #cfgDemoChamados { margin-top: 10px; }
 @media (max-width: 640px) {
   .demo-res { grid-template-columns: minmax(0, 1fr) auto; }
+  .demo-seg { justify-self: stretch; display: flex; }
   .demo-seg { grid-column: 1 / -1; }
   .demo-seg button { flex: 1; }
 }

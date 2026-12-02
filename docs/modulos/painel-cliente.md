@@ -169,6 +169,29 @@ o chamado tinha sido aberto e não davam objeto nenhum para tocar.
   Emendado numa frase corrida, porém, o título fazia a caixa quebrar em 3–4
   linhas no celular e gastava 127px em cima do botão — daí as duas linhas.
 
+### O que a síndica lê quando o sistema abre o chamado (02/12/2026)
+
+Revisado seguindo o fluxo inteiro na demonstração (caixa descendo → alerta →
+chamado → painel):
+
+- **O título `[AUTO]` nunca aparece cru.** `tituloParaCliente()` traduz "[AUTO]
+  NÍVEL MUITO BAIXO detectado no dispositivo JB-TORRE-A" para "Nível muito
+  baixo — Caixa Superior Torre A" (também "Nível baixo", "Pode estar
+  extravasando", "Sensor sem resposta"), na linha de atendimento, no histórico
+  e na ficha do chamado. Título que não casa passa como veio.
+- **Chamado aberto pelo sistema diz que a equipe já sabe:** a linha de
+  atendimento é "Abrimos um chamado e a equipe já foi avisada" (e na ficha,
+  "Aberto pelo sistema — a equipe já foi avisada"), no lugar de "aguardando
+  atendimento", que soava como fila. Com técnico designado, "Fulano está
+  atendendo".
+- ⚠️ **O apoio do baixo é "Abaixo de 45% abrimos um chamado e nossa equipe
+  atende."** A frase anterior ("a bomba costuma repor sozinha, e acompanhamos
+  de perto") foi **recusada pelo Pedro** em 02/12: dava a entender que a
+  General espera para ver se resolve sozinho. Caixa baixa = chamado aberto e
+  atendimento — não reescrever no sentido de "acompanhar".
+- Quando o chamado escala de P3 para P2, `abrirChamadoAuto` troca também o
+  título, senão o painel dizia "Nível baixo" com a caixa a 8%.
+
 ### ⚠️ No celular a AÇÃO sobe
 
 Empilhada, a coluna de texto é uma pilha, e tudo que vem antes empurra a única
@@ -260,9 +283,16 @@ tela, e é o do número grande. Baixo/crítico só tingem o valor.
 ### O ritmo (`src/services/ritmo.service.js`)
 
 `GET /cliente/status` devolve `reservatorios[].ritmo` = `{tendencia:
-'sobe'|'desce'|'estavel', delta_pts, autonomia_min, cheia_em_min}` ou `null`
-(offline, ou sem leitura suficiente). A rota busca 24 h de leituras dos
-online numa query só e a função pura faz a conta.
+'sobe'|'desce'|'estavel', delta_pts, subida_recente_pts, autonomia_min,
+cheia_em_min}` ou `null` (offline, ou sem leitura suficiente). A rota busca
+24 h de leituras dos online numa query só e a função pura faz a conta.
+
+**A virada (02/12/2026):** a tendência olha a última hora inteira, então a
+caixa que caiu de 70% a 8% e acabou de voltar a 20% com a bomba ligada ainda
+dava "Caiu 62 pontos". `subida_recente_pts` = última leitura − o **mínimo**
+dos últimos 10 min; com tendência "desce", bomba ligada e ≥ 3 pontos de
+subida, o painel diz **"Voltou a subir: a bomba está enchendo."** (e não
+estima autonomia).
 
 ⚠️ **Número de autonomia errado é pior que nenhum** — o síndico lê "dura
 cerca de 14 h" como promessa. Cada regra é um motivo para **não** mostrar:
@@ -297,8 +327,9 @@ ou vermelho é muito mais visível que o fio de 2px da coluna chata.
   análise.
 - **No baixo a água é azul; no crítico, vinho.** Abaixo de 45% mudam o
   **número**, a **palavra** e a **crista** — não a substância: água amarela
-  era imagem estranha, e abaixo de 45% a bomba costuma repor sozinha, então
-  pintar a lâmina transformaria rotina em alarme. Abaixo de 20% a lâmina
+  era imagem estranha, e entre 20% e 45% já existe chamado aberto e a equipe
+  atendendo, então pintar a lâmina somaria alarme a um caso que já está em
+  mãos. Abaixo de 20% a lâmina
   escurece para `#7a1e2c → #4a1220`, os mesmos dois valores do `.coluna-agua`
   da landing.
   ⚠️ **Isto reverte a regra "a água é sempre azul"**, que valeu de 14/08 a

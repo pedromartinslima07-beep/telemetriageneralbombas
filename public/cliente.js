@@ -294,8 +294,11 @@ function veredito(lst) {
       frase: baixos.length === 1
         ? nomeacao(baixos[0])
         : `<em>${baixos.length} reservatórios</em> estão abaixo de ${LIMIARES.baixo}%.`,
-      apoio: `Abaixo de ${LIMIARES.baixo}% a bomba costuma repor sozinha, e acompanhamos de perto.` + notaSemChamado +
-        (abertos.length ? "" : "Nossa equipe é avisada automaticamente quando o nível chega aqui."),
+      /* ⚠️ Até 02/12/2026 a frase era "a bomba costuma repor sozinha, e
+         acompanhamos de perto" — e o Pedro recusou: soava como esperar para
+         ver se resolve. A regra da casa é outra: abaixo de 45% abre chamado
+         e a equipe atende. A frase diz isso. */
+      apoio: `Abaixo de ${LIMIARES.baixo}% abrimos um chamado e nossa equipe atende.`,
       desde: ultimaLeituraTxt(lst),
     };
   }
@@ -365,12 +368,21 @@ function atendimento() {
     };
   }
   const c = abertos[0];
+  /* O chamado que o SISTEMA abriu (título [AUTO]) diz quem agiu: a síndica
+     não pediu nada, então "aguardando atendimento" soava como se alguém
+     precisasse fazer algo. A frase não promete ligação nem prazo — só o que
+     é verdade: o chamado existe e a equipe tem ele na fila (02/12/2026). */
+  const automatico = /^\[AUTO\]/i.test(String(c.titulo || ""));
   const titulo = (c.status === "em_atendimento" && c.tecnico_nome)
     ? `${esc(c.tecnico_nome)} está atendendo`
-    : "Chamado aberto, aguardando atendimento";
+    : c.status === "em_atendimento"
+      ? "Nossa equipe está atendendo"
+      : automatico
+        ? "Abrimos um chamado e a equipe já foi avisada"
+        : "Chamado aberto, aguardando atendimento";
   return {
     titulo,
-    sub: `Nº ${c.id}${c.titulo ? ` — ${esc(c.titulo)}` : ""}`,
+    sub: `Nº ${c.id}${c.titulo ? ` — ${esc(tituloParaCliente(c.titulo))}` : ""}`,
     id: c.id,
   };
 }
@@ -469,6 +481,11 @@ function ritmoHTML(r) {
   if (!x) return "";
   const d = Math.abs(x.delta_pts);
   const pts = `${d} ponto${d === 1 ? "" : "s"}`;
+  // A hora caiu, mas os últimos 10 min sobem com a bomba: a virada é o que
+  // importa agora ("Caiu 62 pontos" com a bomba já enchendo confundia).
+  if (x.tendencia === "desce" && r.bomba && (x.subida_recente_pts ?? 0) >= 3) {
+    return `<p class="ritmo">Voltou a subir: a bomba está enchendo.</p>`;
+  }
   let txt = x.tendencia === "desce" ? `Caiu ${pts} na última hora.`
           : x.tendencia === "sobe"  ? (r.bomba ? "Subindo, a bomba está enchendo." : `Subiu ${pts} na última hora.`)
           : "Estável na última hora.";
@@ -637,6 +654,27 @@ function nomeDoDevice(deviceId) {
   return reservatorios().find(r => r.device_id === deviceId)?.nome || "um reservatório";
 }
 
+/* O título do chamado como a síndica deve ler (02/12/2026). O chamado
+   automático nasce com o título da EQUIPE — "[AUTO] NÍVEL MUITO BAIXO
+   detectado no dispositivo JB-TORRE-A" —, que é o que o admin precisa ver na
+   fila. Para o cliente, o marcador, as maiúsculas e o código do aparelho são
+   ruído: vira "Nível muito baixo na Caixa Superior Torre A". Título que não
+   casa com nenhum padrão (chamado aberto pela pessoa) passa como está. */
+function tituloParaCliente(titulo) {
+  const t = String(titulo || "").trim();
+  if (!/^\[AUTO\]/i.test(t)) return t;
+  const corpo = t.replace(/^\[AUTO\]\s*/i, "");
+  const dev = (corpo.match(/dispositivo\s+(\S+)\s*$/i) || [])[1];
+  const nome = dev ? nomeDoDevice(dev) : null;
+  const no = nome ? ` — ${nome}` : "";
+  if (/muito baixo/i.test(corpo))      return `Nível muito baixo${no}`;
+  if (/nível baixo/i.test(corpo))      return `Nível baixo${no}`;
+  if (/extravasamento/i.test(corpo))   return `Pode estar extravasando${no}`;
+  const off = corpo.match(/^dispositivo offline:\s*(.+?)(\s*\([^)]*\))?$/i);
+  if (off) return `Sensor sem resposta — ${off[1]}`;
+  return corpo;
+}
+
 function eventoDeAlerta(a) {
   const nome = esc(nomeDoDevice(a.device_id));
   if (a.tipo === "nivel_muito_baixo") {
@@ -665,7 +703,7 @@ function montarEventos() {
   }
 
   for (const c of _chamados) {
-    const ref = `Chamado nº ${c.id}${c.titulo ? ` — ${esc(c.titulo)}` : ""}`;
+    const ref = `Chamado nº ${c.id}${c.titulo ? ` — ${esc(tituloParaCliente(c.titulo))}` : ""}`;
 
     if (c.criado_em) {
       ev.push({ ts: c.criado_em, tom: "", oque: "Um chamado foi aberto", sub: ref, chamado: c.id });
@@ -952,7 +990,7 @@ function passosDoChamado(ch) {
 
 function renderChamado(ch, msgs) {
   $("fChamadoId").textContent = `Chamado nº ${ch.id} · ${new Date(ch.criado_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "long" })}`;
-  $("fChamadoT").textContent = ch.titulo || "Atendimento";
+  $("fChamadoT").textContent = tituloParaCliente(ch.titulo) || "Atendimento";
 
   // ⚠️ "CANCELADO" É PALAVRA DA EQUIPE, NÃO DO SÍNDICO (04/09/2026,
   // migration 083). Para quem pediu ajuda, o que importa é que ninguém vai
@@ -965,7 +1003,9 @@ function renderChamado(ch, msgs) {
     ? (ch.os_finalizada_em ? "Concluído e assinado" : "Concluído")
     : ch.status === "em_atendimento"
       ? `Em atendimento${ch.tecnico_nome ? " — " + esc(ch.tecnico_nome) : ""}`
-      : "Aberto, aguardando atendimento";
+      : /^\[AUTO\]/i.test(String(ch.titulo || ""))
+        ? "Aberto pelo sistema — a equipe já foi avisada"
+        : "Aberto, aguardando atendimento";
   // ⚠️ ponto azul, não âmbar: âmbar neste sistema significa ATENÇÃO, e
   // chamado em curso não é alarme. O painel já errou isso uma vez pintando
   // "Em atendimento" de vermelho.

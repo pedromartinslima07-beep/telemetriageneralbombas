@@ -741,7 +741,12 @@ async function _demoEstado() {
   if (!c.rows.length) return { ativo: false };
   const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));
   const r = await pool.query(
-    `SELECT r.device_id, r.nome, l.nivel_pct, l.bomba_ligada, l.criado_em
+    `SELECT r.device_id, r.nome, l.nivel_pct, l.bomba_ligada, l.criado_em, r.extravasor_bomba_desde,
+            (SELECT a.tipo FROM alertas a
+              WHERE a.device_id = r.device_id AND a.status = 'aberto'
+                AND a.tipo IN ('extravasamento','nivel_muito_baixo','nivel_baixo')
+              ORDER BY CASE a.tipo WHEN 'extravasamento' THEN 0 WHEN 'nivel_muito_baixo' THEN 1 ELSE 2 END
+              LIMIT 1) AS alerta
        FROM reservatorios r
        LEFT JOIN LATERAL (
          SELECT nivel_pct, bomba_ligada, criado_em FROM leituras
@@ -754,7 +759,8 @@ async function _demoEstado() {
   const reservatorios = DEMO_RESERVATORIOS.filter((d) => porDev.has(d.device_id)).map((d) => {
     const x = porDev.get(d.device_id);
     return { device_id: d.device_id, nome: x.nome, nivel_pct: x.nivel_pct, bomba: x.bomba_ligada,
-             leitura_em: x.criado_em, modo: cenario[d.device_id], modos: demoModosDe(d) };
+             leitura_em: x.criado_em, modo: cenario[d.device_id], modos: demoModosDe(d),
+             alerta: x.alerta, extravasor_bomba_desde: x.extravasor_bomba_desde };
   });
   const ch = await pool.query(
     `SELECT id, titulo, status, prioridade FROM chamados

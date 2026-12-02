@@ -19,6 +19,7 @@ const RITMO_MIN_PTS_H = 1;      // queda mais lenta que 1 pt/h não vira autonom
 const AUTONOMIA_MAX_MIN = 48 * 60;
 const SALTO_PTS = 4;            // subida entre leituras vizinhas = reposição no meio
 const CHEIA_FOLGA_PTS = 5;
+const RECENTE_MIN = 10;
 
 // Regressão linear simples: inclinação em pontos percentuais por hora.
 function inclinacaoPtsHora(pts) {
@@ -38,7 +39,8 @@ function inclinacaoPtsHora(pts) {
  *        das últimas 24 h, em ordem crescente de tempo
  * @param {{ agora?: number }} [opts]
  * @returns {null | { tendencia: 'sobe'|'desce'|'estavel', delta_pts: number,
- *                    autonomia_min: number|null, cheia_em_min: number|null }}
+ *                    autonomia_min: number|null, cheia_em_min: number|null,
+ *                    subida_recente_pts: number }}
  */
 function calcularRitmo(leituras, { agora = Date.now() } = {}) {
   if (!Array.isArray(leituras) || leituras.length < MIN_PONTOS) return null;
@@ -91,7 +93,16 @@ function calcularRitmo(leituras, { agora = Date.now() } = {}) {
     }
   }
 
-  return { tendencia, delta_pts: delta, autonomia_min, cheia_em_min };
+  // A virada recente (02/12/2026): a hora inteira pode dizer "caiu 60
+  // pontos" com a bomba já enchendo há 5 min. `subida_recente_pts` é quanto
+  // subiu desde o ponto mais baixo dos últimos 10 min — o painel usa para
+  // dizer "voltou a subir". (Comparar com o começo dos 10 min não serve: a
+  // descida antes do fundo engole a subida.)
+  const ultimos = janela.filter(p => p.t >= ultimo.t - RECENTE_MIN * 60e3);
+  const fundo = Math.min(...ultimos.map(p => p.v));
+  const subida_recente_pts = Math.round(ultimo.v - fundo);
+
+  return { tendencia, delta_pts: delta, autonomia_min, cheia_em_min, subida_recente_pts };
 }
 
 module.exports = { calcularRitmo };

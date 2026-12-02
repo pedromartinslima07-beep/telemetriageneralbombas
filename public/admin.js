@@ -9931,10 +9931,9 @@ function _cfgRenderDemo(d) {
   document.getElementById("cfgDemoLista").innerHTML = (d.reservatorios || []).map(r => {
     const pct = r.nivel_pct == null ? null : Number(r.nivel_pct);
     const cls = pct == null ? "" : pct < 20 ? "critico" : pct < 45 ? "baixo" : "";
-    const sub = r.modo === "extravasando" ? "boia travada: a bomba não desliga"
-              : r.bomba ? "bomba ligada" : r.modo === "normal" ? "simulação normal" : "bomba desligada";
+    const sub = _demoSituacao(r, pct);
     return `<div class="demo-res">
-      <div class="demo-res-nome">${escapeHtml(r.nome)}<small>${sub}</small></div>
+      <div class="demo-res-nome">${escapeHtml(r.nome)}<small class="${sub.tom}">${sub.txt}</small></div>
       <div class="demo-res-pct ${cls}">${pct == null ? "—" : pct + "%"}</div>
       <div class="demo-seg" role="group" aria-label="Cenário de ${escapeHtml(r.nome)}">
         ${(r.modos || ["normal", "baixo", "vazio"]).map(m =>
@@ -9944,9 +9943,32 @@ function _cfgRenderDemo(d) {
     </div>`;
   }).join("");
   const ch = d.chamados || [];
+  const stTxt = { aberto: "aguardando atendimento", em_atendimento: "em atendimento" };
   document.getElementById("cfgDemoChamados").textContent = ch.length
-    ? `Chamado aberto no condomínio: ${ch.map(c => "Nº " + c.id + " (" + c.status + ")").join(", ")}. Feche pela tela de chamados quando terminar.`
+    ? `Chamado aberto: ${ch.map(c => `nº ${c.id} (${String(c.prioridade || "").toUpperCase()}, ${stTxt[c.status] || c.status})`).join(", ")}. ` +
+      "A síndica vê no painel dela. Pôr em atendimento com um técnico mostra \"Fulano está atendendo\"; feche pela tela de Atendimento quando terminar."
     : "Nenhum chamado aberto no condomínio.";
+}
+
+// O que está acontecendo e o que vem a seguir, em uma linha por reservatório
+// — para o Pedro saber, no meio da reunião, quanto falta para o chamado abrir.
+function _demoSituacao(r, pct) {
+  const a = r.alerta;
+  if (a === "extravasamento") return { tom: "aviso", txt: "Alerta de extravasamento aberto — a síndica já vê no painel" };
+  if (a === "nivel_muito_baixo") return { tom: "aviso", txt: r.modo === "normal" ? "Enchendo de volta — o alerta fecha sozinho" : "Alerta urgente aberto (abaixo de 20%) — a síndica já vê" };
+  if (a === "nivel_baixo") return { tom: "aviso", txt: r.modo === "normal" ? "Enchendo de volta — o alerta fecha sozinho" : "Alerta aberto (abaixo de 45%) — a síndica já vê" };
+  if (r.modo === "extravasando") {
+    if (pct != null && pct >= 94) {
+      const seg = r.extravasor_bomba_desde ? Math.round((Date.now() - new Date(r.extravasor_bomba_desde)) / 1000) : 0;
+      const falta = Math.max(0, 60 - seg); // a demonstração abre com 1 min no ladrão (DEMO_EXTRAVASOR_BOMBA_MIN)
+      return { tom: "", txt: falta > 0 ? `No ladrão com a bomba ligada — o alerta abre em ~${falta} s` : "No ladrão — o alerta abre na próxima leitura" };
+    }
+    return { tom: "", txt: "Boia travada: subindo até o ladrão (95%)" };
+  }
+  if (r.modo === "vazio" || r.modo === "baixo") {
+    return { tom: "", txt: pct != null && pct >= 45 ? "Descendo — o chamado abre abaixo de 45%" : `Descendo até ${r.modo === "vazio" ? "3%" : "30%"}` };
+  }
+  return { tom: "", txt: r.bomba ? "Normal · bomba ligada" : "Normal" };
 }
 
 async function _cfgCarregarDemo() {
@@ -9963,6 +9985,14 @@ async function _cfgCarregarDemo() {
 }
 
 async function _cfgMudarCenarioDemo(device_id, modo) {
+  // Acende o botão na hora: o servidor ainda grava a primeira leitura antes
+  // de responder (alguns segundos), e sem isto o clique parecia não pegar.
+  document.querySelectorAll(`[data-demo-dev="${CSS.escape(device_id)}"]`).forEach(b => {
+    const on = b.dataset.modo === modo;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  _cfgMostrarMsg("cfgDemoMsg", "Aplicando…", "");
   try {
     const r = await fetch("/admin/demo/cenario", {
       method: "POST",
@@ -9972,7 +10002,7 @@ async function _cfgMudarCenarioDemo(device_id, modo) {
     const d = await r.json();
     if (!r.ok) return _cfgMostrarMsg("cfgDemoMsg", d.error || "Erro ao mudar", "err");
     _cfgRenderDemo(d);
-    _cfgMostrarMsg("cfgDemoMsg", "Cenário aplicado", "ok");
+    _cfgMostrarMsg("cfgDemoMsg", "Aplicado. O painel da síndica atualiza em até 10 segundos.", "ok");
     _cfgCarregarDemo();
   } catch (e) {
     _cfgMostrarMsg("cfgDemoMsg", "Erro de conexão", "err");

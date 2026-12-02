@@ -23,11 +23,11 @@ const ok = (nome, cond, extra = "") => r.push([nome + (extra ? ` (${extra})` : "
   const res = RESERVATORIOS[0];
   const ts = Date.UTC(2026, 11, 2, 15);
   let l = leituraComCenario(res, ts, 0, 80, "vazio");
-  ok("vazio: desce 4 pontos por leitura, bomba desligada", l.pct === 76 && l.bomba === false && !l.sincronizado);
+  ok("vazio: desce 7 pontos por leitura, bomba desligada", l.pct === 73 && l.bomba === false && !l.sincronizado);
   l = leituraComCenario(res, ts, 0, 5, "vazio");
   ok("vazio: para perto de 3%", l.pct >= 2 && l.pct <= 4);
   l = leituraComCenario(res, ts, 0, 10, "normal");
-  ok("normal abaixo da curva: enche com a bomba ligada", l.pct === 13 && l.bomba === true && !l.sincronizado);
+  ok("normal abaixo da curva: enche com a bomba ligada", l.pct === 20 && l.bomba === true && !l.sincronizado);
   l = leituraComCenario(res, ts, 0, 33, "baixo");
   ok("baixo: fica perto de 30%", l.pct >= 29 && l.pct <= 31);
 }

@@ -61,6 +61,10 @@ const calc = (l) => calcularRitmo(l, { agora });
 
   x = calc(serie(60, 10, m => 40 + (60 - m) / 5));
   ok("subindo sem bomba ligada: sem 'cheia em'", x && x.tendencia === "sobe" && x.cheia_em_min === null);
+  // virada: caiu de 90 a 12 e a bomba enche há 3 min — a hora diz "desce",
+  // mas subida_recente_pts mostra que voltou a subir (02/12/2026)
+  x = calc(serie(60, 1, m => (m > 8 ? 90 - (60 - m) * 1.5 : m > 3 ? 12 : 12 + (3 - m) * 6), m => m <= 3));
+  ok("virada: a hora desce mas subiu desde o fundo", x && x.tendencia === "desce" && x.subida_recente_pts >= 15, JSON.stringify(x));
 }
 
 // ── 2. A rota de verdade ──────────────────────────────────────────────────

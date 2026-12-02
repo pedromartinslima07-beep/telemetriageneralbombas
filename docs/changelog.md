@@ -19758,3 +19758,31 @@ alerta de extravasamento e o chamado de vazamento P2. `demo-reuniao.js
 `admin.js?v=463`. Teste: `scripts/testes/demo-poco.test.js`.
 
 Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Demonstração revista do clique ao painel da síndica
+
+Sem migration. Seguindo o fluxo inteiro (admin esvazia a caixa → alerta →
+chamado → painel do cliente) e corrigindo o que confundia:
+
+- **Painel do cliente** (`cliente.js?v=53`): título `[AUTO]` traduzido
+  (`tituloParaCliente`: "Nível baixo — Caixa Superior Torre A"); chamado do
+  sistema diz "Abrimos um chamado e a equipe já foi avisada"; o apoio do baixo
+  virou "Abaixo de 45% abrimos um chamado e nossa equipe atende" (a frase "a
+  bomba costuma repor sozinha" foi recusada); "Voltou a subir: a bomba está
+  enchendo" no lugar de "Caiu 62 pontos" quando a caixa já está enchendo de
+  volta (`ritmo.subida_recente_pts`, últimos 10 min).
+- **Chamado automático que escala** de P3 para P2 troca também o título
+  (`abrirChamadoAuto`).
+- **Demonstração:** enchendo de volta, o `nivel_muito_baixo` desce para
+  `nivel_baixo` aos 25%; tudo anda mais rápido para caber na reunião (leitura a cada 10 s, desce 7 e sobe 10 pontos por leitura, extravasamento com 1 min no ladrão: do clique ao chamado em menos de 1,5 min); a
+  Cisterna fica em 64–76% (não mais 31–39%, que punha "abaixo de 45%" no
+  painel de quem não clicou nada). Rodar `demo-reuniao.js --reservatorios
+  --prod` depois do deploy para a curva nova valer em produção.
+- **Cartão do admin** (`admin.css?v=436`, `admin.js?v=465`): cada
+  reservatório diz o que está acontecendo e o que vem a seguir; o botão muda
+  na hora e confirma "Aplicado"; o rodapé dá número e prioridade do chamado.
+  `GET /admin/demo` devolve `alerta` e `extravasor_bomba_desde` por
+  reservatório.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md) e
+[painel-cliente.md](modulos/painel-cliente.md).

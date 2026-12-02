@@ -64,9 +64,13 @@ const RESERVATORIOS = [
     tipo: "inferior",
     altura_total_m: 3.0,
     curva(ts) {
-      // Entrada da rua não dá conta: faixa baixa, 31–39%, seguindo o dia.
+      // Enchida pela rua: 64–76%, seguindo o consumo do dia. Até 02/12/2026
+      // ficava em 31–39% (abaixo dos 45%) e virava a manchete do painel o
+      // tempo todo — o alerta que o Pedro gera no admin ficava escondido
+      // atrás dela. Agora o prédio nasce "abastecido" e o problema da
+      // reunião é o que vira manchete.
       const dia = Math.sin(((horaSP(ts) - 3) / 24) * 2 * Math.PI);
-      return { pct: 35 + 4 * dia, bomba: false };
+      return { pct: 70 + 6 * dia, bomba: false };
     },
   },
   {
@@ -120,8 +124,8 @@ const MODOS_PADRAO = ["normal", "baixo", "vazio"];
 const ALVO_MODO = { baixo: 30, vazio: 3 };
 const PCT_NO_LADRAO = 96; // 1,92 m numa caixa de 2 m com ladrão a 1,90 m
 const modosDe = (res) => res.modos || MODOS_PADRAO;
-const PASSO_DESCE = 4; // pontos por leitura (a cada 20 s no modo de transição)
-const PASSO_SOBE = 3;
+const PASSO_DESCE = 7; // pontos por leitura (a cada 10 s no modo de transição): 80% → 45% em ~50 s
+const PASSO_SOBE = 10; // a bomba enche mais rápido do que o consumo esvazia (02/12: era 3, ~10 min para voltar; a reunião pede menos de 1 min)
 
 // "demo.cenario" é JSON {device_id: modo}. Qualquer coisa inválida = normal.
 function lerCenario(texto) {

@@ -60,10 +60,10 @@ const espera = (ms) => new Promise((res) => setTimeout(res, ms));
       const u = (await pool.query("SELECT nivel_pct, bomba_ligada FROM leituras WHERE device_id = $1 ORDER BY criado_em DESC LIMIT 1", [DEV])).rows[0];
       if (!chegouNoLadrao && u.nivel_pct >= 94) chegouNoLadrao = Date.now();
       if (await alerta()) { abriu = Date.now(); break; }
-      await espera(15_000);
+      await espera(10_000);
     }
     ok("a água subiu até o ladrão com a bomba ligada", !!chegouNoLadrao);
-    ok("abriu o alerta de extravasamento depois de ~3 min no ladrão", abriu && (abriu - chegouNoLadrao) >= 2.5 * 60e3,
+    ok("abriu o alerta de extravasamento depois de ~1 min no ladrão", abriu && (abriu - chegouNoLadrao) >= 45e3,
       abriu ? `${Math.round((abriu - chegouNoLadrao) / 1000)} s no ladrão` : "não abriu");
     const ch = await chamado();
     ok("chamado [AUTO] de vazamento P2", ch && ch.prioridade === "p2", ch?.titulo);
