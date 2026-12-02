@@ -68,6 +68,10 @@ Como cada coisa funciona ponta a ponta. Índice em [`modulos/README.md`](docs/mo
 - [`painel-novo.md`](docs/modulos/painel-novo.md) — o painel novo e a emissão pelo Omie só para os e-mails da `PAINEL_NOVO`; os outros logins veem a cópia congelada do admin de antes `#fluxo`
 - [`painel-operador.md`](docs/modulos/painel-operador.md) — painel do turno: a fila ordenada pelo SLA que estoura primeiro, com a evidência dentro do item `#fluxo`
 
+## 🎤 Apresentações (`docs/apresentacoes/`)
+
+- [`painel-sindica`](docs/apresentacoes/painel-sindica/README.md) — 7 slides comerciais sobre o painel do cliente, com telas reais do banco de teste `#doc/apresentacao`
+
 ## ⚙️ Convenções
 
 - [`CLAUDE.md`](CLAUDE.md) — fluxo de trabalho, cache em 3 camadas, pegadinhas

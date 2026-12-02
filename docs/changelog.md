@@ -19604,3 +19604,18 @@ Sem rota nova nem migration. Conferido no navegador (banco de teste): 1900,
 da Agenda abre o formulário no Turno. Ver
 [Painel do cliente](modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
 e [Painel do operador](modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).
+
+## 2026-12-01 — Apresentação do painel para síndicos
+
+Apresentação comercial de 7 slides em `docs/apresentacoes/painel-sindica/`,
+centrada no painel do cliente, com telas reais tiradas do banco de teste
+(condomínio DEMO "Residencial Aurora"): painel normal no celular e no
+computador, painel em alerta e o histórico com o relatório em PDF.
+- `deck/`: a fonte dos slides; `apresentacao.html` é gerado por
+  `node scripts/montar-apresentacao.js` e abre direto no navegador.
+- Campos entre colchetes (condomínio, data, valores) ficam para preencher:
+  preço e termos do piloto não estão definidos no
+  [PRODUCT.md](../PRODUCT.md).
+
+Sem código do sistema, rota nem migration. Ver
+[a nota da apresentação](apresentacoes/painel-sindica/README.md).

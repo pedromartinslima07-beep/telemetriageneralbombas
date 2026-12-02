@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitoramento de água — General</title>
+<!-- Gerado a partir de deck/ — não editar à mão. Ver README.md desta pasta. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Martian+Mono:wght@400;500&display=swap">
+<style>* { margin: 0 }
+html { background: #02061a; }
+body { font: 32px/1.2 sans-serif; margin: 0; padding: 24px 0; }
+body > section { width: 1920px; height: 1080px; overflow: hidden; box-sizing: border-box; position: relative; isolation: isolate; margin: 0 auto 32px; transform-origin: top left; }
+aside { display: none !important }
+x-shape, x-icon { display: block }
+table { border-collapse: separate; border-spacing: 0; }
+th, td { padding: .35em .6em; text-align: left; }</style>
+<style>:root {
+  --mar9: #030a26;
+  --mar8: #050f38;
+  --mar7: #071b5c;
+  --mar5: #1a3a9e;
+  --am: #fbb329;
+  --am-es: #d99411;
+  --papel: #f4f1e8;
+  --papel2: #e3ddcc;
+  --branco: #fdfcf8;
+  --tinta: #061033;
+  --tinta2: #414f74;
+  --claro: #f3f1ea;
+  --claro2: #b9c3e0;
+  --critico: #e8563a;
+}
+
+body { font-family: 'Archivo', Arial, sans-serif; color: var(--claro); }
+
+/* ── slide: escuro é o padrão, como o produto ── */
+section {
+  box-sizing: border-box;
+  padding: 128px 128px 160px;
+  background: linear-gradient(168deg, #071b5c 0%, #030a26 78%);
+  color: var(--claro);
+  display: flex;
+  flex-direction: column;
+  counter-increment: page;
+  font-family: 'Archivo', Arial, sans-serif;
+}
+section.claro { background: var(--papel); color: var(--tinta); }
+section.amarelo { background: var(--am); color: var(--tinta); }
+section.cheio { padding: 128px; }
+
+/* ── tipografia: 96 / 72 / 44 / 32 / 24 ── */
+.olho {
+  font-family: 'Martian Mono', 'Courier New', monospace;
+  font-size: 24px; font-weight: 500; letter-spacing: 3px;
+  text-transform: uppercase; color: var(--am); margin: 0 0 28px;
+}
+.claro .olho { color: var(--mar5); }
+.amarelo .olho { color: var(--mar7); }
+h1 { font-size: 96px; font-weight: 800; font-stretch: 118%; line-height: 1.0; letter-spacing: -2px; margin: 0; }
+h2 { font-size: 72px; font-weight: 800; font-stretch: 112%; line-height: 1.04; letter-spacing: -1.5px; margin: 0; }
+h3 { font-size: 36px; font-weight: 700; line-height: 1.2; margin: 0; }
+p { font-size: 28px; line-height: 1.4; margin: 0; }
+.lead { font-size: 32px; line-height: 1.4; color: var(--claro2); }
+.claro .lead { color: var(--tinta2); }
+.am { color: var(--am); }
+.claro .am { color: var(--mar5); }
+
+/* ── rodapé ── */
+.rodape {
+  position: absolute; left: 128px; bottom: 64px; width: 1664px;
+  display: flex; justify-content: space-between;
+}
+.rodape p { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--claro2); }
+.claro .rodape p, .amarelo .rodape p { color: var(--tinta2); }
+.pg::after { content: counter(page); }
+
+/* ── marcas da Chapa ── */
+.engrenagem { position: absolute; left: 1180px; top: -140px; width: 900px; height: 900px; opacity: 0.3; }
+.amarelo .engrenagem { opacity: 0.1; }
+.faixa {
+  position: absolute; left: 0; bottom: 0; width: 1920px; height: 18px;
+  background: repeating-linear-gradient(115deg, #fbb329 0px, #fbb329 36px, transparent 36px, transparent 64px);
+}
+.canto { position: absolute; left: -2px; top: -2px; width: 48px; height: 48px; }
+
+/* ── movimento ── */
+@keyframes sobe { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes entra { from { opacity: 0; transform: translateX(48px); } to { opacity: 1; transform: translateX(0); } }
+.a { animation: sobe 650ms cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+.e { animation: entra 800ms cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * 110ms); }
+
+/* ── telas reais ── */
+.cel { position: relative; width: 360px; background: #02061a; border: 3px solid #1a3a9e; border-radius: 52px; padding: 12px; box-sizing: border-box; }
+.cel-img { width: 330px; height: 714px; border-radius: 44px; object-fit: cover; }
+.janela { position: relative; background: #02061a; border: 2px solid #1a3a9e; display: flex; flex-direction: column; }
+.janela-barra { height: 40px; display: flex; gap: 10px; align-items: center; padding: 0 20px; }
+.ponto { width: 12px; height: 12px; border-radius: 6px; background: #414f74; }
+.legenda { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--claro2); }
+.claro .legenda { color: var(--tinta2); }
+
+/* ── capa ── */
+.capa-grid { display: flex; gap: 96px; align-items: center; flex: 1; }
+.capa-txt { flex: 1; display: flex; flex-direction: column; }
+.capa-logo { width: 330px; height: 110px; object-fit: contain; margin-bottom: 72px; }
+.capa-para { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); margin-top: 56px; }
+.capa-cel { display: flex; flex-direction: column; align-items: center; gap: 0; }
+
+/* ── frase de efeito ── */
+.efeito { font-size: 96px; font-weight: 800; font-stretch: 118%; line-height: 1.04; letter-spacing: -2px; max-width: 1560px; }
+.mudancas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; margin-top: auto; }
+.mudanca { border-top: 5px solid var(--tinta); padding-top: 24px; }
+.mudanca-tx { font-size: 32px; line-height: 1.35; font-weight: 600; }
+
+/* ── cartões ── */
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 72px; }
+.card { position: relative; background: rgba(26,58,158,0.28); border: 2px solid #1a3a9e; border-top: 6px solid #fbb329; padding: 48px 44px; display: flex; flex-direction: column; gap: 22px; }
+.claro .card { background: var(--branco); border: 2px solid var(--papel2); border-top: 6px solid #fbb329; }
+.card x-icon { width: 64px; height: 64px; color: #fbb329; }
+.claro .card x-icon { color: #1a3a9e; }
+.card-num { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); }
+.claro .card-num { color: var(--mar5); }
+.card-tx { font-size: 28px; line-height: 1.4; color: var(--claro2); }
+.claro .card-tx { color: var(--tinta2); }
+
+/* ── fluxo ── */
+.fluxo { display: flex; align-items: stretch; margin-top: 80px; }
+.passo { flex: 1; background: var(--branco); border: 2px solid var(--papel2); border-top: 6px solid var(--mar5); padding: 32px 26px; display: flex; flex-direction: column; gap: 14px; }
+.passo.fim { border-top-color: var(--am); background: var(--mar7); border-color: var(--mar7); color: var(--claro); }
+.passo-n { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--mar5); }
+.passo.fim .passo-n { color: var(--am); }
+.passo h3 { font-size: 32px; }
+.passo-tx { font-size: 24px; line-height: 1.4; color: var(--tinta2); }
+.passo.fim .passo-tx { color: var(--claro2); }
+.seta { width: 72px; display: flex; align-items: center; justify-content: center; }
+.seta x-shape { width: 44px; height: 24px; background: #d99411; }
+.nota { margin-top: auto; border-left: 8px solid var(--am); padding: 8px 0 8px 32px; font-size: 32px; line-height: 1.4; }
+
+/* ── texto + tela ── */
+.lado-a-lado { display: flex; gap: 72px; flex: 1; align-items: center; }
+.col-tx { flex: 1; display: flex; flex-direction: column; }
+.col-tela { display: flex; flex-direction: column; gap: 18px; }
+.itens { display: flex; flex-direction: column; gap: 32px; margin-top: 48px; }
+.item { border-left: 6px solid var(--am); padding-left: 28px; display: flex; flex-direction: column; gap: 6px; }
+.item h3 { font-size: 32px; }
+.item-tx { font-size: 26px; line-height: 1.4; color: var(--claro2); }
+.claro .item-tx { color: var(--tinta2); }
+
+/* ── foto sangrando ── */
+.foto-sangra { position: absolute; left: 1120px; top: 0; width: 800px; height: 1080px; object-fit: cover; }
+.foto-tarja { position: absolute; left: 1120px; top: 0; width: 12px; height: 1080px; background: #fbb329; }
+.col-foto { width: 880px; display: flex; flex-direction: column; }
+
+/* ── boia ── */
+.par { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 64px; }
+.lado { background: rgba(26,58,158,0.28); border: 2px solid #1a3a9e; border-top: 6px solid #fbb329; padding: 48px; display: flex; flex-direction: column; gap: 20px; }
+.lado h3 { font-size: 44px; font-stretch: 112%; font-weight: 800; color: var(--claro); }
+.lado-tx { font-size: 30px; line-height: 1.4; color: var(--claro2); }
+.fecho { margin-top: auto; font-size: 44px; font-weight: 800; font-stretch: 112%; line-height: 1.2; color: var(--am); }
+
+/* ── estados ── */
+.estados { display: flex; flex-direction: column; margin-top: 40px; }
+.estado { display: flex; gap: 24px; align-items: flex-start; padding: 16px 0; border-top: 2px solid rgba(185,195,224,0.22); }
+.chip { width: 26px; height: 26px; flex: none; margin-top: 6px; }
+.chip-normal { background: #4f7bff; }
+.chip-baixo { background: #fbb329; }
+.chip-critico { background: #e8563a; }
+.chip-offline { background: #9aa3b8; }
+.chip-ladrao { background: #7cc6e8; }
+.estado-tx { display: flex; flex-direction: column; gap: 2px; }
+.estado h3 { font-size: 30px; }
+.estado-desc { font-size: 24px; line-height: 1.35; color: var(--claro2); }
+
+/* ── do aviso ao técnico ── */
+.linhas { display: flex; gap: 96px; margin-top: 56px; flex: 1; }
+.tempo { flex: 1; display: flex; flex-direction: column; gap: 36px; }
+.etapa { display: flex; gap: 28px; align-items: flex-start; }
+.bola { width: 64px; height: 64px; flex: none; background: var(--am); display: flex; align-items: center; justify-content: center; }
+.bola-n { font-size: 30px; font-weight: 800; color: var(--tinta); }
+.etapa-tx { display: flex; flex-direction: column; gap: 6px; }
+.etapa h3 { font-size: 34px; }
+.etapa-desc { font-size: 26px; line-height: 1.4; color: var(--tinta2); }
+.prazos { width: 720px; display: flex; flex-direction: column; gap: 20px; }
+.prazos table { font-size: 26px; color: var(--tinta); width: 720px; }
+.prazos tr.cab { background: var(--mar7); color: var(--claro); }
+.prazos tr.p1 { background: #fde9c0; }
+.prazos-tit { font-size: 32px; font-weight: 700; }
+
+/* ── números ── */
+.numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; margin-top: auto; }
+.numero { border-top: 5px solid var(--am); padding-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+.numero-v { font-size: 120px; font-weight: 800; font-stretch: 118%; line-height: 1; letter-spacing: -3px; color: var(--mar7); }
+.numero-tx { font-size: 28px; line-height: 1.4; color: var(--tinta2); }
+
+/* ── começar ── */
+.passos4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin-top: 56px; }
+.passos4 .card { padding: 40px 32px; }
+.condicoes { margin-top: auto; background: rgba(251,179,41,0.12); border: 2px solid #fbb329; padding: 32px 40px; display: flex; flex-direction: column; gap: 10px; }
+.cond-tx { font-size: 30px; line-height: 1.4; color: var(--claro); }
+
+/* ── contato ── */
+.passos-linha { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; margin-top: 56px; }
+.pl { border-top: 5px solid #fbb329; padding-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+.pl-n { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); }
+.pl-tx { font-size: 30px; font-weight: 700; line-height: 1.25; }
+.contatos { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 64px; margin-top: auto; }
+.contato { display: flex; flex-direction: column; gap: 8px; border-top: 2px solid var(--mar5); padding-top: 20px; }
+.contato-r { font-family: 'Martian Mono', 'Courier New', monospace; font-size: 24px; color: var(--am); text-transform: uppercase; letter-spacing: 2px; }
+.contato-v { font-size: 36px; font-weight: 700; color: var(--claro); }
+.fim-logo { width: 300px; height: 100px; object-fit: contain; margin-top: auto; }
+</style>
+</head>
+<body>
+<section id="capa" class="cheio" data-transition="fade">
+<svg class="engrenagem" aria-label="" width="900" height="900" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><g fill="#1a3a9e"><rect x="172" y="8" width="56" height="52" transform="rotate(0 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(36 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(72 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(108 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(144 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(180 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(216 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(252 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(288 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(324 200 200)"/></g><circle cx="200" cy="200" r="118" fill="none" stroke="#1a3a9e" stroke-width="72"/></svg>
+<div class="faixa"></div>
+<div class="capa-grid">
+<div class="capa-txt">
+<img class="capa-logo a" src="../../../public/login-logo.png" alt="General Engenharia da Manutenção">
+<p class="olho a" style="--i:1">Monitoramento predial</p>
+<h1 class="a" style="--i:2">Monitoramento de água do seu <span class="am">condomínio</span></h1>
+<p class="lead a" style="--i:3; margin-top:36px; max-width:1000px">Saber quanto tem de água e se a bomba está funcionando, o tempo todo, e ser avisado antes de faltar.</p>
+<p class="capa-para a" style="--i:4">[Nome do condomínio] · [data da reunião]</p>
+</div>
+<div class="capa-cel e" style="--i:3">
+<div class="cel">
+<img class="cel-img" src="imagens/painel-normal-celular.png" alt="Tela real do painel no celular: Seu prédio está abastecido">
+</div>
+</div>
+</div>
+<aside>Abrir agradecendo o tempo dela. Em uma frase: a gente acompanha a água e as bombas do prédio o tempo todo e avisa antes de faltar. O celular na capa é a tela real do painel (prédio de demonstração). Preencher o nome do condomínio e a data antes da reunião.</aside>
+</section>
+
+<section id="objetivo" class="amarelo">
+<svg class="engrenagem" aria-label="" width="900" height="900" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><g fill="#071b5c"><rect x="172" y="8" width="56" height="52" transform="rotate(0 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(36 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(72 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(108 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(144 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(180 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(216 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(252 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(288 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(324 200 200)"/></g><circle cx="200" cy="200" r="118" fill="none" stroke="#071b5c" stroke-width="72"/></svg>
+<p class="olho a">O que muda no prédio</p>
+<p class="efeito a" style="--i:1">A falta d’água deixa de ser descoberta pelo interfone.</p>
+<div class="mudancas">
+<div class="mudanca a" style="--i:2"><p class="mudanca-tx">Você sabe quanto tem de água agora, de onde estiver.</p></div>
+<div class="mudanca a" style="--i:3"><p class="mudanca-tx">Uma bomba parada vira aviso antes de o morador perceber.</p></div>
+<div class="mudanca a" style="--i:4"><p class="mudanca-tx">Cada aviso e cada atendimento ficam registrados.</p></div>
+</div>
+<div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
+<aside>Essa é a ideia central da conversa. Não é vender sensor: é ela não precisar explicar falta d’água na assembleia. Deixar a frase respirar antes de seguir.</aside>
+</section>
+
+<section id="painel">
+<div class="lado-a-lado">
+<div class="col-tx" style="flex:none; width:520px">
+<p class="olho a">O painel da síndica</p>
+<h2 class="a" style="--i:1">A resposta vem primeiro.</h2>
+<div class="itens">
+<div class="item a" style="--i:2"><h3>Uma frase</h3><p class="item-tx">Diz em português se o prédio está bem.</p></div>
+<div class="item a" style="--i:3"><h3>A prova ao lado</h3><p class="item-tx">O nível de cada reservatório e a bomba.</p></div>
+<div class="item a" style="--i:4"><h3>Um botão</h3><p class="item-tx">“Preciso de ajuda” abre o atendimento.</p></div>
+</div>
+</div>
+<div class="col-tela e" style="--i:2">
+<div class="janela">
+<div class="janela-barra"><div class="ponto"></div><div class="ponto"></div><div class="ponto"></div></div>
+<img src="imagens/painel-normal-computador.png" alt="Tela real do painel do cliente no computador: Seu prédio está abastecido, com a cisterna em 74%" style="width:1060px; height:671px; object-fit:cover">
+<svg class="canto" aria-label="" width="48" height="48" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><path d="M0 0H48L0 48Z" fill="#fbb329"/></svg>
+</div>
+<p class="legenda">Tela real do sistema · prédio de demonstração</p>
+</div>
+</div>
+<div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
+<aside>Esta é a tela de verdade, com um prédio de demonstração. Funciona no navegador do celular e do computador e pode ser instalada como aplicativo. Se der, abrir o painel ao vivo no celular. Se ela perguntar de WhatsApp: o atendimento por WhatsApp está em configuração; não prometer data.</aside>
+</section>
+
+<section id="faixas">
+<div class="lado-a-lado" style="align-items:flex-start">
+<div class="col-tx">
+<p class="olho a">Quando algo sai do normal</p>
+<h2 class="a" style="--i:1">O painel avisa, sem rodeio.</h2>
+<div class="estados">
+<div class="estado a" style="--i:2"><div class="chip chip-normal"></div><div class="estado-tx"><h3>Normal · 45% ou mais</h3><p class="estado-desc">O painel mostra o prédio abastecido.</p></div></div>
+<div class="estado a" style="--i:3"><div class="chip chip-baixo"></div><div class="estado-tx"><h3>Baixo · abaixo de 45%</h3><p class="estado-desc">Aviso antecipado: abrimos um chamado para verificar.</p></div></div>
+<div class="estado a" style="--i:4"><div class="chip chip-critico"></div><div class="estado-tx"><h3>Crítico · abaixo de 20%</h3><p class="estado-desc">Risco de faltar água: o atendimento ganha prioridade.</p></div></div>
+<div class="estado a" style="--i:5"><div class="chip chip-offline"></div><div class="estado-tx"><h3>Sem sinal</h3><p class="estado-desc">O sensor parou de responder: verificamos o equipamento.</p></div></div>
+<div class="estado a" style="--i:6"><div class="chip chip-ladrao"></div><div class="estado-tx"><h3>Extravasando</h3><p class="estado-desc">A água chegou ao ladrão e está saindo pelo cano.</p></div></div>
+</div>
+</div>
+<div class="col-tela e" style="--i:3; align-items:center; margin-top:-24px">
+<div class="cel">
+<img class="cel-img" src="imagens/painel-alerta-celular.png" alt="Tela real do painel no celular em alerta: A Cisterna está em 8%. Abaixo de 20% tratamos como urgência.">
+</div>
+<p class="legenda">Tela real · prédio de demonstração</p>
+</div>
+</div>
+<div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
+<aside>O celular mostra a tela real quando um reservatório fica crítico: a frase muda e diz o que está acontecendo. As faixas são as mesmas do sistema: abaixo de 45% é baixo, abaixo de 20% é crítico. O alerta de extravasamento depende de cadastrarmos a altura do ladrão de cada reservatório na instalação.</aside>
+</section>
+
+<section id="historia">
+<p class="olho a">O painel da síndica</p>
+<h2 class="a" style="--i:1">Tudo o que aconteceu fica registrado.</h2>
+<div class="lado-a-lado" style="margin-top:40px; align-items:flex-start">
+<div class="col-tela e" style="--i:2">
+<div class="janela">
+<img src="imagens/painel-historico.png" alt="Tela real do histórico do painel: chamados por data e hora e o botão Baixar relatório em PDF" style="width:1040px; height:587px; object-fit:cover">
+<svg class="canto" aria-label="" width="48" height="48" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"><path d="M0 0H48L0 48Z" fill="#fbb329"/></svg>
+</div>
+<p class="legenda">Tela real do sistema · prédio de demonstração</p>
+</div>
+<div class="col-tx">
+<div class="itens" style="margin-top:0">
+<div class="item a" style="--i:3"><h3>A história do prédio</h3><p class="item-tx">Cada aviso e chamado, com data e hora, contado em português.</p></div>
+<div class="item a" style="--i:4"><h3>Relatório em PDF</h3><p class="item-tx">Pronto para levar à assembleia ou anexar à prestação de contas.</p></div>
+<div class="item a" style="--i:5"><h3>Orçamentos</h3><p class="item-tx">Você vê e responde os orçamentos do prédio no próprio painel.</p></div>
+</div>
+</div>
+</div>
+<div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
+<aside>Este é o argumento que mais pesa para síndico: prestar contas. Quando alguém perguntar na assembleia o que aconteceu com a água ou com a bomba, ela abre o painel ou leva o PDF. Cada chamado abre a ordem de serviço com fotos e assinatura do técnico.</aside>
+</section>
+
+<section id="portras" class="claro">
+<p class="olho a">Por trás do painel</p>
+<h2 class="a" style="--i:1">O que faz a tela dizer a verdade.</h2>
+<div class="cards">
+<div class="card a" style="--i:2">
+<x-icon name="Activity"></x-icon>
+<h3>Sensores no prédio</h3>
+<p class="card-tx">Um mede a altura real da água em cada reservatório; outro, a corrente do motor da bomba. Leitura a cada 10 segundos.</p>
+</div>
+<div class="card a" style="--i:3">
+<x-icon name="Globe"></x-icon>
+<h3>Nossa central</h3>
+<p class="card-tx">Acompanha todos os prédios e, se algo sai do normal, abre o chamado sozinha.</p>
+</div>
+<div class="card a" style="--i:4">
+<x-icon name="Wrench"></x-icon>
+<h3>Nossa equipe</h3>
+<p class="card-tx">Técnicos próprios, em casas de máquinas desde 2005, com prazo de chegada em contrato: até 3 h no caso crítico.</p>
+</div>
+</div>
+<div class="rodape"><p>General · Monitoramento predial</p><p class="pg"></p></div>
+<aside>Um slide só para o “como”, sem entrar em detalhe técnico. Se ela perguntar da boia: a boia continua ligando e desligando a bomba; o monitoramento só mostra o que está acontecendo. Termos técnicos, se perguntarem: sonda 4–20 mA e sensor de corrente SCT-013. Prazos do contrato: P1 até 3 h, P2 até 48 h, P3 até 72 h.</aside>
+</section>
+
+<section id="contato" class="cheio">
+<svg class="engrenagem" style="top:420px; opacity:0.18" aria-label="" width="900" height="900" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg"><g fill="#1a3a9e"><rect x="172" y="8" width="56" height="52" transform="rotate(0 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(36 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(72 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(108 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(144 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(180 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(216 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(252 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(288 200 200)"/><rect x="172" y="8" width="56" height="52" transform="rotate(324 200 200)"/></g><circle cx="200" cy="200" r="118" fill="none" stroke="#1a3a9e" stroke-width="72"/></svg>
+<div class="faixa"></div>
+<p class="olho a">Próximo passo</p>
+<h2 class="a" style="--i:1">Vamos começar pelo seu prédio?</h2>
+<div class="passos-linha">
+<div class="pl a" style="--i:2"><p class="pl-n">01</p><p class="pl-tx">Visita técnica</p></div>
+<div class="pl a" style="--i:3"><p class="pl-n">02</p><p class="pl-tx">Instalação dos sensores</p></div>
+<div class="pl a" style="--i:4"><p class="pl-n">03</p><p class="pl-tx">Calibração e testes</p></div>
+<div class="pl a" style="--i:5"><p class="pl-n">04</p><p class="pl-tx">Painel no seu celular</p></div>
+</div>
+<div class="condicoes a" style="--i:6; margin-top:48px">
+<p class="cond-tx">Investimento: [R$ ____] · Mensalidade: [R$ ____] · Prazo de instalação: [__ dias]</p>
+</div>
+<div class="contatos a" style="--i:7">
+<div class="contato"><p class="contato-r">Telefone</p><p class="contato-v">(11) 2038-8679</p></div>
+<div class="contato"><p class="contato-r">WhatsApp</p><p class="contato-v">(11) 96653-6110</p></div>
+<div class="contato"><p class="contato-r">E-mail</p><p class="contato-v">comercial@generalbombas.com</p></div>
+</div>
+<aside>Fechar propondo a data da visita técnica. Preencher as condições antes da reunião, ou apagar o quadro se preferir falar de valores só depois da visita. Perguntar quem mais no condomínio deveria ver isso (conselho, administradora).</aside>
+</section>
+
+<script>
+// Encaixa os slides (1920x1080) na largura da janela.
+function encaixar() {
+  var k = Math.min(1, (window.innerWidth - 32) / 1920);
+  document.querySelectorAll("body > section").forEach(function (s) {
+    s.style.transform = "scale(" + k + ")";
+    s.style.marginBottom = (32 - 1080 * (1 - k)) + "px";
+    s.style.marginLeft = Math.max(16, (window.innerWidth - 1920 * k) / 2) + "px";
+  });
+}
+window.addEventListener("resize", encaixar); encaixar();
+</script>
+</body>
+</html>
