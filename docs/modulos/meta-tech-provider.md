@@ -191,6 +191,26 @@ Texto-base para o pedido da permissão — usar somente com a gravação real:
   verificação): 1. conferir os dados; 2. confirmar a conexão por código
   (e-mail, telefone ou domínio — quem recebe é o usuário); 3. carregar o
   cartão CNPJ. Status segue **Rejeitada** até o reenvio.
+- **Conferido em 02/12/2026 (Chrome):** a Central de Segurança mostra a
+  verificação "Iniciada em Dec 01, 2026" com **Envio pendente** e o botão
+  Continuar — começada, **não enviada**. Número +55 11 92209-3834 segue
+  **Pendente**; aviso de nenhuma forma de pagamento continua. Análise do app
+  **Não enviado**, com as três permissões no rascunho. Nada andou do lado da
+  Meta porque o reenvio não saiu.
+- **Reenviada em 02/12/2026 → Em análise** (~2 dias úteis). Tipo Empresa
+  privada; registro público escolhido: "GENERAL BOMBAS, ENGENHARIA DA
+  MANUTENCAO E SERVICOS LTDA" (com vírgula, como no cartão CNPJ), **Rua
+  Bananal 37**, Maranhão, 03073-080 — o usuário confirmou que o número certo
+  é **37**, não 41; telefone +55 11 2038-8679; site
+  telemetria.generalbombas.com. A confirmação por ligação para o 2038-8679 não
+  passou (a opção de telefone sumiu depois do código); a conexão foi
+  comprovada por **verificação de identidade** com o RG de uma sócia,
+  carregado pelo usuário (JPG ampliado para o mínimo de 1500 × 1000 px da
+  Meta — se recusar por legibilidade, fotografar o RG de novo). O cartão CNPJ
+  disponível é de 05/2023 e ainda mostra R. Serra de Botucatu, 1268; se a
+  Meta pedir documento da empresa, tirar um atualizado na Receita.
+  O rodapé do site (`public/index.html`) dizia Bananal 41; corrigido para
+  **37** no mesmo dia.
 
 ## Plano
 

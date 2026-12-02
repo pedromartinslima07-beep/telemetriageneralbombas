@@ -19604,3 +19604,13 @@ Sem rota nova nem migration. Conferido no navegador (banco de teste): 1900,
 da Agenda abre o formulário no Turno. Ver
 [Painel do cliente](modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
 e [Painel do operador](modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).
+
+## 2026-12-02 — Rodapé do site: Rua Bananal, 37
+
+- `public/index.html`: o número do endereço no rodapé passou de 41 para **37**.
+  O 41 veio da entrada de 01/12 e estava errado (confirmado pelo usuário); a
+  verificação da empresa na Meta foi reenviada em 02/12 com o Bananal 37, e o
+  site precisa bater com ela. Ver
+  [Meta Tech Provider](modulos/meta-tech-provider.md).
+
+Sem rota nova nem migration.
