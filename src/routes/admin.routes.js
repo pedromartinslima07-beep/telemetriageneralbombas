@@ -1885,6 +1885,7 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
   // ler as linhas. Ver docs/modulos/nota-fiscal.md.
   const notaDireta = origem === "nota";
   if (origem != null && !notaDireta) return res.status(400).json({ error: "origem inválida" });
+  if (notaDireta) return _criarNotaDireta(req, res);
   try {
     // número sequencial automático: OR-000001, OR-000002… (a nota direta usa a
     // mesma sequência com NT-, para nunca repetir número)
@@ -1918,19 +1919,66 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
         cliente_email ? String(cliente_email).slice(0, 255) : null,
       ]
     );
-    if (notaDireta) {
-      const u = await pool.query(
-        `UPDATE orcamentos SET origem = 'nota', status = 'aprovado', aprovado_em = NOW(), tipo = 'pecas',
-                               forma_pagamento = NULL, prazo_entrega = NULL, garantia = NULL, disponibilidade = NULL
-          WHERE id = $1 RETURNING *`, [r.rows[0].id]);
-      return res.status(201).json(u.rows[0]);
-    }
     return res.status(201).json(r.rows[0]);
   } catch (err) {
     console.error("[admin] POST /orcamentos/avulsos:", err);
     return res.status(500).json({ error: "Erro ao criar orçamento" });
   }
 });
+
+// ⚠️ A NOTA SEM ORÇAMENTO SÓ NASCE COM PRÉDIO E ITENS (02/12/2026, maquete
+// /dev/_nota-avulsa-preview.html). Até aqui o "Nova nota" criava o registro
+// vazio no clique e abria o editor; quem desistia deixava um NT-… aprovado e
+// sem nada, contado como "aprovado sem nota" (NT-000354/355). Agora a página
+// em branco fica só no navegador e o registro nasce no "Salvar", inteiro, numa
+// transação: prédio + linhas (peça/serviço, produto do Omie da peça).
+async function _criarNotaDireta(req, res) {
+  const b = req.body || {};
+  const condo = Number(b.condominio_id);
+  if (!Number.isInteger(condo) || condo <= 0) return res.status(400).json({ error: "Escolha o prédio da nota." });
+  const brutas = Array.isArray(b.linhas) ? b.linhas : [];
+  if (!brutas.length) return res.status(400).json({ error: "Lance pelo menos um item." });
+  if (brutas.length > 60) return res.status(400).json({ error: "Itens demais para uma nota." });
+  const linhas = [];
+  for (let k = 0; k < brutas.length; k++) {
+    const l = brutas[k] || {};
+    const descricao = String(l.descricao || "").trim().slice(0, 500);
+    const qtd = Number(l.quantidade);
+    const vu = Number(l.valor_unitario);
+    if (!descricao) return res.status(400).json({ error: `Item ${k + 1}: falta a descrição.` });
+    if (!Number.isInteger(qtd) || qtd <= 0) return res.status(400).json({ error: `Item ${k + 1}: a quantidade é um número inteiro.` });
+    if (!(vu > 0)) return res.status(400).json({ error: `Item ${k + 1}: falta o valor.` });
+    const pr = await _linhaProduto({ natureza: l.natureza === "peca" ? "peca" : "servico",
+      ...(l.omie_produto_codigo ? { omie_produto_codigo: l.omie_produto_codigo } : {}) });
+    if (pr.erro) return res.status(pr.status).json({ error: `Item ${k + 1}: ${pr.erro}` });
+    linhas.push({ descricao, qtd, vu: Math.round(vu * 100) / 100, natureza: pr.campos.natureza, produto: pr.campos.omie_produto_codigo ?? null });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const c = await client.query("SELECT 1 FROM condominios WHERE id = $1", [condo]);
+    if (!c.rows.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Prédio não encontrado." }); }
+    const num = (await client.query(`SELECT 'NT-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`)).rows[0].n;
+    const o = await client.query(
+      `INSERT INTO orcamentos (numero, condominio_id, tipo, criado_por, origem, status, aprovado_em,
+                               forma_pagamento, prazo_entrega, garantia, disponibilidade)
+       VALUES ($1, $2, 'pecas', $3, 'nota', 'aprovado', NOW(), NULL, NULL, NULL, NULL) RETURNING *`,
+      [num, condo, req.user.id]);
+    for (const l of linhas) {
+      await client.query(
+        `INSERT INTO orcamento_linhas (orcamento_id, descricao, quantidade, valor_unitario, natureza, omie_produto_codigo)
+         VALUES ($1, $2, $3, $4, $5::varchar, $6::bigint)`,
+        [o.rows[0].id, l.descricao, l.qtd, l.vu, l.natureza, l.produto]);
+    }
+    await client.query("COMMIT");
+    const total = linhas.reduce((s, l) => s + l.qtd * l.vu, 0);
+    return res.status(201).json({ ...o.rows[0], valor_total: Math.round(total * 100) / 100 });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[admin] POST /orcamentos/avulsos (nota):", err);
+    return res.status(500).json({ error: "Erro ao salvar a nota" });
+  } finally { client.release(); }
+}
 
 // PATCH /admin/orcamentos/avulsos/:id — atualizar
 router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, res) => {
@@ -2129,6 +2177,12 @@ router.delete("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, r
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
   try {
+    // Nota já pedida ao Omie não some daqui (02/12/2026: o "Descartar" do
+    // rascunho de nota sem orçamento usa esta rota).
+    const st = await pool.query("SELECT nota_status FROM orcamentos WHERE id = $1", [id]);
+    if (["emitida", "processando"].includes(st.rows[0]?.nota_status)) {
+      return res.status(409).json({ error: "A nota deste registro já foi pedida ao Omie: não dá para apagar." });
+    }
     await pool.query("DELETE FROM orcamentos WHERE id = $1", [id]);
     return res.json({ ok: true });
   } catch (err) {

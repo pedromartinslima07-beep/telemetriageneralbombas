@@ -19656,3 +19656,24 @@ não é nota: a aba Notas e a cobrança não a enxergam.
 
 Ver [nota-fiscal.md](modulos/nota-fiscal.md) e
 [banco-de-dados.md](banco-de-dados.md).
+
+## 2026-12-02 — Nota sem orçamento em uma página
+
+Maquete `/dev/_nota-avulsa-preview.html`, aprovada pelo Pedro. Sem migration.
+
+- "Nova nota" abre a página da nota em branco (`#/financeiro/notas/nova`,
+  `public/admin-nota-nova.js`): prédio e itens (Serviço | Peça, produto do
+  Omie) escolhidos ali; nada é gravado até "Salvar rascunho" ou "Continuar para
+  emitir". Antes o clique já criava o NT-… vazio e abria o editor de orçamento.
+- `POST /admin/orcamentos/avulsos` com `origem: "nota"` exige prédio + itens e
+  grava tudo numa transação; `DELETE /admin/orcamentos/avulsos/:id` recusa
+  nota emitida ou processando.
+- Na página da nota salva, os itens da nota sem orçamento se editam no papel
+  (tabela compartilhada `GBNotaItens`), sem passar pelo editor de orçamento.
+- Rascunho (nota sem orçamento não emitida) vai para Financeiro → Notas →
+  Rascunhos e sai de "aprovados sem nota", do Hoje e do Relatórios.
+- `admin.css?v=433`, `admin.js?v=461`, `admin-financeiro.js?v=13`,
+  `admin-nota.js?v=13`, `admin-condominio.js?v=22`, `admin-nota-nova.js?v=3`.
+- Teste: `scripts/testes/nota-sem-orcamento.test.js` 26/26.
+
+Ver [nota-fiscal.md](modulos/nota-fiscal.md#em-uma-página-02122026).

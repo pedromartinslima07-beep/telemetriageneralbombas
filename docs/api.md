@@ -527,6 +527,13 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 `origem: "nota"` → cria `NT-…` já `aprovado`, `tipo: "pecas"`, sem condições
 comerciais (outra `origem` é 400). As rotas `/cliente/orcamentos*` nunca
 devolvem `origem = 'nota'` (lista, detalhe, PDF e resposta dão 404).
+**Desde 02/12/2026 a nota só nasce inteira:** o corpo exige `condominio_id` e
+`linhas: [{ natureza: "servico"|"peca", descricao, quantidade (inteiro > 0),
+valor_unitario (> 0), omie_produto_codigo? }]` (1 a 60), gravados numa
+transação; sem prédio, sem item, item incompleto ou prédio inexistente → 400,
+produto fora do catálogo/inativo → 422, e nada é criado. Devolve o registro com
+`valor_total`. `DELETE /admin/orcamentos/avulsos/:id` (o "Descartar" do
+rascunho) recusa com 409 o registro cuja nota está `emitida` ou `processando`.
 
 ⚠️ **`GET /admin/orcamentos` e `GET /admin/orcamentos/avulsos` devolvem DOIS
 nomes de condomínio** (02/09/2026): `condominio_nome` é o **nome de exibição**

@@ -306,6 +306,7 @@ document.addEventListener("click", (e) => {
     ch:  () => _chFecharPagina(),
     cf:  () => _pgVoltarOuIr(() => showSection("cadastros")),
     nf:  () => _pgVoltarOuIr(() => { location.hash = `#/orcamentos/${typeof _nfpId !== "undefined" ? _nfpId : ""}`; }),
+    nfn: () => { if (typeof _nfnSair === "function") _nfnSair(); },
   }[b.dataset.pgVoltar];
   if (acao) { e.preventDefault(); acao(); }
 });
@@ -12951,7 +12952,9 @@ function _avPendente(o) { return Boolean(o?.respondido_em && !o?.resposta_tratad
 // emissão existir (julho a outubro, cobrados à mão pelo Omie) virou pendência.
 // O marcado como "cobrado pelo Omie" sai. Toda tela que conta "aprovado sem
 // nota" usa ESTA função: Financeiro, carteira, ficha do prédio, lista.
-function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em; }
+// A nota sem orçamento ainda não emitida (origem 'nota') é RASCUNHO, não
+// pendência (02/12/2026): mora em Financeiro → Notas → Rascunhos.
+function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em && o?.origem !== "nota"; }
 
 // A tela é a lista no molde (admin-orc-lista.js): ela embrulha esta função e
 // redesenha a lista. Quem grava (baixa, envio, salvar na página) continua

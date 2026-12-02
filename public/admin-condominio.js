@@ -60,6 +60,11 @@ function _rotaLer() {
   }
   // #/financeiro/notas/58 e /58/nota → a nota sem orçamento (30/11/2026,
   // migration 113): as mesmas páginas, com o Financeiro aceso.
+  // #/financeiro/notas/nova → a nota sem orçamento em branco (02/12/2026,
+  // admin-nota-nova.js): só no navegador até salvar.
+  if (partes[0] === "financeiro" && partes[1] === "notas" && partes[2] === "nova") {
+    return { secao: "nota-detalhe", nova: true };
+  }
   if (partes[0] === "financeiro" && partes[1] === "notas" && /^\d+$/.test(partes[2] || "")) {
     return partes[3] === "nota" ? { secao: "nota-detalhe", orcId: Number(partes[2]) } : { secao: "orcamento-detalhe", orcId: Number(partes[2]) };
   }
@@ -101,6 +106,11 @@ function _rotaAplicar() {
     return;
   }
   if (r.secao === "nota-detalhe") {
+    if (r.nova) {
+      if (typeof _nfnAtiva === "function" && _nfnAtiva()) return; // já aberta (não perde o que foi digitado)
+      if (typeof _nfnAbrir === "function") _nfnAbrir({ daRota: true });
+      return;
+    }
     if (!Number.isInteger(r.orcId) || r.orcId <= 0) return;
     if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(r.orcId, { daRota: true });
     return;

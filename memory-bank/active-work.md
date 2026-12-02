@@ -13,6 +13,13 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
+> 🟡 **Nota sem orçamento em uma página (02/12/2026) — no código, sem commit.**
+> Sem migration. `admin-nota-nova.js` (novo), `admin-nota.js`, `admin-financeiro.js`,
+> `admin-condominio.js`, `admin.js/.css`, `admin.routes.js`, `relatorios.routes.js`.
+> Teste `scripts/testes/nota-sem-orcamento.test.js` 26/26 e tela no painel local.
+> Falta: commit/push e a primeira nota real por ela. Ver
+> [nota-fiscal.md](../docs/modulos/nota-fiscal.md#em-uma-página-02122026).
+
 > 🟢 **Orçamentos solicitados na tela do operador (30/11/2026) — no ar (acbd3c0).**
 > Migration **116** ✅ teste e ✅ produção (30/11, antes do push; colunas conferidas). `operador.routes.js`, `admin.routes.js`,
 > `operador-orcamentos.js/.html`, `operador.js/.css`, `admin-orc-lista.js`, `admin.js/.css`.

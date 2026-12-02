@@ -94,6 +94,9 @@
   // O cobrado pelo Omie fora do sistema não entra (migration 117, _orcFaltaNota no admin.js).
   const aprovadosSemNota = () => orcs().filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status));
   const notasOrc = () => orcs().filter(o => o.nota_status);
+  // Nota sem orçamento salva e ainda não emitida (02/12/2026): rascunho. Mora
+  // aqui, em Notas → Rascunhos; não é "aprovado sem nota" (_orcFaltaNota).
+  const rascunhos = () => orcs().filter(o => o.origem === "nota" && o.status === "aprovado" && !o.nota_status);
 
   async function carregarMes(comp, { forcar = false } = {}) {
     if (!ehAdmin()) return;
@@ -394,7 +397,13 @@
       pelo: x.pelo_sistema ? "pelo sistema" : "pela tela do Omie",
       omie_nfse: x.omie_nfse, tem_link: x.tem_link, titulo: x.titulo,
     }));
-    return [...orc, ...ctr];
+    const rasc = rascunhos().map(o => ({
+      k: "o" + o.id, tipo: "orcamento", id: o.id, direta: true,
+      numero: "", doc: "rascunho", predio: nomeOrc(o), condominio_id: o.condominio_id, ref: o.numero || "",
+      data: ymd(o.criado_em), valor: Number(o.valor_total) || 0,
+      sit: "rascunho", sitTxt: "Rascunho", tom: "cz", erro: "", url: null, criado_em: o.criado_em,
+    }));
+    return [...orc, ...ctr, ...rasc];
   }
 
   // Recebimento da nota (30/11/2026): o título em aberto que a cobrança
@@ -436,9 +445,10 @@
       estado: () => (ehAdmin() && !doMes().resumo ? (doMes().erro ? "erro" : "carregando") : "pronto"),
       recarregar: () => carregarMes(st.comp, { forcar: true }),
       visoes: [
-        ["todas", "Todas", x => x.sit !== "cancelada"],
+        ["todas", "Todas", x => x.sit !== "cancelada" && x.sit !== "rascunho"],
         ["contrato", "De contrato", x => x.tipo === "contrato" && x.sit !== "cancelada", "", d => d.some(x => x.tipo === "contrato")],
-        ["orcamento", "De orçamento", x => x.tipo === "orcamento" && x.sit !== "cancelada"],
+        ["orcamento", "De orçamento", x => x.tipo === "orcamento" && x.sit !== "cancelada" && x.sit !== "rascunho"],
+        ["rascunhos", "Rascunhos", x => x.sit === "rascunho", "", d => d.some(x => x.sit === "rascunho")],
         ["processando", "Processando", x => x.sit === "processando", "at", d => d.some(x => x.sit === "processando")],
         ["erro", "Com erro", x => x.sit === "erro", "ri", d => d.some(x => x.sit === "erro")],
         ["canceladas", "Canceladas", x => x.sit === "cancelada", "", d => d.some(x => x.sit === "cancelada")],
@@ -449,6 +459,7 @@
         orcamento: "Nenhuma nota de orçamento neste mês.",
         processando: "Nenhuma nota processando.",
         erro: "Nenhuma nota com erro.",
+        rascunhos: "Nenhum rascunho. Nota sem orçamento salva e não emitida aparece aqui.",
         canceladas: "Nenhuma nota cancelada neste mês.",
       },
       icVazio: "file-text",
@@ -458,9 +469,11 @@
         const ok = d.filter(x => x.sit === "emitida");
         const c = ok.filter(x => x.tipo === "contrato"), o = ok.filter(x => x.tipo === "orcamento");
         const soma = ok.reduce((s, x) => s + x.valor, 0);
+        const nr = d.filter(x => x.sit === "rascunho").length;
+        const rasc = nr ? ` · ${pl(nr, "rascunho", "rascunhos")}` : "";
         return ok.length
-          ? `<b>${pl(ok.length, "nota emitida", "notas emitidas")}</b> em ${mesNome(st.comp)} · <b>${moeda(soma)}</b> · ${pl(c.length, "de contrato", "de contrato")}, ${pl(o.length, "de orçamento", "de orçamento")}`
-          : `Nenhuma nota emitida em ${mesNome(st.comp)}.`;
+          ? `<b>${pl(ok.length, "nota emitida", "notas emitidas")}</b> em ${mesNome(st.comp)} · <b>${moeda(soma)}</b> · ${pl(c.length, "de contrato", "de contrato")}, ${pl(o.length, "de orçamento", "de orçamento")}${rasc}`
+          : `Nenhuma nota emitida em ${mesNome(st.comp)}.${rasc}`;
       },
       colunas: [
         { chave: "nota", h: "Nota", w: "118px", cls: "fi-nw", dir: "desc", ord: x => x.data || null,
@@ -493,6 +506,7 @@
         let el;
         if ((el = e.target.closest("[data-fi-condo]"))) { if (typeof abrirFichaCondominio === "function") abrirFichaCondominio(Number(el.dataset.fiCondo), "notas"); return true; }
         if ((el = e.target.closest("[data-fi-nfse]"))) { abrirNfseContrato(Number(el.dataset.fiNfse), el); return true; }
+        if ((el = e.target.closest("[data-fi-descartar]"))) { descartarRascunho(Number(el.dataset.fiDescartar), el); return true; }
         if ((el = e.target.closest("[data-fi-pagina]"))) { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(el.dataset.fiPagina)); return true; }
         if ((el = e.target.closest("[data-fi-contrato]"))) { if (window.GBOmie?.abrir) window.GBOmie.abrir(Number(el.dataset.fiContrato)); return true; }
         return false;
@@ -578,6 +592,24 @@
     ]));
   }
   function detalheNota(x) {
+    if (x.sit === "rascunho") {
+      return `
+        <div class="ls-l-cab">
+          <div class="ls-l-sup">${ico("file-pen-line")}<span>Rascunho de nota</span></div>
+          <h2>${esc(x.predio)}</h2>
+          <div class="ls-l-selo"><span class="ls-selo is-cz">Rascunho</span><span class="ls-mudo">${moeda(x.valor)}</span></div>
+        </div>
+        <div class="oc-bts fi-nota-acoes">
+          <button type="button" class="ls-bt is-p is-pri" data-fi-pagina="${x.id}">${ico("file-pen-line")}Continuar</button>
+          <button type="button" class="ls-bt is-p" data-fi-descartar="${x.id}">${ico("trash-2")}Descartar</button>
+        </div>
+        ${sec("Rascunho", fatos([
+          ["Registro", `<span class="ls-mono">${esc(x.ref || "—")}</span>`],
+          ["Valor", `<span class="ls-mono">${moeda(x.valor)}</span>`],
+          ["Salvo em", x.criado_em ? esc(new Date(x.criado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })) : "—"],
+        ]))}
+        <section class="ls-sec"><p class="ls-nada">Rascunho não é pendência: não entra em "aprovados sem nota" nem no Hoje. Fica aqui até alguém emitir ou descartar.</p></section>`;
+    }
     const ehC = x.tipo === "contrato";
     const acoes = ehC
       ? `${x.tem_link ? `<button type="button" class="ls-bt is-p is-pri" data-fi-nfse="${x.omie_nfse}">${ico("file-down")}Abrir a NFS-e</button>` : ""}
@@ -618,25 +650,27 @@
     } finally { el.disabled = false; }
   }
 
-  // ── Nova nota (sem orçamento, migration 113) ──
-  // Cria o registro (origem 'nota', já aprovado) e abre o editor de itens, que
-  // pede o condomínio e os itens; de lá, "Preparar a nota" leva à página da
-  // nota de sempre. Nada vai ao cliente.
+  // ── Nova nota (sem orçamento) ──
+  // Desde 02/12/2026 abre a página da nota em branco (admin-nota-nova.js):
+  // nada é criado no clique, só ao salvar. Antes criava o NT-… vazio aqui.
   const botaoNovaNota = () => `<button type="button" class="ls-bt is-pri" data-fi-nova-nota>${ico("plus")}Nova nota</button>`;
-  async function novaNota(el) {
+  function novaNota() {
+    if (typeof _nfnAbrir === "function") _nfnAbrir();
+  }
+
+  async function descartarRascunho(id, el) {
+    const o = orcs().find(x => x.id === id);
+    if (!confirm(`Descartar o rascunho ${o?.numero || ""} (${o ? nomeOrc(o) : ""})?
+
+O rascunho e os itens são apagados. Nada foi emitido.`)) return;
     el.disabled = true;
     try {
-      const r = await fetch("/admin/orcamentos/avulsos", {
-        method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ origem: "nota", tipo: "pecas" }),
-      });
+      const r = await fetch(`/admin/orcamentos/avulsos/${id}`, { method: "DELETE", headers: authHeaders() });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "Não consegui criar a nota.");
-      if (typeof _avData !== "undefined" && Array.isArray(_avData)) _avData.unshift({ ...j, valor_total: 0 });
-      if (typeof _cfAbrirOrcamento === "function") await _cfAbrirOrcamento(j.id);
-    } catch (e) {
-      alert(e.message);
-    } finally { el.disabled = false; }
+      if (!r.ok) throw new Error(j.error || "Não consegui descartar.");
+      if (typeof _avData !== "undefined" && Array.isArray(_avData)) { const i = _avData.findIndex(x => x.id === id); if (i >= 0) _avData.splice(i, 1); }
+      atualizarVisivel();
+    } catch (e) { alert(e.message); el.disabled = false; }
   }
 
   function abrirNota(k) {

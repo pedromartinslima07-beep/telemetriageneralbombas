@@ -31,6 +31,9 @@ let _nfpCarregando = null; // id sendo carregado agora (trava pedido repetido)
 // ficha_tecnica, quantidade, valor_unitario }] } enquanto a tabela está em
 // edição — os campos como texto, do jeito que se digita.
 let _nfpEdit = null;
+// Nota sem orçamento (02/12/2026): a linha nova, ainda sem id, que grava
+// sozinha quando fica completa (descrição, quantidade, valor).
+let _nfpNovo = null;
 
 const _NFP_STATUS = {
   processando: ["Processando", "is-proc"],
@@ -58,6 +61,9 @@ function _nfpDireta() {
 async function _nfAbrirPagina(orcId, { daRota = false } = {}) {
   orcId = Number(orcId);
   if (!Number.isInteger(orcId) || orcId <= 0) return;
+  // A página em branco (admin-nota-nova.js) divide a seção com esta.
+  if (typeof _nfn !== "undefined") _nfn = null;
+  if (_nfpId !== orcId) _nfpNovo = null;
   // Nota sem orçamento (113): mora no Financeiro (menu, barra, endereço).
   const direta = (typeof _avData !== "undefined" ? _avData : []).some(o => o.id === orcId && o.origem === "nota");
   if (typeof _gbNotaAberta !== "undefined") _gbNotaAberta = direta ? orcId : null;
@@ -69,6 +75,9 @@ async function _nfAbrirPagina(orcId, { daRota = false } = {}) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
     window.scrollTo?.(0, 0);
   }
+  // Vindo da página em branco a seção já está aberta (sem showSection): a
+  // barra ainda diria "Nova nota".
+  for (const tid of ["topbarTitle", "topbarTitleDesktop"]) { const t = document.getElementById(tid); if (t) t.textContent = "Nota fiscal"; }
   if (!daRota && location.hash !== destino) history.pushState(_pgEstado(de), "", destino);
   // O roteador pode chamar de novo para o mesmo endereço (boot, hashchange):
   // a mesma nota já aberta ou a caminho não é pedida outra vez.
@@ -104,6 +113,9 @@ async function _nfpCarregar() {
     if (!r.ok) throw new Error(j.error || "Erro ao abrir a nota");
     if (id !== _nfpId) return;
     _nfpDados = j;
+    // A nota sem orçamento muda os itens aqui: a lista de Rascunhos lê o
+    // valor de _avData.
+    if (_nfpDireta() && j.total != null) { const o = _avData.find(x => Number(x.id) === Number(id)); if (o) o.valor_total = Number(j.total); }
     _nfpSincPag();
     _nfpSalvoEm = j.rascunho?.salvo_em || null;
     _nfpRender();
@@ -171,7 +183,7 @@ function _nfpRender() {
   if (st === "emitida") sub = `Nº ${_nfpEsc(n.nota_numero || "—")} · autorizada${n.nota_emitida_em ? " em " + _nfpHora(n.nota_emitida_em) : ""}${n.nota_emitida_por_nome ? " · pedida por " + _nfpEsc(n.nota_emitida_por_nome) : ""}`;
   else if (st === "processando") sub = `Pedida ao Omie${n.nota_solicitada_em ? " em " + _nfpHora(n.nota_solicitada_em) : ""}. ${nfe ? "A SEFAZ" : "A prefeitura"} está processando.`;
   else if (st === "cancelada") sub = "Cancelada no Omie. Uma nota nova para este orçamento precisa ser emitida por lá.";
-  else sub = `Do ${_nfpEsc(orcNum)} · ${_nfpEsc(p.cliente?.nome || "—")} · ${_nfpSalvoEm ? "rascunho salvo " + _nfpHora(_nfpSalvoEm) + (p.rascunho?.salvo_por_nome ? " por " + _nfpEsc(p.rascunho.salvo_por_nome) : "") : "nada alterado ainda"}`;
+  else sub = `${_nfpDireta() ? "Sem orçamento · " + _nfpEsc(orcNum) : "Do " + _nfpEsc(orcNum)} · ${_nfpEsc(p.cliente?.nome || "—")} · ${_nfpSalvoEm ? "rascunho salvo " + _nfpHora(_nfpSalvoEm) + (p.rascunho?.salvo_por_nome ? " por " + _nfpEsc(p.rascunho.salvo_por_nome) : "") : "nada alterado ainda"}`;
 
   // O MOTIVO DO EMITIR APAGADO FICA AO LADO DELE (26/11/2026, maquete
   // /dev/_documentos-preview.html). Antes ele ficava apagado sem dizer por
@@ -180,7 +192,8 @@ function _nfpRender() {
   let acoes = "";
   if (editavel) {
     acoes = `
-      ${p.rascunho?.salvo_em ? `<button class="btn" type="button" data-nfp="descartar">Descartar rascunho</button>` : ""}
+      ${_nfpDireta() && !st ? `<button class="btn" type="button" data-nfp="excluir">Descartar</button>`
+        : p.rascunho?.salvo_em ? `<button class="btn" type="button" data-nfp="descartar">Descartar rascunho</button>` : ""}
       ${falta && !podeEmitir ? `<button type="button" class="nfp-falta" data-nfp="ir-pendencias"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>${falta === 1 ? "Falta 1 coisa" : "Faltam " + falta + " coisas"}</button>` : ""}
       <button class="btn btnAccent" type="button" data-nfp="emitir"${podeEmitir ? "" : " disabled"}>${_nfpOcupado === "emitindo" ? "Emitindo…" : (st === "erro" ? "Tentar de novo" : rotEmitir)}</button>`;
   } else {
@@ -216,7 +229,7 @@ function _nfpRender() {
   }).join("")}</ol>`;
 
   raiz.innerHTML = `
-    ${_pgVoltarHtml("nf", orcNum || "Orçamento")}
+    ${_pgVoltarHtml("nf", _nfpDireta() ? "Notas" : (orcNum || "Orçamento"))}
     <section class="nfp-topo">
       <header class="nfp-cab">
         <div class="nfp-cab-txt">
@@ -431,6 +444,12 @@ function _nfpPapelHtml(editavel, pend, bloq) {
         ${imp ? "<td></td>" : ""}
       </tr>`).join("");
   }
+  // Nota sem orçamento (02/12/2026): o papel mostra as LINHAS lançadas,
+  // editáveis ali mesmo (Peça | Serviço, produto do Omie, valores), com a
+  // tabela da página em branco (GBNotaItens). Os itens calculados (rateio da
+  // DANFE) aparecem nos totais e no espelho.
+  const diretaEd = _nfpDireta() && editavel && !editando && Boolean(window.GBNotaItens);
+  const tabDireta = diretaEd ? GBNotaItens.html(_nfpLinhasDireta(), { vazio: "Nenhum item.", novo: _nfpNovo }) : "";
   const notas = [];
   if (p.itens_editados === "ativo" && !editando) notas.push(`Itens editados só na nota. O ${_nfpEsc(p.orcamento?.numero || "orçamento")} continua como foi aprovado (${_nfpMoeda(p.total_do_orcamento)}). ${editavel ? `<button type="button" class="nfp-lk" data-nfp="itens-voltar">Voltar a seguir o orçamento</button>` : ""}`);
   if (p.itens_editados === "velho" && editavel && !editando) notas.push(`<b>O orçamento mudou depois que a nota foi editada:</b> a edição deixou de valer e a nota voltou a seguir o orçamento. Confira e edite de novo, se precisar.`);
@@ -466,8 +485,8 @@ function _nfpPapelHtml(editavel, pend, bloq) {
       </div>
       <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>${_nfpEsc(end || "—")}</b></div></div>
 
-      <h4 class="pp-h">${nfe ? "Produtos" : "Serviços"}${editavel && !editando ? `<span class="nfp-lks">${!_nfpDireta() && (p.itens || []).length ? `<button type="button" class="nfp-lk" data-nfp="itens-editar">editar na nota</button>` : ""}<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a></span>` : ""}</h4>
-      ${linhas ? `
+      <h4 class="pp-h">${diretaEd ? "Itens" : nfe ? "Produtos" : "Serviços"}${editavel && !editando && !diretaEd ? `<span class="nfp-lks">${!_nfpDireta() && (p.itens || []).length ? `<button type="button" class="nfp-lk" data-nfp="itens-editar">editar na nota</button>` : ""}<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a></span>` : ""}</h4>
+      ${diretaEd ? tabDireta + (_nfpNovo ? `<p class="nfp-nota">O item novo entra sozinho quando tiver descrição, quantidade e valor. <button type="button" class="nfp-lk" data-nfp="novo-cancelar">desistir dele</button></p>` : "") : linhas ? `
         <div class="nfp-tab-wrap"><table class="nfp-tab pp-tab${editando ? " is-editando" : ""}">
           <thead><tr>${nfe ? "<th>Código</th>" : ""}<th>Descrição</th>${nfe ? "<th>NCM</th><th>CFOP</th>" : ""}<th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th>${imp ? "<th>ICMS</th>" : ""}</tr></thead>
           <tbody>${linhas}</tbody>
@@ -815,6 +834,15 @@ async function _nfpGravarLinhas(mudancas) {
 // Vai ao orçamento, destaca a linha e (buscar) abre a busca do Omie dela.
 function _nfpIrParaLinha(linhaId, buscar) {
   const orcId = _nfpId;
+  if (_nfpDireta() && document.querySelector(`#nfPagina [data-nfi-k="${linhaId}"]`)) {
+    const tr = document.querySelector(`#nfPagina [data-nfi-k="${linhaId}"]`);
+    tr.scrollIntoView({ block: "center", behavior: "smooth" });
+    tr.classList.add("nf-alvo");
+    setTimeout(() => tr.classList.remove("nf-alvo"), 2600);
+    const bt = buscar ? tr.querySelector("[data-nfi-prod]") : null;
+    if (bt) bt.click(); else tr.querySelector('[data-nfi-campo="descricao"]')?.focus({ preventScroll: true });
+    return;
+  }
   location.hash = `#/orcamentos/${orcId}`;
   let tentativas = 0;
   const achar = () => {
@@ -925,10 +953,111 @@ async function _nfpCatalogo(bt) {
   } catch (e) { _nfpAviso = { txt: e.message, erro: true }; _nfpRender(); }
 }
 
+// ── Itens da nota sem orçamento (02/12/2026) ───────────────────────────────
+// A tabela é a da página em branco (GBNotaItens, admin-nota-nova.js); cada
+// mudança grava na linha (as rotas de linha de sempre) e a nota recarrega.
+function _nfpLinhasDireta() {
+  return (_nfpDados?.linhas || []).map(l => ({
+    k: String(l.id), natureza: l.natureza || l.natureza_sugerida || "servico",
+    descricao: l.descricao || "", quantidade: String(l.quantidade ?? 1), valor_unitario: l.valor_unitario == null ? "" : Number(l.valor_unitario),
+    produto: l.omie_produto_codigo ? { codigo_produto: l.omie_produto_codigo, codigo: l.produto?.codigo, ncm: l.produto?.ncm, inativo: l.produto?.inativo } : null,
+  }));
+}
+
+// Grava e recarrega sem tirar o foco de quem já foi para o próximo campo.
+async function _nfpLinhaGravar(url, metodo, corpo) {
+  const id = _nfpId;
+  try {
+    const r = await fetch(url, { method: metodo, headers: { "Content-Type": "application/json", ...authHeaders() }, ...(corpo ? { body: JSON.stringify(corpo) } : {}) });
+    const j = await lerRespostaJson(r, "Item da nota");
+    if (!r.ok) throw new Error(j.error || "Não consegui gravar o item.");
+    _nfpAviso = null;
+  } catch (e) { _nfpAviso = { txt: e.message, erro: true }; }
+  if (id !== _nfpId) return;
+  const a = document.activeElement;
+  const k = a?.closest?.("[data-nfi-k]")?.dataset.nfiK, campo = a?.dataset?.nfiCampo;
+  const ini = a?.selectionStart, fim = a?.selectionEnd;
+  await _nfpCarregar();
+  const alvo = k && campo ? document.querySelector(`#nfPagina [data-nfi-k="${k}"] [data-nfi-campo="${campo}"]`) : null;
+  if (alvo) { alvo.focus({ preventScroll: true }); try { if (ini != null) alvo.setSelectionRange(ini, fim); } catch (_) { /* */ } }
+}
+
+function _nfpNovoGravarSeCompleto() {
+  const l = _nfpNovo;
+  if (!l || !GBNotaItens.completa(l)) return;
+  _nfpNovo = null;
+  _nfpLinhaGravar(`/admin/orcamentos/avulsos/${_nfpId}/linhas`, "POST", {
+    descricao: String(l.descricao).trim(), quantidade: GBNotaItens.qtdNum(l.quantidade), valor_unitario: GBNotaItens.valNum(l.valor_unitario),
+    natureza: l.natureza, ...(l.natureza === "peca" && l.produto ? { omie_produto_codigo: l.produto.codigo_produto } : {}),
+  });
+}
+
+const _nfpDonoItens = {
+  digitou(k, campo, valor) { if (k === "novo" && _nfpNovo) _nfpNovo[campo] = valor; },
+  mudou(k, campo, valor) {
+    if (k === "novo") { if (_nfpNovo) { _nfpNovo[campo] = valor; _nfpNovoGravarSeCompleto(); } return; }
+    let v;
+    if (campo === "descricao") { v = String(valor).trim(); if (!v) { _nfpAviso = { txt: "A descrição não pode ficar vazia.", erro: true }; _nfpRender(); return; } }
+    else if (campo === "quantidade") { v = GBNotaItens.qtdNum(valor); if (!(v > 0)) { _nfpAviso = { txt: "A quantidade é um número inteiro maior que zero.", erro: true }; _nfpRender(); return; } }
+    else { v = GBNotaItens.valNum(valor); if (!(v > 0)) { _nfpAviso = { txt: "Valor inválido.", erro: true }; _nfpRender(); return; } }
+    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", { [campo]: v });
+  },
+  natureza(k, nat) {
+    if (k === "novo") { if (_nfpNovo) { _nfpNovo.natureza = nat; if (nat === "servico") _nfpNovo.produto = null; _nfpRender(); } return; }
+    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", nat === "servico" ? { natureza: "servico", omie_produto_codigo: null } : { natureza: "peca" });
+  },
+  tirar(k) {
+    if ((_nfpDados?.linhas || []).length <= 1) { _nfpAviso = { txt: "A nota precisa de pelo menos um item. Para desistir dela, use Descartar.", erro: true }; _nfpRender(); return; }
+    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "DELETE");
+  },
+  adicionar() {
+    const ult = (_nfpDados?.linhas || []).slice(-1)[0];
+    _nfpNovo = { k: "novo", natureza: ult?.natureza || "servico", descricao: "", quantidade: "1", valor_unitario: "", produto: null };
+    _nfpRender();
+    document.querySelector('#nfPagina [data-nfi-k="novo"] [data-nfi-campo="descricao"]')?.focus();
+  },
+  produto(k, p) {
+    if (k === "novo") {
+      if (!_nfpNovo) return;
+      Object.assign(_nfpNovo, { natureza: "peca", produto: { codigo_produto: p.codigo_produto, codigo: p.codigo, ncm: p.ncm }, descricao: p.descricao || _nfpNovo.descricao });
+      if (!(GBNotaItens.valNum(_nfpNovo.valor_unitario) > 0) && p.preco > 0) _nfpNovo.valor_unitario = p.preco;
+      _nfpRender();
+      _nfpNovoGravarSeCompleto();
+      return;
+    }
+    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", { natureza: "peca", omie_produto_codigo: p.codigo_produto, ...(p.descricao ? { descricao: p.descricao } : {}) });
+  },
+};
+
+// Descartar a nota sem orçamento ainda não emitida: o registro sai.
+async function _nfpExcluirDireta() {
+  const p = _nfpDados;
+  if (!confirm(`Descartar a nota ${p?.orcamento?.numero || ""} para ${p?.cliente?.nome || "este prédio"}?\n\nO rascunho e os itens são apagados. Nada foi emitido.`)) return;
+  const id = _nfpId;
+  try {
+    const r = await fetch(`/admin/orcamentos/avulsos/${id}`, { method: "DELETE", headers: authHeaders() });
+    const j = await lerRespostaJson(r, "Descartar nota");
+    if (!r.ok) throw new Error(j.error || "Não consegui descartar a nota.");
+    if (typeof _avData !== "undefined" && Array.isArray(_avData)) { const i = _avData.findIndex(o => o.id === id); if (i >= 0) _avData.splice(i, 1); }
+    _nfpId = null; _nfpDados = null; _nfpNovo = null;
+    window.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
+    history.replaceState(null, "", "#/financeiro/notas");
+    if (window.GBFinanceiro) window.GBFinanceiro.ir("notas", { visao: "rascunhos" });
+    else location.hash = "#/financeiro/notas";
+  } catch (e) { _nfpAviso = { txt: e.message, erro: true }; _nfpRender(); }
+}
+
 // ── Eventos (um ouvinte na raiz, que nunca é recriada) ─────────────────────
 document.addEventListener("DOMContentLoaded", () => {
   const raiz = document.getElementById("nfPagina");
   if (!raiz) return;
+
+  // A tabela de itens (GBNotaItens) pergunta ao dono: aqui, a nota salva.
+  for (const tipo of ["input", "change", "click", "keydown"]) {
+    raiz.addEventListener(tipo, () => {
+      if (window.GBNotaItens && _nfpId && !(typeof _nfnAtiva === "function" && _nfnAtiva())) GBNotaItens.dono = _nfpDonoItens;
+    }, true);
+  }
 
   raiz.addEventListener("click", e => {
     if (_nfpOcupado) return;
@@ -943,6 +1072,8 @@ document.addEventListener("DOMContentLoaded", () => {
         alvo?.focus({ preventScroll: true });
       }
       else if (a === "descartar") _nfpDescartar();
+      else if (a === "excluir") _nfpExcluirDireta();
+      else if (a === "novo-cancelar") { _nfpNovo = null; _nfpRender(); }
       else if (a === "atualizar") _nfpAtualizar();
       else if (a === "boletos") _nfpGerarBoletos();
       else if (a === "impostos") _nfpConferir();

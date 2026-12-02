@@ -51,6 +51,39 @@ orçamento"*, de serviço ou de peça, ligada só ao condomínio.
 - Nas Notas do Financeiro, a origem aparece como "Sem orçamento".
 - Teste: `scripts/testes/nota-sem-orcamento.test.js` 11/11.
 
+### Em uma página (02/12/2026)
+
+Pergunta do Pedro: *"esse jeito de emitir nota sem orçamento é o melhor? pq n
+parece"*. O "Nova nota" criava o NT-… **vazio no clique** e abria o editor de
+orçamento; quem desistia deixava um "aprovado sem nota" para trás (NT-000354 e
+NT-000355, 01/12). Maquete aprovada: `/dev/_nota-avulsa-preview.html`.
+
+- **"Nova nota" abre a página da nota em branco** (`#/financeiro/notas/nova`,
+  `public/admin-nota-nova.js`): o prédio é escolhido ali ("Para quem", busca
+  por nome, endereço ou CNPJ) e os itens são lançados ali, cada um com
+  **Serviço | Peça**; a peça busca o produto no catálogo do Omie enquanto se
+  digita (a mesma rota e o mesmo desenho do orçamento). O tipo segue a regra
+  de sempre e aparece na hora: só serviço → NFS-e; alguma peça → DANFE, com o
+  serviço rateado nas peças.
+- **Nada é gravado até salvar.** "Salvar rascunho" volta para Notas →
+  Rascunhos; "Continuar para emitir" abre a página da nota salva (cobrança,
+  e-mails, impostos, Emitir). Sair sem salvar não deixa nada. O POST só
+  aceita prédio + itens, numa transação ([api.md](../api.md)).
+- **Na nota salva, os itens se editam no próprio papel** (a mesma tabela,
+  `GBNotaItens`): cada mudança grava na linha pelas rotas de linha de sempre
+  e a nota recarrega; o item novo entra sozinho quando tem descrição,
+  quantidade e valor; "escolher no catálogo" do Para emitir abre a busca na
+  linha, sem sair da página. O link "editar os itens" (o editor de orçamento)
+  saiu da nota sem orçamento.
+- **Rascunho não é pendência.** Nota sem orçamento salva e não emitida mora em
+  Financeiro → Notas → **Rascunhos** (com Continuar e Descartar), fora de
+  "aprovados sem nota", do Hoje e do contador do Relatórios (`_orcFaltaNota`
+  e `relatorios.routes.js` excluem `origem = 'nota'`). "Descartar" apaga o
+  registro (DELETE recusa nota emitida ou processando).
+- Os NT-000354/355 de produção viram rascunhos e saem da fila sozinhos; dá
+  para descartá-los em Rascunhos.
+- Teste: o mesmo arquivo, agora 26/26 (o "nasce só inteira" e o descartar).
+
 ## A página da nota (23/11/2026, migration 104)
 
 A nota é um **documento com endereço próprio**: `#/orcamentos/<id>/nota`
@@ -614,7 +647,8 @@ que marca explícita.
 - Lista de orçamentos: a etapa "Nota fiscal" diz "cobrado pelo Omie".
 
 **A regra única** é `_orcFaltaNota(o)` em `public/admin.js` (aprovado, sem
-`nota_status`, sem `cobrado_fora_em`). Tela nova que conte "aprovado sem nota"
+`nota_status`, sem `cobrado_fora_em`, e desde 02/12/2026 não `origem = 'nota'`:
+a nota sem orçamento não emitida é rascunho, não pendência). Tela nova que conte "aprovado sem nota"
 usa ela; no servidor, o contador do Relatórios repete a condição.
 
 **Lote de 02/12/2026.** Os aprovados antes de 24/11/2026 (primeira nota pelo

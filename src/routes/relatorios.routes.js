@@ -460,8 +460,8 @@ router.get("/dashboard", authRequired, gestaoOnly, async (req, res) => {
       comDinheiro
         ? pool.query(
             `SELECT (SELECT COUNT(*) FROM omie_contratos WHERE situacao = '10')::int AS contratos_ativos,
-                    (SELECT COUNT(*) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL)::int AS sem_nota,
-                    (SELECT COALESCE(SUM(${_valorOrc}), 0) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL) AS sem_nota_valor,
+                    (SELECT COUNT(*) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL AND o.origem IS DISTINCT FROM 'nota')::int AS sem_nota,
+                    (SELECT COALESCE(SUM(${_valorOrc}), 0) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL AND o.origem IS DISTINCT FROM 'nota') AS sem_nota_valor,
                     (SELECT COUNT(*) FROM orcamentos o WHERE o.nota_status = 'erro')::int AS nota_erro`
           )
         : null,

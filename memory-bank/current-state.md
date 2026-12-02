@@ -1763,6 +1763,9 @@ situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
 "Nova nota" no Financeiro: registro `orcamentos` com origem `nota` (NT-…), o
 editor de itens e a página da nota de sempre, tudo no Financeiro. O cliente
 não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+**Desde 02/12/2026 em uma página:** "Nova nota" abre a nota em branco (prédio
+e itens ali, nada gravado até salvar); o rascunho mora em Notas → Rascunhos e
+não conta como aprovado sem nota. [Detalhe](../docs/modulos/nota-fiscal.md#em-uma-página-02122026).
 
 ### Itens editados só na nota (30/11/2026)
 

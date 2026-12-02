@@ -1198,6 +1198,8 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] 112 em produção (30/11/2026, antes do push) ✅
 - [x] Primeiro "Encerrar no Omie" de verdade ✅ 02/12/2026 (foi o RPS 2026/00020, conferido no Omie)
 - [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
+- [x] Nota sem orçamento em uma página: prédio e itens na própria nota, nada gravado até salvar, rascunho em Notas → Rascunhos ✅ 02/12/2026 (teste 26/26 e tela; sem migration)
+- [ ] Primeira nota real emitida pela página nova; decidir os NT-000354/355 (hoje em Rascunhos)
 - [x] Editar os itens só na nota (descrição, serviços, qtd, unitário) ✅ (teste 14/14 e tela; sem migration)
 - [ ] Primeira nota real emitida com itens editados, conferindo a OS no Omie
 - [x] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099) ✅ 02/12/2026, pelo "Encerrar no Omie" (primeira chamada real, conferida)
