@@ -19635,6 +19635,8 @@ Sem código do sistema, rota nem migration. Ver
   fica "Cada aviso e chamado fica registrado com data e hora."
 - Slide 6: o título "O que faz a tela dizer a verdade." vira "Sensores,
   central e equipe trabalhando juntos."
+- Slide 3: "Diz em português se o prédio está bem." vira "Diz logo de cara
+  se o prédio está bem." A apresentação não fala mais em "português".
 
 Sem código do sistema. Ver
 [a nota da apresentação](apresentacoes/painel-sindica/README.md).
