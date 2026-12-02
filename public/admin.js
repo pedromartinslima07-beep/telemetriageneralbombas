@@ -12946,6 +12946,13 @@ function _avTipoBadge(tipo) {
 // Uma resposta do cliente é pendência enquanto ninguém der baixa (078).
 function _avPendente(o) { return Boolean(o?.respondido_em && !o?.resposta_tratada_em); }
 
+// Aprovado que ainda espera nota (02/12/2026, migration 117). A regra antiga
+// era só "aprovado sem nota_status", e com ela todo aprovado de antes da
+// emissão existir (julho a outubro, cobrados à mão pelo Omie) virou pendência.
+// O marcado como "cobrado pelo Omie" sai. Toda tela que conta "aprovado sem
+// nota" usa ESTA função: Financeiro, carteira, ficha do prédio, lista.
+function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em; }
+
 // A tela é a lista no molde (admin-orc-lista.js): ela embrulha esta função e
 // redesenha a lista. Quem grava (baixa, envio, salvar na página) continua
 // chamando _avRenderTudo.
@@ -13222,7 +13229,7 @@ function _avRenderPainel() {
            </div>
          </div>`
       : st === "aprovado"
-        ? `<button type="button" class="btn${o.nota_status ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
+        ? `<button type="button" class="btn${o.nota_status || o.cobrado_fora_em ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
         : "";
 
   wrap.innerHTML = `
@@ -13488,6 +13495,11 @@ function _avRenderPainel() {
              ação da vez, no cabeçalho; aqui fica só a nota que já existe. -->
         ${o.nota_status ? `
         <div class="av-envio av-nota" id="avNotaWrap">${_avNotaRailHtml(o)}</div>` : ""}
+
+        <!-- COBRADO PELO OMIE (migration 117): o aprovado sem nota do sistema
+             que foi cobrado à mão no Omie sai da fila de sem nota. -->
+        ${o.id != null && o.status === "aprovado" && !o.nota_status ? `
+        <div id="avCobradoWrap">${_avCobradoHtml(o)}</div>` : ""}
 
         <section class="av-rail-sec av-rail-meta">
           <div class="av-rail-h">Histórico</div>
@@ -15185,6 +15197,7 @@ async function _avAcao(acao, opts = {}) {
 
   if (acao === "enviar-email") { _avAbrirEnvioEmail(); return; }
   if (acao === "nota-emitir") { _avAbrirNota(); return; }
+  if (acao === "cobrado-marcar" || acao === "cobrado-desfazer") { _avCobradoFora(sel, acao === "cobrado-marcar"); return; }
   if (acao === "nota-atualizar") { _avAtualizarNota(); return; }
   if (acao === "boleto-gerar") { _avGerarBoletos(); return; }
 
@@ -15770,6 +15783,59 @@ function _avBaixaHtml(o) {
       <button type="button" class="btn btnAccent btn-sm" data-av-action="dar-baixa"
         title="Marque depois de falar com o cliente ou agendar o serviço">Dar baixa</button>
     </div>`;
+}
+
+// "Cobrado pelo Omie" (migration 117). Mesmo molde da baixa: um bloco no
+// trilho com o fato e o desfazer.
+function _avCobradoHtml(o) {
+  if (o?.cobrado_fora_em) {
+    const quem = o.cobrado_fora_por_nome ? ` por ${_waEscaparHtml(o.cobrado_fora_por_nome)}` : "";
+    const obs = o.cobrado_fora_obs ? `<br><span class="av-cargo">${_waEscaparHtml(o.cobrado_fora_obs)}</span>` : "";
+    return `
+      <div class="av-baixa is-ok">
+        <div class="av-baixa-txt"><b>Cobrado pelo Omie</b>, fora do sistema · marcado${quem} em ${_orcFmtData(o.cobrado_fora_em)}${obs}</div>
+        <button type="button" class="btn btn-sm" data-av-action="cobrado-desfazer">Desfazer</button>
+      </div>`;
+  }
+  return `
+    <div class="av-baixa">
+      <div class="av-baixa-txt">Já cobrou este orçamento direto pelo Omie? Marque, e ele sai da lista de aprovados sem nota.</div>
+      <button type="button" class="btn btn-sm" data-av-action="cobrado-marcar">Já cobrado pelo Omie</button>
+    </div>`;
+}
+
+async function _avCobradoFora(o, marcar) {
+  if (!o?.id) return;
+  if (marcar && !confirm(`Marcar ${o.numero || "este orçamento"} como já cobrado pelo Omie?\n\nEle sai da lista de aprovados sem nota. Nada muda no Omie, e dá para desfazer aqui na ficha.`)) return;
+  const msg = document.getElementById("avFormMsg");
+  try {
+    const j = await _orcMarcarCobrado(o.id, marcar);
+    o.cobrado_fora_em = j.cobrado_fora_em || null;
+    if (!j.ja_estava) { o.cobrado_fora_por_nome = j.cobrado_fora_por_nome || null; o.cobrado_fora_obs = null; }
+    const wrap = document.getElementById("avCobradoWrap");
+    if (wrap && _avSelecionado?.id === o.id) wrap.innerHTML = _avCobradoHtml(o);
+    if (msg) { msg.textContent = marcar ? "✓ Marcado como cobrado pelo Omie" : "Marca desfeita"; setTimeout(() => { if (/Omie|desfeita/.test(msg.textContent)) msg.textContent = ""; }, 3000); }
+  } catch (e) { if (msg) msg.textContent = e.message; }
+}
+
+// Chamada única (ficha e Financeiro). Atualiza _avData e redesenha as listas.
+async function _orcMarcarCobrado(id, marcar) {
+  const r = await fetch(`/admin/orcamentos/avulsos/${id}/cobrado-fora`, {
+    method: "POST",
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ marcar: Boolean(marcar) }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Não foi possível marcar a cobrança.");
+  const na = Array.isArray(_avData) ? _avData.find(x => x.id === id) : null;
+  if (na && !j.ja_estava) {
+    na.cobrado_fora_em = j.cobrado_fora_em || null;
+    na.cobrado_fora_por_nome = j.cobrado_fora_por_nome || null;
+    na.cobrado_fora_obs = null;
+  }
+  if (typeof _avRenderTudo === "function") _avRenderTudo();
+  document.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
+  return j;
 }
 
 // Redesenha só o bloco da baixa. ⚠️ Não vale chamar `_avRenderPainel()` aqui:

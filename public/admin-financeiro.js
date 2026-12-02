@@ -91,7 +91,8 @@
   const orcs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []);
   const doMes = () => st.mes[st.comp] || {};
   const nomeOrc = o => (typeof _icNomeCondo === "function" ? _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome) : (o.condominio_nome || o.cliente_nome)) || "—";
-  const aprovadosSemNota = () => orcs().filter(o => o.status === "aprovado" && !o.nota_status);
+  // O cobrado pelo Omie fora do sistema não entra (migration 117, _orcFaltaNota no admin.js).
+  const aprovadosSemNota = () => orcs().filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status));
   const notasOrc = () => orcs().filter(o => o.nota_status);
 
   async function carregarMes(comp, { forcar = false } = {}) {
@@ -528,12 +529,26 @@
             : o.criado_em ? `<span class="ls-mudo">${dataBr(o.criado_em)}</span><span class="ls-sub">criado em</span>` : "—" },
         { chave: "valor", h: "Valor", cls: "ls-num", w: "130px", dir: "desc", ord: o => Number(o.valor_total) || 0,
           td: o => `<span class="ls-mono">${moeda(o.valor_total)}</span>` },
-        { chave: "acao", h: "", rotulo: "Emitir", w: "130px", cls: "ls-num",
-          td: o => `<button type="button" class="ls-bt is-p is-pri" data-fi-emitir="${o.id}">${ico("receipt")}Emitir nota</button>` },
+        // "Já cobrado" (02/12/2026, migration 117): o que foi cobrado à mão
+        // pelo Omie sai da lista. Pede confirmação; desfaz-se na ficha.
+        { chave: "acao", h: "", rotulo: "Emitir", w: "260px", cls: "ls-num fi-nw",
+          td: o => `<button type="button" class="ls-bt is-p is-ghost" data-fi-cobrado="${o.id}" title="Já foi cobrado direto pelo Omie: sai desta lista. Nada muda no Omie; desfaz na ficha do orçamento.">Já cobrado</button>
+            <button type="button" class="ls-bt is-p is-pri" data-fi-emitir="${o.id}">${ico("receipt")}Emitir nota</button>` },
       ],
       exportar: [["Orçamento", o => o.numero], ["Prédio", nomeOrc], ["Aprovado", o => dataBr(o.respondido_em || o.aprovado_em)], ["Criado", o => dataBr(o.criado_em)], ["Valor", o => o.valor_total]],
       aoAbrir: id => { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(id)); },
       aoClicar: e => {
+        const cob = e.target.closest("[data-fi-cobrado]");
+        if (cob) {
+          const id = Number(cob.dataset.fiCobrado);
+          const o = orcs().find(x => x.id === id);
+          if (!confirm(`Marcar ${o?.numero || "este orçamento"} (${o ? nomeOrc(o) : ""}) como já cobrado pelo Omie?\n\nEle sai desta lista. Nada muda no Omie, e dá para desfazer na ficha do orçamento.`)) return true;
+          cob.disabled = true; cob.textContent = "Marcando…";
+          if (typeof _orcMarcarCobrado === "function") {
+            _orcMarcarCobrado(id, true).catch(err => { alert(err.message); cob.disabled = false; cob.textContent = "Já cobrado"; });
+          }
+          return true;
+        }
         const el = e.target.closest("[data-fi-emitir]");
         if (el) { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(el.dataset.fiEmitir)); return true; }
         const tr = e.target.closest("[data-ls-linha]");

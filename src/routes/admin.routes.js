@@ -1830,6 +1830,9 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               o.nota_emitida_em, o.nota_solicitada_em, o.nota_valor,
               -- O boleto que saiu junto com a nota (migration 101).
               o.nota_conta_corrente, o.boleto_status, o.boleto_erro,
+              -- COBRADO PELO OMIE, fora do sistema (migration 117). Tira o
+              -- aprovado da fila de sem nota sem fingir que houve nota.
+              o.cobrado_fora_em, o.cobrado_fora_obs, uf.nome AS cobrado_fora_por_nome,
               -- O VENCIDO ARQUIVADO e o lembrete (migration 103). Arquivado
               -- continua status enviado: quem tira da fila e esta coluna.
               o.arquivado_em,
@@ -1845,6 +1848,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
        LEFT JOIN usuarios ut ON ut.id = o.resposta_tratada_por
        LEFT JOIN usuarios uc ON uc.id = o.criado_por
        LEFT JOIN usuarios ue ON ue.id = o.executado_por
+       LEFT JOIN usuarios uf ON uf.id = o.cobrado_fora_por
        -- O chamado mais recente ligado a este orcamento, priorizando o aberto.
        -- Mesma juncao do GET /operador/orcamentos: se as duas telas mostram o
        -- mesmo selo, elas tem de escolher a mesma linha.
@@ -2082,6 +2086,41 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
   } catch (err) {
     console.error("[admin] PATCH /orcamentos/avulsos/:id:", err);
     return res.status(500).json({ error: "Erro ao atualizar orçamento" });
+  }
+});
+
+// POST /admin/orcamentos/avulsos/:id/cobrado-fora  { marcar: true|false }
+// "Já cobrado pelo Omie" (migration 117): o aprovado que foi cobrado fora do
+// sistema sai da fila de sem nota. Só marca aprovado SEM nota nenhuma (nem
+// com erro: houve tentativa, e o Omie pode ter a OS). Desmarcar vale sempre.
+// Não toca em nota_* nem grava no Omie.
+router.post("/orcamentos/avulsos/:id/cobrado-fora", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  const marcar = req.body?.marcar !== false;
+  try {
+    const r = marcar
+      ? await pool.query(
+          `UPDATE orcamentos SET cobrado_fora_em = NOW(), cobrado_fora_por = $2, cobrado_fora_obs = NULL
+            WHERE id = $1 AND status = 'aprovado' AND nota_status IS NULL AND cobrado_fora_em IS NULL
+            RETURNING id, cobrado_fora_em,
+              (SELECT nome FROM usuarios WHERE id = $2) AS cobrado_fora_por_nome`, [id, req.user.id])
+      : await pool.query(
+          `UPDATE orcamentos SET cobrado_fora_em = NULL, cobrado_fora_por = NULL, cobrado_fora_obs = NULL
+            WHERE id = $1 RETURNING id, cobrado_fora_em`, [id]);
+    if (!r.rowCount) {
+      const ex = await pool.query(`SELECT status, nota_status, cobrado_fora_em FROM orcamentos WHERE id = $1`, [id]);
+      if (!ex.rowCount) return res.status(404).json({ error: "Orçamento não encontrado." });
+      const o = ex.rows[0];
+      if (o.cobrado_fora_em) return res.json({ ok: true, id, cobrado_fora_em: o.cobrado_fora_em, ja_estava: true });
+      return res.status(409).json({ error: o.nota_status
+        ? "Este orçamento já tem nota pelo sistema."
+        : "Só orçamento aprovado pode ser marcado como cobrado." });
+    }
+    return res.json({ ok: true, ...r.rows[0] });
+  } catch (err) {
+    console.error("[admin] POST /orcamentos/avulsos/:id/cobrado-fora:", err);
+    return res.status(500).json({ error: "Erro ao marcar a cobrança." });
   }
 });
 

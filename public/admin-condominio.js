@@ -856,7 +856,7 @@ function _cfPendencias(d) {
     for (const o of d.orcamentos.filter(o => ["rascunho", "enviado"].includes(o.status) && !_avPendente(o))) {
       pend.push({ tom: "neutro", ic: "file-text", txt: `${o.numero || "Orçamento"} ${o.status === "rascunho" ? "em rascunho" : "esperando o cliente"}`, sub: _cfMoeda(o.valor_total) !== "—" ? _cfMoeda(o.valor_total) : "", attr: `data-cf-orc="${o.id}"` });
     }
-    for (const o of d.orcamentos.filter(o => o.status === "aprovado" && !o.nota_status)) {
+    for (const o of d.orcamentos.filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status))) {
       pend.push({ tom: "neutro", ic: "receipt", txt: `${o.numero || "Orçamento"} aprovado, sem nota fiscal`, attr: `data-cf-orc="${o.id}"` });
     }
     for (const o of d.os.filter(o => !o.finalizada_em)) {

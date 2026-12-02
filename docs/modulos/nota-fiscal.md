@@ -591,3 +591,33 @@ Relacionados: [orcamentos-envio.md](orcamentos-envio.md) ·
 
 A estrutura da página do nota mudou (maquete aprovada pelo Pedro):
 ver [redesenho-admin.md](redesenho-admin.md#orçamento-e-nota-a-estrutura-nova-26112026).
+
+## Cobrado pelo Omie, fora do sistema (02/12/2026, migration 117)
+
+**O problema.** A fila "Orçamentos aprovados sem nota" (Financeiro, Hoje,
+ficha do prédio) pegava todo aprovado sem `nota_status`. Os aprovados de antes
+da emissão pelo sistema (julho a outubro, 48 orçamentos, ~R$ 93 mil) já tinham
+sido cobrados à mão pelo Omie e apareciam como pendência.
+
+**A marca.** `orcamentos.cobrado_fora_em` (+ `_por`, `_obs`). Não é nota: as
+colunas `nota_*` ficam vazias, a aba Notas não mostra e a cobrança não
+reconhece título por ela. Casar cada orçamento com a nota do Omie por cliente e
+valor foi descartado: o valor da nota nem sempre bate, e ligação errada é pior
+que marca explícita.
+
+**Na tela.**
+- Financeiro → Faturar → Orçamentos aprovados sem nota: **"Já cobrado"** na
+  linha (com confirmação), ao lado de "Emitir nota".
+- Ficha do orçamento aprovado sem nota: bloco "Já cobrou este orçamento direto
+  pelo Omie?" → **"Já cobrado pelo Omie"**; marcado, mostra quem e quando e o
+  **Desfazer**. "Preparar a nota" continua lá, sem destaque.
+- Lista de orçamentos: a etapa "Nota fiscal" diz "cobrado pelo Omie".
+
+**A regra única** é `_orcFaltaNota(o)` em `public/admin.js` (aprovado, sem
+`nota_status`, sem `cobrado_fora_em`). Tela nova que conte "aprovado sem nota"
+usa ela; no servidor, o contador do Relatórios repete a condição.
+
+**Lote de 02/12/2026.** Os aprovados antes de 24/11/2026 (primeira nota pelo
+sistema) foram marcados em produção com `cobrado_fora_por` NULO e o porquê em
+`cobrado_fora_obs`. Ficaram na fila os de depois: OR-000347 (26/11) e as notas
+sem orçamento NT-000354 e NT-000355 (01/12).

@@ -275,7 +275,7 @@ function _icFila() {
       m: `${_icValor(o).replace(/^ · /, "") || "sem valor"} · falta dar baixa`,
       quando: o.respondido_em, acao: "Dar baixa", attr: `data-ic-orc="${o.id}"` });
   }
-  for (const o of av.filter(o => o.status === "aprovado" && !o.nota_status)) {
+  for (const o of av.filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status))) {
     const quando = o.respondido_em || o.criado_em;
     itens.push({ tipo: "faturamento", q: _icGrupo("resolver", quando), cor: "cz", ic: "receipt", ord: 5,
       condo: o.condominio_id, condoNome: _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome),
@@ -577,7 +577,7 @@ let _nfBusca = "";
 function _nfLinhas() {
   const av = Array.isArray(_avData) ? _avData : [];
   const comNota = av.filter(o => o.nota_status);
-  const semNota = av.filter(o => o.status === "aprovado" && !o.nota_status);
+  const semNota = av.filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status));
   return { comNota, semNota };
 }
 

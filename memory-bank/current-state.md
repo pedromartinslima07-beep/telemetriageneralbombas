@@ -259,6 +259,10 @@ e só então o Omie fatura (`FaturarContrato`); migration 097. **Primeiro lote
 real em 02/12/2026:** 78 contratos, R$ 58.175,16, todos faturados; a nota volta
 ao item pelo contrato e mês (a OS devolvida pelo `FaturarContrato` não é a da
 nota — corrigido no mesmo dia).
+**Aprovado "cobrado pelo Omie" (02/12, migration 117 em prod):** o aprovado
+cobrado à mão no Omie sai da fila de sem nota ("Já cobrado" no Financeiro,
+desfazer na ficha). Os 48 de antes de 24/11 marcados em lote. Ver
+[nota-fiscal.md](../docs/modulos/nota-fiscal.md).
 **Contrato ligado à preventiva (27/11, ✅ no ar):** cada contrato do Omie
 sabe qual preventiva paga (automático pelo prédio ou escolha em Contratos,
 migration 109). O lote avisa nota em dobro, contrato sem preventiva, prédio com

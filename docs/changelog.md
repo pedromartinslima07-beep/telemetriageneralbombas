@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 117 | orcamento_cobrado_fora | `orcamentos.cobrado_fora_em`, `cobrado_fora_por`, `cobrado_fora_obs`: aprovado cobrado pelo Omie fora do sistema sai da fila de sem nota. ✅ Teste e ✅ **produção** (02/12/2026, antes do push). Ver a entrada de 02/12/2026 abaixo |
 | 116 | orcamento_solicitados_operador | `orcamentos.origem` aceita `'operador'` (o operador pede orçamento ao escritório) e `ordens_servico.orcamento_revisao_*` (o admin manda o pedido do técnico ao operador para aprofundar; a resposta grava à parte do texto do técnico). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver [painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116) |
 | 115 | os_correcao | `ordens_servico.correcao_pedida_em`, `correcao_motivo`, `correcao_pedida_por`, `correcao_feita_em` (devolver a O.S. finalizada ao técnico para corrigir). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
 | 114 | guias_pagamento | `guias_tributos.pago_*` (o pagamento da guia e a baixa no Omie). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
@@ -19634,3 +19635,24 @@ guardar a OS da nota — a que o título traz e a cobrança
 (`omie-receber.service.js`) usa. O incerto também só liga nota com número.
 `omie-lote.test.js` 64/64 com a nota de OS diferente e a nota sem número. Ver
 [omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Aprovado "cobrado pelo Omie" sai da fila de sem nota (migration 117)
+
+Desde a emissão de nota pelo sistema (24/11), todo orçamento aprovado sem
+`nota_status` aparecia como "aprovado sem nota" — 48 deles de julho a outubro,
+já cobrados à mão pelo Omie. Agora há uma marca própria (`cobrado_fora_*`), que
+não é nota: a aba Notas e a cobrança não a enxergam.
+
+- Regra única no front, `_orcFaltaNota` (`public/admin.js`), usada pelo
+  Financeiro, pela carteira (Hoje), pela ficha do prédio e pela lista de
+  orçamentos; o contador do Relatórios (`relatorios.routes.js`) também exclui.
+- Financeiro → Faturar → Orçamentos aprovados sem nota: botão **"Já cobrado"**
+  na linha, com confirmação.
+- Ficha do orçamento: bloco "Cobrado pelo Omie… marcado por X em DD/MM" com
+  **Desfazer** (no molde da baixa); sem a marca, o botão para marcar.
+- Lista de orçamentos: a etapa Nota fiscal diz "cobrado pelo Omie".
+- Os 48 aprovados antes de 24/11/2026 marcados em lote em produção
+  (`cobrado_fora_por` NULO, com o porquê em `cobrado_fora_obs`).
+
+Ver [nota-fiscal.md](modulos/nota-fiscal.md) e
+[banco-de-dados.md](banco-de-dados.md).

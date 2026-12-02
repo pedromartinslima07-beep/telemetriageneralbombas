@@ -1196,11 +1196,14 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
   (`OMIE_EMISSAO=1`): a confirmação "Sim, faturar" no rodapé não foi vista
 - [x] Ocultar do lote e Encerrar no Omie; dobro chega desmarcado ✅ (teste, Omie simulado; migration 112)
 - [x] 112 em produção (30/11/2026, antes do push) ✅
-- [ ] Primeiro "Encerrar no Omie" de verdade num dos antigos (Iconyc/Praça 144), conferindo no Omie
+- [x] Primeiro "Encerrar no Omie" de verdade ✅ 02/12/2026 (foi o RPS 2026/00020, conferido no Omie)
 - [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
 - [x] Editar os itens só na nota (descrição, serviços, qtd, unitário) ✅ (teste 14/14 e tela; sem migration)
 - [ ] Primeira nota real emitida com itens editados, conferindo a OS no Omie
 - [x] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099) ✅ 02/12/2026, pelo "Encerrar no Omie" (primeira chamada real, conferida)
+- [x] Primeiro lote real ✅ 02/12/2026 (78 contratos, R$ 58.175,16); a nota volta pelo contrato e mês, não pela OS (corrigido no dia)
+- [x] Aprovado "cobrado pelo Omie" sai da fila de sem nota (migration 117, prod 02/12) + 48 antigos marcados em lote ✅
+- [ ] Vencimento das notas do lote configurável (hoje vem da regra de cada contrato no Omie; dá para alterar pelo AlterarContrato)
 - Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
 
 ## Backlog futuro (ideias não-MVP já mapeadas)

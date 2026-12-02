@@ -139,7 +139,7 @@
     if (s === "aprovado") {
       const nota = r.nota_status === "emitida" ? `nota ${esc(r.nota_numero || "emitida")}`
         : r.nota_status === "erro" ? `<span class="ls-txt-ri">nota com erro</span>`
-        : r.nota_status ? "nota processando" : "sem nota · segue para o Financeiro";
+        : r.nota_status ? "nota processando" : r.cobrado_fora_em ? "cobrado pelo Omie" : "sem nota · segue para o Financeiro";
       const feito = r.executado_em ? "feito" : (r.chamado_id ? (r.chamado_status === "cancelado" ? `chamado #${r.chamado_id} cancelado` : `chamado #${r.chamado_id}`) : "");
       return [feito, nota].filter(Boolean).join(" · ");
     }
@@ -200,8 +200,8 @@
     const feitoOk = !!r.executado_em || (r.chamado_id && ["fechado", "resolvido"].includes(r.chamado_status));
     etapas.push(["Serviço feito", feito || (r.status === "aprovado" ? "a seguir" : ""), feitoOk ? "feita" : (r.status === "aprovado" ? "atual" : "")]);
     etapas.push(["Nota fiscal",
-      r.nota_status === "emitida" ? esc(r.nota_numero || "emitida") : r.nota_status === "erro" ? esc(r.nota_erro || "com erro") : r.nota_status ? "processando" : (r.status === "aprovado" ? "no Financeiro" : ""),
-      r.nota_status === "emitida" ? "feita" : r.nota_status === "erro" ? "erro" : (r.nota_status ? "atual" : "")]);
+      r.nota_status === "emitida" ? esc(r.nota_numero || "emitida") : r.nota_status === "erro" ? esc(r.nota_erro || "com erro") : r.nota_status ? "processando" : (r.status === "aprovado" ? (r.cobrado_fora_em ? "cobrado pelo Omie" : "no Financeiro") : ""),
+      r.nota_status === "emitida" || r.cobrado_fora_em ? "feita" : r.nota_status === "erro" ? "erro" : (r.nota_status ? "atual" : "")]);
     return timeline(etapas);
   }
 
@@ -279,7 +279,7 @@
       : [
         g && s === "rascunho" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Enviar ao cliente</button>` : "",
         g && s === "resposta" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-baixa="${r.id}">${ico("check")}Dar baixa</button>` : "",
-        g && s === "aprovado" && (!r.nota_status || r.nota_status === "erro") ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-nota="${r.id}">${ico("receipt")}${r.nota_status === "erro" ? "Ver a nota com erro" : "Emitir nota"}</button>` : "",
+        g && s === "aprovado" && ((!r.nota_status && !r.cobrado_fora_em) || r.nota_status === "erro") ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-nota="${r.id}">${ico("receipt")}${r.nota_status === "erro" ? "Ver a nota com erro" : "Emitir nota"}</button>` : "",
         g && (s === "enviado" || s === "arquivado") ? `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Reenviar</button>` : "",
         `<button type="button" class="ls-bt is-p" data-orc-pdf="${r.id}">${ico("file-down")}PDF</button>`,
         `<button type="button" class="ls-bt is-p is-ghost" data-orc-abrir="${r.id}">${ico("external-link")}Abrir página</button>`,
@@ -477,7 +477,7 @@
       ["Válido até", x => (x.r.valido_ate ? dtSemFuso(x.r.valido_ate) : "")],
       ["Respondido por", x => x.r.respondido_nome],
       ["Respondido em", x => (x.r.respondido_em ? new Date(x.r.respondido_em).toLocaleString("pt-BR") : "")],
-      ["Nota fiscal", x => x.r.nota_numero || x.r.nota_status || ""],
+      ["Nota fiscal", x => x.r.nota_numero || x.r.nota_status || (x.r.cobrado_fora_em ? "cobrado pelo Omie" : "")],
       ["O.S.", x => (x.pedido ? x.r.numero : x.r.os_numero)],
       ["Técnico", x => x.r.tecnico_nome || x.r.os_tecnico_nome],
     ],

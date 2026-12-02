@@ -773,6 +773,27 @@ chamado P4 órfão do mês (senão ele fica no roteiro pedindo um serviço que j
 aconteceu); guardar o id permite reabri-lo. Chamado **com técnico** não entra
 nessa conta: ali o serviço está andando e a rota recusa com 409.
 
+## 117 — orçamento cobrado pelo Omie, fora do sistema (02/12/2026)
+
+Quando a emissão de nota entrou (primeira nota em 24/11/2026), todo aprovado
+sem `nota_status` virou "aprovado sem nota" — inclusive os de julho a outubro,
+cobrados à mão pelo Omie na época. A marca tira o orçamento dessa fila **sem
+fingir que houve nota**: as colunas `nota_*` continuam vazias.
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `orcamentos.cobrado_fora_em` | TIMESTAMPTZ | preenchida = cobrado fora do sistema; sai da fila de sem nota |
+| `orcamentos.cobrado_fora_por` | INTEGER | FK `usuarios`, SET NULL. **NULO com `cobrado_fora_em` preenchido = marcado em lote** |
+| `orcamentos.cobrado_fora_obs` | VARCHAR(200) | o porquê do lote; a marca pela tela grava NULL |
+
+Rota: `POST /admin/orcamentos/avulsos/:id/cobrado-fora` `{ marcar }` (gestão).
+Só marca aprovado **sem nota nenhuma** (nem com erro: houve tentativa, e o
+Omie pode ter a OS); desmarcar vale sempre. Teste:
+`scripts/testes/orcamento-cobrado-fora.test.js` 12/12.
+
+✅ Teste e ✅ **produção** (02/12/2026, antes do push; conferida no
+`information_schema`). Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md).
+
 ## 114 — guias: o pagamento (30/11/2026)
 
 Fluxo em [guias-tributos.md](modulos/guias-tributos.md#o-pagamento-30112026).
