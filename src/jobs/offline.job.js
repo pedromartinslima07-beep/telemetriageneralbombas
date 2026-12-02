@@ -91,7 +91,11 @@ async function jobVerificarOffline() {
        FLOOR(EXTRACT(EPOCH FROM (NOW() - r.last_seen)) / 60)::int AS minutos_sem_atualizar
      FROM reservatorios r
      LEFT JOIN condominios c ON c.id = r.condominio_id
-     ORDER BY r.id ASC`
+     -- Condomínio de demonstração (src/services/demo.service.js) não é prédio
+     -- de verdade: se o job de demo parar, não abre chamado nem manda WhatsApp.
+     WHERE r.condominio_id IS DISTINCT FROM NULLIF($1::int, 0)
+     ORDER BY r.id ASC`,
+    [await getConfigInt("demo.condominio_id", 0)]
   );
 
   let criados = 0;

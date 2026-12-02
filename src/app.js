@@ -57,6 +57,7 @@ const { startLeiturasCleanupScheduler } = require("./jobs/leituras-cleanup.job")
 const { startAlertasCleanupScheduler } = require("./jobs/alertas-cleanup.job");
 const { startConversasCleanupScheduler } = require("./jobs/conversas-cleanup.job");
 const { startConversasTimeoutScheduler } = require("./jobs/conversas-timeout.job");
+const { startDemoScheduler } = require("./jobs/demo.job");
 
 const app = express();
 
@@ -609,5 +610,6 @@ startAlertasCleanupScheduler();
 startConversasCleanupScheduler();
 startPlanosManutencaoScheduler();
 startConversasTimeoutScheduler();
+startDemoScheduler(); // condomínio de demonstração (config demo.condominio_id; 0 = desligado)
 
 module.exports = { app };

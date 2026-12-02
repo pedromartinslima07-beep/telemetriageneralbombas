@@ -19677,3 +19677,16 @@ Maquete `/dev/_nota-avulsa-preview.html`, aprovada pelo Pedro. Sem migration.
 - Teste: `scripts/testes/nota-sem-orcamento.test.js` 26/26.
 
 Ver [nota-fiscal.md](modulos/nota-fiscal.md#em-uma-página-02122026).
+
+## 2026-12-02 — Condomínio de demonstração
+
+Sem migration. Para mostrar o painel do cliente a um síndico pelo celular.
+
+- `scripts/demo-reuniao.js` cria/apaga o "Residencial Jardim Botânico" (4
+  reservatórios, 7 dias de histórico, login de cliente); `--prod` para produção.
+- `src/jobs/demo.job.js` + `src/services/demo.service.js`: com a config nova
+  `demo.condominio_id` > 0, o servidor grava 1 leitura/min nele, direto em
+  `leituras` (sem e-mail nem chamado).
+- `offline.job.js` ignora esse condomínio.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).

@@ -1788,3 +1788,8 @@ Finalizar exige Observações com pelo menos 10 caracteres (servidor e app). No
 servidor vale para todos já; no app, a seção marcada como obrigatória só chega
 com APK novo. [Detalhe](../docs/modulos/ordens-servico.md#o-que-foi-feito-é-obrigatório-30112026).
 
+### Condomínio de demonstração (02/12/2026)
+
+`scripts/demo-reuniao.js --prod` cria um prédio de mentira que o próprio
+servidor alimenta (config `demo.condominio_id`), sem alerta, chamado nem
+preventiva; `--apagar` remove. [Detalhe](../docs/modulos/condominio-demonstracao.md).

@@ -598,6 +598,7 @@ OU foto).
 **`configuracoes`** (010) — key-value dinâmico (`chave`, `valor`,
 `atualizado_em`, `atualizado_por`). Whitelist de chaves em
 `src/services/config.service.js` (ver [`arquitetura.md`](arquitetura.md)). Cache em memória 30s.
+`demo.condominio_id` (sem migration) liga o [condomínio de demonstração](modulos/condominio-demonstracao.md).
 
 ---
 
