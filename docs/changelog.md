@@ -19631,6 +19631,8 @@ Sem código do sistema, rota nem migration. Ver
 - Sem valores: sai o quadro de investimento, mensalidade e prazo do slide 7.
 - O título do slide 7 deixa de ser "Vamos começar pelo seu prédio?" (soava
   como se o prédio fosse teste) e vira "Seu prédio monitorado em quatro passos."
+- Slide 5: "contado em português" sai do cartão "A história do prédio", que
+  fica "Cada aviso e chamado fica registrado com data e hora."
 
 Sem código do sistema. Ver
 [a nota da apresentação](apresentacoes/painel-sindica/README.md).
