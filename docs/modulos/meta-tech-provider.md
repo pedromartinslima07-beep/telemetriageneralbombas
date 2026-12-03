@@ -311,6 +311,25 @@ resto segue como em 26/11:
   dados e Instruções; ⏳ Verificação (empresa em análise) e Uso permitido
   (chamada de teste contando + bloco do messaging).
 
+### Situação na Meta (conferida no painel em 03/12/2026)
+
+- **Verificação da empresa: Verificada** (Central de Segurança, "Verificada
+  originalmente em 02/12/2026"), depois de duas recusas pelo documento de
+  identidade.
+- **Número +55 11 92209-3834: Pendente** por falta de registro — a dica do
+  status diz "Registre este número de telefone usando a API de registro". Não é
+  o nome de exibição (Perfil sem análise). Como o número entrou pela Etapa 2
+  (regra 1 abaixo), **não** vamos chamar `/register`: decidido refazer em
+  coexistência — tirar da WABA e conectar pela janela do cadastro incorporado,
+  só depois que a tela do admin estiver no ar.
+- **Cadastro incorporado: configuração criada.** Login do Facebook para
+  Empresas › Configurações › "Cadastro incorporado WhatsApp", variação
+  **Cadastro incorporado do WhatsApp**, produto **WhatsApp Cloud API** (sem a
+  API de Mensagens de Marketing, que a Meta marca junto), token **Nunca**
+  expira, ativo Contas do WhatsApp, permissões `whatsapp_business_management` +
+  `whatsapp_business_messaging`. **`config_id` = `1608098127750200`.**
+- **Análise do app:** segue Não enviada (falta o vídeo 1, que depende do número).
+
 ### O cartão não é pré-requisito da aprovação (Petzu)
 
 No Petzu a ordem foi: verificação da empresa → Tech Provider declarado e

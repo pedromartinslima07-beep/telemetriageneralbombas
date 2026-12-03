@@ -18980,3 +18980,13 @@ Ver [meta-tech-provider.md](modulos/meta-tech-provider.md).
 Redeploy ok (`/login` 200). O envio continua desligado enquanto
 `WHATSAPP_PHONE_NUMBER_ID` não entra, o que espera o registro do número. Ver
 [meta-tech-provider.md](modulos/meta-tech-provider.md).
+
+## 2026-12-03 — Configuração do cadastro incorporado criada na Meta
+
+- Login do Facebook para Empresas: configuração "Cadastro incorporado WhatsApp"
+  (variação do WhatsApp, só WhatsApp Cloud API, token que nunca expira,
+  management + messaging). **`config_id` `1608098127750200`** — destrava a tela
+  do admin que abre a janela.
+- Empresa **Verificada** (02/12). Número da equipe Pendente por falta de
+  registro; decidido refazer em coexistência, sem `/register`. Ver
+  [Meta Tech Provider](modulos/meta-tech-provider.md#situação-na-meta-conferida-no-painel-em-03122026).

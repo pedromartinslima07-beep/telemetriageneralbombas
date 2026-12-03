@@ -1152,7 +1152,7 @@ pelo eco) na seção "Coexistência" da
 
 ### Fase 1 — Dá para fazer agora 📋
 
-- [ ] **Login do Facebook para Empresas:** criar a configuração do cadastro incorporado (WhatsApp, permissões `whatsapp_business_management` + `whatsapp_business_messaging`) e anotar o `config_id`. Usar a variação **"Cadastro incorporado do WhatsApp"** com token que **nunca expira**; se só aparecer "Geral" ou token de 60 dias, parar e conferir.
+- [x] **Login do Facebook para Empresas:** criar a configuração do cadastro incorporado (WhatsApp, permissões `whatsapp_business_management` + `whatsapp_business_messaging`) e anotar o `config_id`. Usar a variação **"Cadastro incorporado do WhatsApp"** com token que **nunca expira**; se só aparecer "Geral" ou token de 60 dias, parar e conferir. ✅ **Criada em 03/12/2026: `config_id` `1608098127750200`** (só WhatsApp Cloud API, token Nunca expira).
 - [ ] Decidir entre a janela própria (SDK + `config_id`) e o **"Cadastro incorporado hospedado pela Meta — Gerar link"**, depois de ler como o token/WABA do cliente chegam no modo hospedado.
 - [x] Conferir a divergência da Análise do app: reconferida em 26/11/2026, a lista de envios segue **Não enviado** (é o que vale); a página de Tech Provider continua dizendo "Em análise".
 - [x] Assinar no webhook do app `smb_message_echoes`, `history` e `smb_app_state_sync` (além de `messages`) **antes** de conectar o número da coexistência: a sincronização só pode ser pedida uma vez. ✅ **Assinados em 26/11/2026** (v27.0), conferido recarregando o painel.
