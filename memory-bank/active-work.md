@@ -128,10 +128,15 @@ aliases:
 > **03/12/2026:** mais 6 defeitos corrigidos (despedida da escalação
 > descartada, conversa nova depois de escalar, reenvio da Meta respondido em
 > dobro, devolver à IA que não devolvia, resumir com as 40 primeiras, export
-> com 400). Teste 19/19, **no ar em 03/12** (`c05ebb1`). ⏳ Para decidir: job de inatividade
-> fecha escalada sem ninguém ver; vínculo de condomínio pela IA sem
-> confirmação (vazamento de dados); envio da central recusado pela Meta gravado
-> como enviado.
+> com 400). Teste 19/19, **no ar em 03/12** (`c05ebb1`).
+> **03/12/2026, 2ª rodada (migration 118 em produção, no ar):** dado de prédio só com
+> vínculo confirmado pela equipe (IA anota "disse ser do X", central confirma;
+> número da ficha do condomínio entra confirmado sozinho);
+> envio conferido com status da Meta no chat; fila por conversa e mensagens
+> seguidas juntas; escalação avisa por e-mail e não fecha em 8 h; áudio/foto
+> respondidos. Testes 35/35 + os anteriores. ✅ 118 em produção (03/12);
+> `WHATSAPP_ESCALACAO_EMAIL` opcional (padrão manutencao@). Fica de
+> fora: responder por modelo fora das 24h (precisa de modelo aprovado).
 
 > 🟠 **Telemetria na tela — no ar em 24/11/2026.** Gráfico
 > do Monitoramento (lia `j[device]` em vez de `j.series[device]`), situação

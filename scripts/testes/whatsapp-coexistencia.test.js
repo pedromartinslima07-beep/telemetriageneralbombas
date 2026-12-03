@@ -20,6 +20,10 @@
 // contas criados aqui e apagados no fim. Sem OpenAI e sem Meta: OPENAI_API_KEY
 // e WHATSAPP_* ficam vazias, então nada sai daqui (o envio só avisa no log).
 require("dotenv").config();
+
+// E-mail de escalação FALSO aqui (03/12/2026): nada sai para a caixa da equipe.
+const emailsEscalacao = [];
+require("../../src/services/email").sendEscalacaoWhatsapp = async (d) => { emailsEscalacao.push(d); };
 const crypto = require("crypto");
 
 process.env.OPENAI_API_KEY = "";
@@ -70,6 +74,7 @@ const { resolverDatabaseUrl } = require("../../src/db-url");
     process.exit(1);
   }
   const { _processarMensagem, _processarEco } = require("../../src/controllers/whatsapp.controller");
+require("../../src/controllers/whatsapp.controller")._definirEsperaParaTeste(0);
   const { _credenciais } = require("../../src/services/evolution.service");
   const cadastro = require("../../src/services/whatsapp-cadastro.service");
 

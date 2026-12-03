@@ -95,6 +95,16 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### ⚠️ WhatsApp: dados do condomínio, envio conferido, fila e escalação (03/12/2026, migration 118 em produção, no ar)
+
+A IA não entrega dado de prédio sem vínculo confirmado (vincular pela IA só
+anota "disse ser do X"; a central confirma; o número que está na ficha do
+condomínio já entra confirmado); toda saída grava se a Meta
+aceitou, e o chat mostra enviada/entregue/lida/não enviada e "pelo celular";
+mensagens seguidas recebem uma resposta; escalação manda e-mail e não é mais
+fechada em 8 h. ✅ 118 em teste e em produção (03/12). Ver
+[whatsapp-ia.md](../docs/modulos/whatsapp-ia.md#dados-do-condomínio-envio-conferido-fila-e-escalação-03122026-migration-118).
+
 ### ⚠️ Bot do WhatsApp: escalação, repetida e central (03/12/2026, sem migration, no ar em c05ebb1)
 
 A despedida da escalação chega ao cliente; depois de escalar, a mensagem entra

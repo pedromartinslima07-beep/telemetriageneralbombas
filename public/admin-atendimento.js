@@ -489,13 +489,16 @@
         <div><dt>Contato</dt><dd>${esc(conv.cliente_nome || "Sem nome")}</dd><dd><small>${esc(conv.canal === "app" ? "via App" : conv.telefone || "—")}</small></dd></div>
         <div><dt>Condomínio</dt>${conv.condominio_nome
           ? `<dd>${esc(conv.condominio_nome)}</dd>${endereco ? `<dd><small>${esc(endereco)}</small></dd>` : ""}`
-          : `<dd class="atc-ninguem">Sem condomínio</dd>`}</div>
+          : conv.condominio_informado_id
+            ? `<dd class="atc-ninguem">Sem condomínio confirmado</dd><dd><small>Disse ser do ${esc(conv.condominio_informado_nome || "condomínio #" + conv.condominio_informado_id)}</small></dd>`
+            : `<dd class="atc-ninguem">Sem condomínio</dd>`}</div>
       </dl>
       <div class="atc-sec"><h3>O que fazer</h3>
         <div class="wa-info-acoes atw-acoes">${conv.condominio_id ? `
           <button type="button" class="at-bt" data-wa-action="abrir-chamado" data-condo-id="${conv.condominio_id}">${ico("plus")}Abrir chamado</button>
           <button type="button" class="at-bt" data-wa-action="ver-condo" data-condo-id="${conv.condominio_id}">${ico("activity")}Ver a telemetria do prédio</button>` : `
-          <button type="button" class="at-bt is-pri" data-wa-action="vincular-condo" data-conv-id="${conv.id}">${ico("link")}Vincular a um condomínio</button>
+          ${conv.condominio_informado_id ? `<button type="button" class="at-bt is-pri" data-wa-action="confirmar-informado" data-conv-id="${conv.id}" data-condo-id="${conv.condominio_informado_id}" data-condo-nome="${esc(conv.condominio_informado_nome || "")}">${ico("circle-check")}Confirmar ${esc(conv.condominio_informado_nome || "o condomínio informado")}</button>` : ""}
+          <button type="button" class="at-bt${conv.condominio_informado_id ? "" : " is-pri"}" data-wa-action="vincular-condo" data-conv-id="${conv.id}">${ico("link")}${conv.condominio_informado_id ? "Vincular a outro condomínio" : "Vincular a um condomínio"}</button>
           <button type="button" class="at-bt" data-wa-action="abrir-chamado-sem-condo">${ico("plus")}Abrir chamado sem condomínio</button>`}
         </div>
       </div>

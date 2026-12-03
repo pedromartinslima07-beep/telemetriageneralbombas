@@ -805,6 +805,24 @@ conversa acontece; a resposta sai por ele. NULL = conversa de antes da 108.
 Aplicada em **teste** em 25/11/2026. ⏳ **Falta produção** (rodar antes do
 deploy desta branch: o webhook passa a filtrar conversa por
 `phone_number_id`).
+## 118 — WhatsApp: condomínio informado e status de envio (03/12/2026)
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `clientes_whatsapp.condominio_informado_id` | INTEGER | FK `condominios`, SET NULL. O condomínio que o contato **disse** ser o dele, anotado pela IA. **Não libera nada**: dados do prédio só saem para `condominio_id`, que só a equipe preenche (Vincular/Confirmar na central, que limpa este) |
+| `mensagens_whatsapp.status_envio` | VARCHAR(12) | saída: `enviada` · `entregue` · `lida` · `falhou`. NULL = entrada, do celular ou anterior à 118 |
+| `mensagens_whatsapp.status_em` | TIMESTAMPTZ | quando o status mudou por último |
+| `mensagens_whatsapp.erro_envio` | TEXT | o motivo da falha, legível (131047 = fora da janela de 24h) |
+
+Índice `idx_mensagens_wpp_conversa_criado (conversa_id, criado_em DESC)` para a
+lista da central, que agora ordena pela última mensagem.
+
+O id da Meta da mensagem que **enviamos** vai em `evolution_message_id` (antes só
+as de entrada tinham); é por ele que o webhook de status acha a linha.
+
+✅ Teste e ✅ **produção** (03/12/2026, antes do push; colunas e índice
+conferidos no `information_schema`). O código grava nas colunas novas. Fluxo em [WhatsApp e IA](modulos/whatsapp-ia.md#dados-do-condomínio-envio-conferido-fila-e-escalação-03122026-migration-118).
+
 ## 117 — orçamento cobrado pelo Omie, fora do sistema (02/12/2026)
 
 Quando a emissão de nota entrou (primeira nota em 24/11/2026), todo aprovado

@@ -6745,13 +6745,23 @@ function _waRenderChat(conv) {
         </div>`;
     }
 
-    // Bubble da mensagem
+    // Bubble da mensagem. Saída mostra de onde veio (celular da equipe) e o
+    // que a Meta disse dela: enviada, entregue, lida ou falhou com o motivo.
     const dir = m.direcao === "saida" ? "out" : "in";
     const conteudo = _waRenderConteudo(m);
+    const falhou = dir === "out" && m.status_envio === "falhou";
+    const origem = dir === "out" && m.origem === "celular" ? `<span class="wa-msg-origem">Pelo celular</span>` : "";
+    const marca = dir !== "out" || !m.status_envio || falhou ? ""
+      : m.status_envio === "lida" ? `<span class="wa-msg-status is-lida" title="Lida">✓✓</span>`
+      : m.status_envio === "entregue" ? `<span class="wa-msg-status" title="Entregue">✓✓</span>`
+      : `<span class="wa-msg-status" title="Enviada">✓</span>`;
+    const erro = falhou ? `<span class="wa-msg-erro">Não enviada. ${_waEscaparHtml(m.erro_envio || "A Meta recusou a mensagem.")}</span>` : "";
     html += `
-      <div class="wa-msg ${dir}">
+      <div class="wa-msg ${dir}${falhou ? " is-falhou" : ""}">
+        ${origem}
         ${conteudo}
-        <span class="wa-msg-time">${_waFmtHoraCompleta(m.criado_em)}</span>
+        ${erro}
+        <span class="wa-msg-time">${_waFmtHoraCompleta(m.criado_em)}${marca}</span>
       </div>`;
   }
   if (conv.status === "fechada") {
@@ -7018,6 +7028,13 @@ async function _waEnviarMensagem() {
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({ error: r.statusText }));
+      // 502 = a Meta recusou: a mensagem ficou na conversa marcada como não
+      // enviada. Recarrega para ela aparecer, e o texto some da caixa.
+      if (r.status === 502 && err.mensagem) {
+        input.value = "";
+        _waConversaCache.delete(_waSelecionadaId);
+        await _waSelecionar(_waSelecionadaId);
+      }
       throw new Error(err.error || r.statusText);
     }
     const { mensagem } = await r.json();
@@ -11184,6 +11201,12 @@ document.addEventListener("DOMContentLoaded", () => {
       await _waApagarConversa(convId);
     } else if (action === "vincular-condo" && convId) {
       _waAbrirSelecaoCondominio(convId);
+    } else if (action === "confirmar-informado" && convId) {
+      // O contato disse ser deste condomínio (a IA anotou). Confirmar libera
+      // para ele, pela IA, a telemetria e os chamados do prédio.
+      if (!condoId) return;
+      if (!confirm(`Confirmar que este contato fala pelo condomínio ${btn.dataset.condoNome || ""}?\n\nA IA passa a informar a ele a telemetria e os chamados do prédio.`)) return;
+      await _waVincularCondo(convId, condoId);
     } else if (action === "confirmar-vincular" && convId) {
       const condoId = Number(document.getElementById("waSelectCondo")?.value);
       if (!condoId) return;

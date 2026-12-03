@@ -1049,6 +1049,53 @@ async function sendOrcamentoRespondido(dados) {
 }
 
 // O conteúdo vem de formulário público — nunca interpolar cru no HTML.
+/**
+ * Avisa a equipe de que uma conversa do WhatsApp foi passada para um
+ * atendente (a IA escalou, ou o anti-loop escalou).
+ *
+ * ⚠️ EXISTE PORQUE A ESCALAÇÃO ERA MUDA (03/12/2026). A conversa ficava na
+ * fila da central esperando alguém abrir a tela por conta própria; o job de
+ * inatividade a fechava depois de 8 h e mandava ao cliente "avalie o
+ * atendimento". Vai para `WHATSAPP_ESCALACAO_EMAIL` (padrão
+ * manutencao@generalbombas.com, a caixa que sempre tem alguém).
+ *
+ * dados: { conversaId, contato, telefone, condominio, ultimaMensagem, motivo }
+ */
+async function sendEscalacaoWhatsapp(dados) {
+  const destino = process.env.WHATSAPP_ESCALACAO_EMAIL || "manutencao@generalbombas.com";
+  const base = String(process.env.APP_URL || process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+  const link = base ? `${base}/admin/painel` : null;
+  const linhas = [
+    ["Contato",       [dados.contato, dados.telefone].filter(Boolean).join(" · ")],
+    ["Condomínio",    dados.condominio || "não confirmado"],
+    ["Por quê",       dados.motivo],
+    ["Última mensagem", dados.ultimaMensagem],
+  ].filter(([, v]) => v);
+
+  await _enviar({
+    from: `General Telemetria <${_emailFrom()}>`,
+    to: destino,
+    subject: `WhatsApp: ${dados.contato || dados.telefone || "um contato"} está esperando um atendente`,
+    text: linhas.map(([k, v]) => `${k}: ${v}`).join("\n") +
+      `\n\nA IA parou de responder nesta conversa. Abra a central de atendimento e assuma${link ? `: ${link}` : "."}`,
+    html: `
+      <div style="font-family:sans-serif;max-width:560px;margin:auto;padding:32px 28px;background:#ffffff;color:#111827;">
+        <h2 style="margin:0 0 8px;font-size:18px;">Conversa esperando um atendente</h2>
+        <p style="margin:0 0 20px;font-size:14px;color:#374151;">A IA parou de responder. Até alguém assumir, o cliente fica sem resposta.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+          ${linhas.map(([k, v]) => `
+            <tr>
+              <td style="padding:8px 12px 8px 0;color:#6b7280;vertical-align:top;white-space:nowrap;">${k}</td>
+              <td style="padding:8px 0;color:#111827;">${_escaparHtml(v)}</td>
+            </tr>`).join("")}
+        </table>
+        ${link ? `<p style="margin:24px 0 0;"><a href="${link}" style="color:#b45309;font-weight:600;">Abrir a central de atendimento</a></p>` : ""}
+        <p style="margin:24px 0 0;font-size:12px;color:#6b7280;">Conversa #${_escaparHtml(dados.conversaId)}</p>
+      </div>
+    `,
+  }, "escalação do WhatsApp");
+}
+
 function _escaparHtml(v) {
   return String(v ?? "")
     .replace(/&/g, "&amp;")
@@ -1057,4 +1104,4 @@ function _escaparHtml(v) {
     .replace(/"/g, "&quot;");
 }
 
-module.exports = { sendOTP, sendAssinaturaCodigo, sendAlertaEmail, sendOrcamentoCliente, sendOrdemServicoCliente, sendOrcamentoRespondido, sendContratoAssinatura, sendLeadNovo, sendAvisoCondominio, montarCobranca, sendCobrancaCliente, montarLembreteOrcamento, sendOrcamentoLembrete };
+module.exports = { sendOTP, sendAssinaturaCodigo, sendAlertaEmail, sendOrcamentoCliente, sendOrdemServicoCliente, sendOrcamentoRespondido, sendContratoAssinatura, sendLeadNovo, sendAvisoCondominio, montarCobranca, sendCobrancaCliente, montarLembreteOrcamento, sendOrcamentoLembrete, sendEscalacaoWhatsapp };

@@ -134,11 +134,11 @@ segue no comportamento padrão do Express.
 
 Webhook em **Públicas**. Demais exigem admin:
 
-| GET | `/whatsapp/conversas` · `/conversas/:id` | adminOnly |
+| GET | `/whatsapp/conversas` · `/conversas/:id` | adminOnly. Lista pela última mensagem (desde 03/12/2026); o detalhe traz `condominio_informado_id/_nome` e, por mensagem, `origem`, `status_envio`, `erro_envio` |
 | PATCH | `/conversas/:id/fechar` · `/reabrir` | adminOnly |
 | PATCH | `/conversas/:id/assumir` · `/devolver-ia` | adminOnly (IA cala / volta) |
-| PATCH | `/conversas/:id/vincular-condominio` | adminOnly |
-| POST | `/conversas/:id/responder` | adminOnly (envia via Meta API) |
+| PATCH | `/conversas/:id/vincular-condominio` | adminOnly. É a confirmação da equipe: limpa `condominio_informado_id`. Condomínio inexistente → 404 |
+| POST | `/conversas/:id/responder` | adminOnly (envia via Meta API). Meta recusou → **502** `{ error: motivo, mensagem }` e a mensagem fica gravada como `falhou` |
 | POST | `/conversas/:id/resumir` · `/sugerir-resposta` | adminOnly (IA assistiva) |
 | PATCH | `/conversas/:id/qualidade` | adminOnly (curadoria) |
 | GET | `/conversas/curadoria/stats` | adminOnly |

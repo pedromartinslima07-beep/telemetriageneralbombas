@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 118 | whatsapp_vinculo_status | `clientes_whatsapp.condominio_informado_id` (o condomínio que o contato disse ser o dele, a confirmar pela equipe) e `mensagens_whatsapp.status_envio`, `status_em`, `erro_envio` (o que a Meta disse de cada mensagem enviada). ✅ Teste e ✅ **produção** (03/12/2026, antes do push; colunas conferidas). Ver a entrada de 03/12/2026 abaixo |
 | 117 | orcamento_cobrado_fora | `orcamentos.cobrado_fora_em`, `cobrado_fora_por`, `cobrado_fora_obs`: aprovado cobrado pelo Omie fora do sistema sai da fila de sem nota. ✅ Teste e ✅ **produção** (02/12/2026, antes do push). Ver a entrada de 02/12/2026 abaixo |
 | 116 | orcamento_solicitados_operador | `orcamentos.origem` aceita `'operador'` (o operador pede orçamento ao escritório) e `ordens_servico.orcamento_revisao_*` (o admin manda o pedido do técnico ao operador para aprofundar; a resposta grava à parte do texto do técnico). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver [painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116) |
 | 115 | os_correcao | `ordens_servico.correcao_pedida_em`, `correcao_motivo`, `correcao_pedida_por`, `correcao_feita_em` (devolver a O.S. finalizada ao técnico para corrigir). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
@@ -19948,3 +19949,41 @@ No ar em 03/12/2026 (`c05ebb1`). Sem migration, sem mudança de front (nenhum
   `coexistencia` 33/33, `assinatura` 8/8.
 
 Ver [WhatsApp e IA](modulos/whatsapp-ia.md#escalação-mensagem-repetida-e-central-03122026).
+
+## 2026-12-03 — WhatsApp: dados do condomínio, envio conferido, fila e escalação
+
+Migration **118** (✅ teste e ✅ produção, antes do push). Admin: `admin.js?v=467`,
+`admin.css?v=438`, `admin-atendimento.js?v=14`. Sem rota nova (nada no `sw.js`).
+
+- **Segurança**: a IA não lê telemetria, chamados nem técnico de condomínio sem
+  vínculo confirmado pela equipe; o servidor ganha nos argumentos das
+  ferramentas; `vincular_cliente_condominio` só anota
+  `condominio_informado_id`; `buscar_status_tecnico` só de chamado do contato;
+  `buscar_condominio` exige 3 letras. Central: "Disse ser do X" + **Confirmar X**.
+- **Envio conferido** (`whatsapp-envio.service.js`): toda saída grava
+  `status_envio`/`erro_envio`; `POST /conversas/:id/responder` devolve 502 com o
+  motivo quando a Meta recusa; webhook de status (`value.statuses[]`) marca
+  entregue/lida/falhou. Chat mostra ✓/✓✓/lida, "Não enviada" e "Pelo celular".
+- **Fila**: conversa achada/criada uma de cada vez por telefone; resposta em
+  fila por conversa; mensagens seguidas juntas (`whatsapp.agrupar_segundos`,
+  padrão 4); dois "sim" seguidos abrem um chamado.
+- **Escalação**: e-mail para `WHATSAPP_ESCALACAO_EMAIL` (padrão
+  manutencao@generalbombas.com); escalada não expira com a sessão nem é fechada
+  em 8 h — sai da fila em `whatsapp.escalacao_max_horas` (padrão 48), sem pedir
+  avaliação.
+- **Miúdos**: áudio/foto sem texto recebem "só leio texto" (legenda de foto vai
+  para a IA); avaliação e agradecimento gravados; verificação do webhook sem
+  `WHATSAPP_VERIFY_TOKEN` recusa; `/reabrir` tira o `finalizado`; lista de
+  conversas pela última mensagem.
+- **Telefone da ficha do condomínio reconhece o contato**: quem escreve do
+  número cadastrado pela equipe no condomínio entra vinculado (DDD + 8 últimos
+  dígitos; ficha com vários números; número em dois condomínios não vincula;
+  inativo não conta). Teste `whatsapp-ficha-condominio` 13/13.
+- Achado no teste: o `CASE` com `$1`/`$2` no `make_interval` do job deduzia
+  `text` — `::int` nos dois (a armadilha do CLAUDE.md).
+- Testes no banco de TESTE: `whatsapp-seguranca-envio` 35/35 (novo),
+  `escalacao` 19/19, `falhas` 14/14, `confirmacao` 41/41, `coexistencia` 33/33,
+  `assinatura` 8/8. Tela conferida no painel novo local (conversa de exemplo
+  apagada depois).
+
+Ver [WhatsApp e IA](modulos/whatsapp-ia.md#dados-do-condomínio-envio-conferido-fila-e-escalação-03122026-migration-118).

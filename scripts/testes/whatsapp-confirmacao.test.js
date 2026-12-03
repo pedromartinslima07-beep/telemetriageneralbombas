@@ -17,6 +17,10 @@
 // Meta: os caminhos testados não chamam a IA, e sem WHATSAPP_ACCESS_TOKEN o
 // envio só avisa no log.
 require("dotenv").config();
+
+// E-mail de escalação FALSO aqui (03/12/2026): nada sai para a caixa da equipe.
+const emailsEscalacao = [];
+require("../../src/services/email").sendEscalacaoWhatsapp = async (d) => { emailsEscalacao.push(d); };
 const { classificarResposta } = require("../../src/services/whatsapp-aceite.service");
 
 const r = [];
@@ -46,6 +50,7 @@ const { resolverDatabaseUrl } = require("../../src/db-url");
     process.exit(1);
   }
   const { _processarMensagem } = require("../../src/controllers/whatsapp.controller");
+require("../../src/controllers/whatsapp.controller")._definirEsperaParaTeste(0);
   const { _buscarContextoOperacional } = require("../../src/services/ia.service");
 
   const sufixo = String(Date.now()).slice(-8);

@@ -16,6 +16,10 @@
 // TESTE, num condomínio e num telefone criados aqui e apagados no fim.
 require("dotenv").config();
 
+// E-mail de escalação FALSO aqui (03/12/2026): nada sai para a caixa da equipe.
+const emailsEscalacao = [];
+require("../../src/services/email").sendEscalacaoWhatsapp = async (d) => { emailsEscalacao.push(d); };
+
 // ── A Meta falsa: troca as funções do serviço ANTES de quem as usa carregar ──
 const evo = require("../../src/services/evolution.service");
 const enviados = [];
@@ -27,6 +31,7 @@ evo.enviarTemplate = async (telefone, nome, idioma, params) => { if (meta.recusa
 
 const ia = require("../../src/services/ia.service");
 const { _processarMensagem } = require("../../src/controllers/whatsapp.controller");
+require("../../src/controllers/whatsapp.controller")._definirEsperaParaTeste(0);
 const { _notificarClienteWhatsApp } = require("../../src/jobs/offline.job");
 const { pool } = require("../../src/db");
 const { resolverDatabaseUrl } = require("../../src/db-url");

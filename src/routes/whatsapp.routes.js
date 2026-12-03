@@ -2,7 +2,7 @@ const express = require("express");
 const OpenAI = require("openai");
 const { pool } = require("../db");
 const { receberWebhook, verificarWebhook } = require("../controllers/whatsapp.controller");
-const { enviarMensagem } = require("../services/evolution.service");
+const { enviarEGravar } = require("../services/whatsapp-envio.service");
 const { authRequired } = require("../middleware/authRequired");
 const { gestaoOnly } = require("../middleware/gestaoOnly");
 const { masterAdminOnly } = require("../middleware/masterAdminOnly");
@@ -147,17 +147,29 @@ router.get("/conversas", authRequired, gestaoOnly, async (req, res) => {
          cw.nome     AS cliente_nome,
          cw.condominio_id,
          COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
-         (SELECT COUNT(*)::int FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id) AS total_mensagens,
-         (SELECT conteudo FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id ORDER BY criado_em DESC LIMIT 1) AS ultima_mensagem,
-         (SELECT criado_em FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id ORDER BY criado_em DESC LIMIT 1) AS ultima_mensagem_em,
-         (SELECT direcao  FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id ORDER BY criado_em DESC LIMIT 1) AS ultima_direcao,
-         (SELECT COUNT(*)::int FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id AND m.direcao = 'entrada' AND m.lida_em IS NULL) AS unread_count
+         cv.aguardando_atendente,
+         cont.total_mensagens,
+         cont.unread_count,
+         ult.conteudo  AS ultima_mensagem,
+         ult.criado_em AS ultima_mensagem_em,
+         ult.direcao   AS ultima_direcao
        FROM conversas_whatsapp cv
        JOIN clientes_whatsapp cw ON cw.id = cv.cliente_whatsapp_id
        LEFT JOIN condominios c   ON c.id  = cw.condominio_id
        LEFT JOIN usuarios u      ON u.id  = cv.assumida_por_id
+       LEFT JOIN LATERAL (
+         SELECT conteudo, criado_em, direcao FROM mensagens_whatsapp m
+          WHERE m.conversa_id = cv.id ORDER BY m.criado_em DESC, m.id DESC LIMIT 1
+       ) ult ON true
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS total_mensagens,
+                COUNT(*) FILTER (WHERE m.direcao = 'entrada' AND m.lida_em IS NULL)::int AS unread_count
+           FROM mensagens_whatsapp m WHERE m.conversa_id = cv.id
+       ) cont ON true
        ${where}
-       ORDER BY cv.criado_em DESC
+       -- ⚠️ Pela ÚLTIMA ATIVIDADE (03/12/2026). Era pela criação: conversa
+       -- antiga que recebeu mensagem hoje ficava lá embaixo, ou fora das 100.
+       ORDER BY COALESCE(ult.criado_em, cv.criado_em) DESC
        LIMIT 100`,
       values
     );
@@ -284,10 +296,13 @@ router.get("/conversas/:id", authRequired, gestaoOnly, async (req, res) => {
          cw.nome  AS cliente_nome,
          cw.condominio_id,
          COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
+         cw.condominio_informado_id,
+         COALESCE(NULLIF(ci.nome_fantasia,''), ci.nome) AS condominio_informado_nome,
          u.nome   AS assumida_por_nome
        FROM conversas_whatsapp cv
        JOIN clientes_whatsapp cw ON cw.id = cv.cliente_whatsapp_id
        LEFT JOIN condominios c   ON c.id  = cw.condominio_id
+       LEFT JOIN condominios ci  ON ci.id = cw.condominio_informado_id
        LEFT JOIN usuarios u      ON u.id  = cv.assumida_por_id
        WHERE cv.id = $1`,
       [id]
@@ -298,10 +313,11 @@ router.get("/conversas/:id", authRequired, gestaoOnly, async (req, res) => {
     }
 
     const mensagens = await pool.query(
-      `SELECT direcao, tipo, conteudo, ia_categoria, ia_urgencia, ia_resumo, criado_em
+      `SELECT direcao, tipo, conteudo, ia_categoria, ia_urgencia, ia_resumo, criado_em,
+              origem, status_envio, erro_envio
        FROM mensagens_whatsapp
        WHERE conversa_id = $1
-       ORDER BY criado_em ASC`,
+       ORDER BY criado_em ASC, id ASC`,
       [id]
     );
 
@@ -345,8 +361,11 @@ router.patch("/conversas/:id/reabrir", authRequired, gestaoOnly, async (req, res
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
   try {
     const r = await pool.query(
+      // ⚠️ Volta o estado também: ficava `finalizado` numa conversa aberta
+      // (03/12/2026). E a nota pedida no fechamento deixa de ser esperada.
       `UPDATE conversas_whatsapp
-       SET status = 'aberta', fechado_em = NULL
+       SET status = 'aberta', fechado_em = NULL, aguardando_avaliacao = FALSE,
+           estado_conversa = CASE WHEN estado_conversa = 'finalizado' THEN 'triagem' ELSE estado_conversa END
        WHERE id = $1
        RETURNING id, status`,
       [id]
@@ -425,13 +444,18 @@ router.patch("/conversas/:id/vincular-condominio", authRequired, gestaoOnly, asy
   try {
     // Acha o cliente_whatsapp_id dessa conversa, depois atualiza
     const r = await pool.query(
+      // Vincular é a CONFIRMAÇÃO da equipe: só por aqui o contato passa a
+      // ver dados do prédio pela IA. O condomínio que ele disse ser o dele
+      // (`condominio_informado_id`, anotado pela IA) sai.
       `UPDATE clientes_whatsapp
-       SET condominio_id = $1
+       SET condominio_id = $1, condominio_informado_id = NULL,
+           tipo = CASE WHEN tipo = 'desconhecido' THEN 'gestao_condominio' ELSE tipo END
        WHERE id = (SELECT cliente_whatsapp_id FROM conversas_whatsapp WHERE id = $2)
+         AND EXISTS (SELECT 1 FROM condominios WHERE id = $1)
        RETURNING id, condominio_id`,
       [condoId, id]
     );
-    if (r.rows.length === 0) return res.status(404).json({ error: "Conversa/cliente não encontrado" });
+    if (r.rows.length === 0) return res.status(404).json({ error: "Conversa ou condomínio não encontrado" });
     return res.json(r.rows[0]);
   } catch (err) {
     console.error("[whatsapp] PATCH /conversas/:id/vincular-condominio:", err);
@@ -476,22 +500,14 @@ router.post("/conversas/:id/responder", authRequired, gestaoOnly, async (req, re
       );
     }
 
-    // Envia via Evolution API (não bloqueia a resposta se falhar)
-    try {
-      await enviarMensagem(conv.telefone, texto, conv.phone_number_id);
-    } catch (evErr) {
-      console.error("[whatsapp] erro ao enviar via Evolution:", evErr.message);
-    }
+    // ⚠️ Confere o que a Meta disse (03/12/2026). Antes a falha era engolida
+    // e a mensagem gravada como enviada — fora da janela de 24h (erro 131047)
+    // o atendente achava que tinha respondido. Agora a mensagem fica na
+    // conversa marcada como 'falhou' e a tela recebe o motivo.
+    const env = await enviarEGravar(id, conv.telefone, texto, conv.phone_number_id);
+    if (!env.ok) return res.status(502).json({ error: env.erro, mensagem: env.mensagem });
 
-    // Persiste a mensagem enviada
-    const msgRes = await pool.query(
-      `INSERT INTO mensagens_whatsapp (conversa_id, direcao, conteudo, tipo)
-       VALUES ($1, 'saida', $2, 'text')
-       RETURNING id, direcao, conteudo, tipo, criado_em`,
-      [id, texto]
-    );
-
-    return res.json({ ok: true, mensagem: msgRes.rows[0] });
+    return res.json({ ok: true, mensagem: env.mensagem });
   } catch (err) {
     console.error("[whatsapp] POST /conversas/:id/responder:", err);
     return res.status(500).json({ error: "Erro ao enviar mensagem" });

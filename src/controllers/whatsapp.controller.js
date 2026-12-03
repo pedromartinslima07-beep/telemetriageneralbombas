@@ -1,9 +1,9 @@
 const crypto = require("crypto");
 const { pool } = require("../db");
 const { processarComIA, _executarCriarOrcamento } = require("../services/ia.service");
-const { enviarMensagem } = require("../services/evolution.service");
 const { getConfigInt } = require("../services/config.service");
 const { registrarCriacao } = require("../services/chamado-historico.service");
+const { enviarEGravar, registrarStatus, MSG_FORA_DA_JANELA } = require("../services/whatsapp-envio.service");
 
 // Sim / não à ação pendente: regra em whatsapp-aceite.service.js (aceite
 // inequívoco, recusa primeiro). As duas regex soltas que moravam aqui abriam
@@ -17,8 +17,72 @@ const MSG_FALHA_IA = "Desculpe, tive um problema para responder agora. Pode repe
 // escalou sem escrever nada).
 const MSG_ESCALACAO = "Vou encaminhar você para um de nossos atendentes para que possam te ajudar melhor.";
 
+// Áudio, foto, documento… com a IA atendendo: ela só lê texto. Até 03/12/2026
+// o cliente que mandava áudio ficava sem resposta nenhuma.
+const MSG_SO_TEXTO = "Recebi sua mensagem, mas por aqui ainda só consigo ler texto. Pode escrever o que precisa? Se preferir, peça para falar com um atendente.";
+
 // Uma palavra só que ainda assim pede resposta: a saudação que abre conversa.
 const _RE_SAUDACAO = /^(oi+|ol[aá]|opa|e\s?a[ií]|al[oô]|hello|hi)\W*$/i;
+
+// ─── Fila por conversa + agrupar mensagens seguidas (03/12/2026) ────────────
+// O webhook dispara cada mensagem em paralelo. Três mensagens rápidas ("oi" /
+// "a bomba parou" / "desde ontem") recebiam três respostas da IA, e dois
+// "sim" seguidos podiam abrir dois chamados (a checagem de duplicata não
+// trava nada). Agora:
+//   - a mensagem é GRAVADA na hora (fora da fila);
+//   - a resposta roda numa fila por conversa, uma de cada vez;
+//   - antes de chamar a IA, espera `whatsapp.agrupar_segundos` (padrão 4) e,
+//     se chegou outra mensagem do cliente nesse meio tempo, deixa para ela —
+//     que responde vendo todas.
+// ⚠️ A fila é do processo: vale com UMA instância do serviço no Railway.
+const _filas = new Map();
+function _naFila(conversaId, tarefa) {
+  const anterior = _filas.get(conversaId) || Promise.resolve();
+  const atual = anterior.then(tarefa, tarefa);
+  const fim = atual.catch(() => {}).finally(() => { if (_filas.get(conversaId) === fim) _filas.delete(conversaId); });
+  _filas.set(conversaId, fim);
+  return atual;
+}
+let _esperaTesteMs = null;
+// Só para teste: espera fixa (0 = não agrupa).
+function _definirEsperaParaTeste(ms) { _esperaTesteMs = ms; }
+async function _esperarAgrupar() {
+  const ms = _esperaTesteMs ?? (await getConfigInt("whatsapp.agrupar_segundos", 4)) * 1000;
+  if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+}
+async function _chegouOutra(conversaId, mensagemId) {
+  const r = await pool.query(
+    `SELECT 1 FROM mensagens_whatsapp WHERE conversa_id = $1 AND direcao = 'entrada' AND id > $2 LIMIT 1`,
+    [conversaId, mensagemId]
+  );
+  return r.rows.length > 0;
+}
+
+// ─── Aviso à equipe quando a conversa vai para um atendente ─────────────────
+// Melhor esforço: e-mail que falha não pode derrubar a conversa. Lido na hora
+// (não no require): os testes trocam a função.
+async function _avisarEscalacao(conversaId, motivo) {
+  try {
+    const r = await pool.query(
+      `SELECT cw.nome, cw.telefone, COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio,
+              (SELECT conteudo FROM mensagens_whatsapp m
+                WHERE m.conversa_id = cv.id AND m.direcao = 'entrada' AND m.conteudo IS NOT NULL
+                ORDER BY m.criado_em DESC, m.id DESC LIMIT 1) AS ultima
+         FROM conversas_whatsapp cv
+         JOIN clientes_whatsapp cw ON cw.id = cv.cliente_whatsapp_id
+         LEFT JOIN condominios c ON c.id = cw.condominio_id
+        WHERE cv.id = $1`,
+      [conversaId]
+    );
+    const d = r.rows[0] || {};
+    await require("../services/email").sendEscalacaoWhatsapp({
+      conversaId, contato: d.nome, telefone: d.telefone, condominio: d.condominio,
+      ultimaMensagem: d.ultima, motivo,
+    });
+  } catch (err) {
+    console.error(`[whatsapp] aviso de escalação da conversa ${conversaId} falhou:`, err.message);
+  }
+}
 
 // Executa a ação pendente quando o cliente confirma (backend como juiz final — P3)
 // `pnid`: o número da empresa por onde a conversa acontece (a resposta sai por ele).
@@ -81,11 +145,7 @@ async function _executarAcaoPendente(conversaId, pendente, telefone, pnid = null
     );
 
     const msg = `Chamado registrado! Nossa equipe vai entrar em contato em breve. Número: CH-${String(r.rows[0].id).padStart(4, "0")}.`;
-    await pool.query(
-      `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo) VALUES ($1, 'saida', 'text', $2)`,
-      [conversaId, msg]
-    );
-    await enviarMensagem(telefone, msg, pnid);
+    await enviarEGravar(conversaId, telefone, msg, pnid);
     console.log(`[whatsapp] ação pendente executada: chamado CH-${r.rows[0].id} aberto`);
 
   } else if (tipo === "criar_solicitacao_orcamento") {
@@ -99,23 +159,22 @@ async function _executarAcaoPendente(conversaId, pendente, telefone, pnid = null
       [conversaId]
     );
     const msg = `Pedido de orçamento registrado! Nossa equipe comercial vai entrar em contato com uma proposta. Número: ${resultado.numero}.`;
-    await pool.query(
-      `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo) VALUES ($1, 'saida', 'text', $2)`,
-      [conversaId, msg]
-    );
-    await enviarMensagem(telefone, msg, pnid);
+    await enviarEGravar(conversaId, telefone, msg, pnid);
     console.log(`[whatsapp] ação pendente executada: orçamento ${resultado.numero} criado`);
   }
 }
 
 // GET /whatsapp/webhook — verificação do webhook pela Meta
-// A Meta envia hub.verify_token que deve bater com WHATSAPP_VERIFY_TOKEN
+// A Meta envia hub.verify_token que deve bater com WHATSAPP_VERIFY_TOKEN.
+// ⚠️ Sem a variável, recusa: antes `undefined === undefined` aprovava quem
+// chamasse sem token (03/12/2026).
 function verificarWebhook(req, res) {
   const mode      = req.query["hub.mode"];
   const token     = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
+  const esperado  = String(process.env.WHATSAPP_VERIFY_TOKEN || "").trim();
 
-  if (mode === "subscribe" && token === process.env.WHATSAPP_VERIFY_TOKEN) {
+  if (esperado && mode === "subscribe" && token === esperado) {
     console.log("[whatsapp] webhook verificado pela Meta");
     return res.status(200).send(challenge);
   }
@@ -126,7 +185,8 @@ function verificarWebhook(req, res) {
 // chegam campos novos além de "messages"; separar aqui é o que impede um deles
 // de cair por engano no caminho que chama a IA. Formatos (doc da Meta, mesmos
 // do Petzu):
-//   messages            value.messages[] (e statuses[], ignorados aqui)
+//   messages            value.messages[] e value.statuses[] (enviada/entregue/
+//                       lida/falhou das NOSSAS mensagens — migration 118)
 //   smb_message_echoes  value.message_echoes[]: o que a equipe mandou PELO
 //                       CELULAR. `from` é o número da empresa; o cliente está
 //                       em `to`. Mensagem enviada pela API não gera eco.
@@ -136,7 +196,7 @@ function verificarWebhook(req, res) {
 //                       pelo celular. O entry.id é a WABA.
 // Em todos, value.metadata.phone_number_id é o número da empresa.
 function _extrairEventos(payload) {
-  const mensagens = [], ecos = [], parceiroRemovido = [];
+  const mensagens = [], ecos = [], parceiroRemovido = [], statuses = [];
   let historico = 0, estadoApp = 0;
   for (const entry of payload?.entry || []) {
     for (const change of entry?.changes || []) {
@@ -148,9 +208,18 @@ function _extrairEventos(payload) {
             telefone:      msg.from,
             messageId:     msg.id,
             tipo:          msg.type,                        // text | image | audio | document | video
-            conteudo:      msg.text?.body || null,
+            conteudo:      msg.text?.body || msg[msg.type]?.caption || null,
             nomeContato:   value.contacts?.[0]?.profile?.name || null,
             phoneNumberId: pnid,
+          });
+        }
+        for (const st of value.statuses || []) {
+          const e = st.errors?.[0];
+          statuses.push({
+            id: st.id,
+            status: st.status,
+            erro: e ? (Number(e.code) === 131047 ? MSG_FORA_DA_JANELA
+              : `Meta: ${e.error_data?.details || e.message || e.title || "falha"}${e.code ? ` (${e.code})` : ""}`) : null,
           });
         }
       } else if (change.field === "smb_message_echoes") {
@@ -173,7 +242,7 @@ function _extrairEventos(payload) {
       }
     }
   }
-  return { mensagens, ecos, parceiroRemovido, historico, estadoApp };
+  return { mensagens, ecos, parceiroRemovido, statuses, historico, estadoApp };
 }
 
 // Mantido para quem só quer as mensagens de cliente.
@@ -183,11 +252,12 @@ const _extrairMensagens = (payload) => _extrairEventos(payload).mensagens;
 // da empresa, ou uma nova. O mesmo cliente falando com dois números são duas
 // conversas: a resposta tem de sair por onde ele escreveu.
 //
-// ⚠️ A conversa escalada (esperando atendente) CONTINUA sendo a conversa dele.
-// Até 03/12/2026 ela era pulada aqui: o "ok, aguardo" depois da escalação
-// abria uma conversa nova, a IA se apresentava de novo do zero, e a escalada
-// ficava na fila sem a mensagem. Agora a mensagem entra na escalada e a IA
-// fica quieta (`_iaCalada`).
+// ⚠️ A conversa escalada (esperando atendente) CONTINUA sendo a conversa dele,
+// e sem prazo de sessão: ela espera alguém assumir (o job de inatividade só a
+// solta depois de `whatsapp.escalacao_max_horas`). Até 03/12/2026 ela era
+// pulada aqui: o "ok, aguardo" depois da escalação abria uma conversa nova, a
+// IA se apresentava de novo do zero, e a escalada ficava na fila sem a
+// mensagem.
 async function _conversaAberta(clienteId, pnid) {
   const timeoutHoras = await getConfigInt("whatsapp.sessao_timeout_horas", 8);
   const existente = await pool.query(
@@ -195,10 +265,13 @@ async function _conversaAberta(clienteId, pnid) {
      WHERE cw.cliente_whatsapp_id = $1
        AND cw.status IN ('aberta','em_atendimento')
        AND cw.phone_number_id IS NOT DISTINCT FROM $3::varchar
-       AND COALESCE(
-         (SELECT MAX(m.criado_em) FROM mensagens_whatsapp m WHERE m.conversa_id = cw.id),
-         cw.criado_em
-       ) > NOW() - make_interval(hours => $2)
+       AND (
+         (cw.aguardando_atendente = TRUE AND cw.assumida_por_id IS NULL)
+         OR COALESCE(
+           (SELECT MAX(m.criado_em) FROM mensagens_whatsapp m WHERE m.conversa_id = cw.id),
+           cw.criado_em
+         ) > NOW() - make_interval(hours => $2)
+       )
      ORDER BY cw.criado_em DESC LIMIT 1`,
     [clienteId, timeoutHoras, pnid]
   );
@@ -220,6 +293,59 @@ async function _clienteDoTelefone(telefone, nome = null) {
     [telefone, nome]
   );
   return r.rows[0].id;
+}
+
+// ─── Reconhecer o contato pelo telefone da ficha do condomínio (03/12/2026) ─
+// O número que a EQUIPE pôs no cadastro do condomínio vale como confirmação:
+// quem escreve dele entra vinculado, e a IA já fala com ele como gestão do
+// prédio (telemetria, chamados). Antes esse campo não era lido, e o síndico
+// cadastrado era tratado como desconhecido.
+//
+// Chave de comparação: DDD + 8 últimos dígitos. Cobre o 55 na frente, a
+// máscara e o nono dígito (o WhatsApp às vezes manda sem ele). A ficha pode
+// ter mais de um número ("(11) 9999-0000 / 2038-8679"): vale cada um.
+// ⚠️ Número que bate com MAIS DE UM condomínio (administradora, zelador de
+// dois prédios) não vincula sozinho — fica para a equipe escolher.
+function _chaveTelefone(bruto) {
+  let d = String(bruto || "").replace(/\D/g, "");
+  if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+  if (d.length !== 10 && d.length !== 11) return null;
+  return d.slice(0, 2) + d.slice(-8);
+}
+function _chavesDaFicha(campo) {
+  return String(campo || "")
+    .split(/[\/,;|]|\s+(?:e|ou)\s+/i)
+    .map(_chaveTelefone)
+    .filter(Boolean);
+}
+async function _reconhecerPelaFicha(clienteId, telefone) {
+  const chave = _chaveTelefone(telefone);
+  if (!chave) return null;
+  const cli = await pool.query(`SELECT condominio_id FROM clientes_whatsapp WHERE id = $1`, [clienteId]);
+  if (!cli.rows.length || cli.rows[0].condominio_id) return null;
+  // Filtro grosso no banco (os 8 últimos dígitos aparecem no campo), o fino aqui.
+  const fim = chave.slice(-8);
+  const r = await pool.query(
+    `SELECT id, telefone FROM condominios
+      WHERE ativo IS NOT FALSE AND telefone IS NOT NULL
+        AND regexp_replace(telefone, '\\D', '', 'g') LIKE '%' || $1 || '%'`,
+    [fim]
+  );
+  const achados = r.rows.filter((c) => _chavesDaFicha(c.telefone).includes(chave));
+  if (achados.length !== 1) {
+    if (achados.length > 1) console.log(`[whatsapp] contato ${clienteId}: telefone em ${achados.length} condomínios — vínculo fica para a equipe`);
+    return null;
+  }
+  const condoId = achados[0].id;
+  await pool.query(
+    `UPDATE clientes_whatsapp
+        SET condominio_id = $1, condominio_informado_id = NULL,
+            tipo = CASE WHEN tipo = 'desconhecido' THEN 'gestao_condominio' ELSE tipo END
+      WHERE id = $2 AND condominio_id IS NULL`,
+    [condoId, clienteId]
+  );
+  console.log(`[whatsapp] contato ${clienteId} reconhecido pelo telefone da ficha do condomínio ${condoId}`);
+  return condoId;
 }
 
 // A IA está quieta nesta conversa? Assumida pela central, esperando
@@ -268,6 +394,17 @@ async function processarEco(eco) {
   }
 }
 
+// Status de entrega das nossas mensagens (enviada → entregue → lida, ou falhou).
+async function processarStatus(st) {
+  try {
+    await registrarStatus(st);
+  } catch (err) {
+    console.error("[whatsapp] erro ao registrar status:", err.message);
+  }
+}
+
+// Grava a mensagem do cliente e põe a resposta na fila da conversa. A
+// promessa só termina quando a resposta termina (os testes esperam por ela).
 async function processarMensagem(msg) {
   try {
     const { telefone, messageId, tipo, conteudo, nomeContato } = msg;
@@ -276,6 +413,10 @@ async function processarMensagem(msg) {
 
     // Cria ou atualiza cliente
     const clienteId = await _clienteDoTelefone(telefone, nomeContato);
+
+    // Sem condomínio confirmado? O telefone da ficha do condomínio confirma.
+    await _reconhecerPelaFicha(clienteId, telefone).catch((err) =>
+      console.error(`[whatsapp] reconhecer pela ficha (contato ${clienteId}):`, err.message));
 
     // Captura avaliação pendente (resposta 1-4 após fechamento por timeout)
     if (conteudo && /^[1-4]$/.test(conteudo.trim())) {
@@ -288,16 +429,24 @@ async function processarMensagem(msg) {
       );
       if (pendente.rows.length > 0) {
         const qualidade = MAPA[conteudo.trim()];
+        const avaliadaId = pendente.rows[0].id;
         await pool.query(
           `UPDATE conversas_whatsapp
               SET qualidade_atendimento = $1,
                   qualidade_avaliada_em = NOW(),
                   aguardando_avaliacao  = FALSE
             WHERE id = $2`,
-          [qualidade, pendente.rows[0].id]
+          [qualidade, avaliadaId]
         );
-        await enviarMensagem(telefone, "Obrigado pela avaliação! Se precisar de mais alguma coisa, é só chamar.", pnid);
-        console.log(`[whatsapp] avaliação "${qualidade}" salva na conversa ${pendente.rows[0].id}`);
+        // A nota e o agradecimento ficam na conversa avaliada (antes o
+        // agradecimento saía e não ficava gravado em lugar nenhum).
+        await pool.query(
+          `INSERT INTO mensagens_whatsapp (conversa_id, evolution_message_id, direcao, tipo, conteudo)
+           VALUES ($1, $2, 'entrada', 'text', $3) ON CONFLICT (evolution_message_id) DO NOTHING`,
+          [avaliadaId, messageId || null, conteudo.trim()]
+        );
+        await enviarEGravar(avaliadaId, telefone, "Obrigado pela avaliação! Se precisar de mais alguma coisa, é só chamar.", pnid);
+        console.log(`[whatsapp] avaliação "${qualidade}" salva na conversa ${avaliadaId}`);
         return;
       }
     }
@@ -309,21 +458,28 @@ async function processarMensagem(msg) {
       [clienteId]
     );
 
-    // Busca conversa aberta dentro do timeout de sessão, neste número
-    const conversaId = await _conversaAberta(clienteId, pnid);
+    // Acha (ou cria) a conversa e grava a mensagem — UMA de cada vez por
+    // telefone. Sem isso, três mensagens simultâneas de quem não tinha
+    // conversa aberta criavam três conversas (03/12/2026). É rápido: a
+    // espera de agrupar fica fora daqui.
+    const { conversaId, gravada } = await _naFila(`tel:${telefone}:${pnid || ""}`, async () => {
+      // Busca conversa aberta dentro do timeout de sessão, neste número
+      const conversaId = await _conversaAberta(clienteId, pnid);
 
-    // Salva mensagem — ON CONFLICT garante idempotência.
-    // ⚠️ E PARA AQUI se ela já estava gravada: a Meta reenvia o mesmo evento
-    // (resposta lenta, retentativa dela), e até 03/12/2026 o reenvio seguia
-    // para a IA e o cliente recebia a resposta duas vezes.
-    const gravada = await pool.query(
-      `INSERT INTO mensagens_whatsapp
-         (conversa_id, evolution_message_id, direcao, tipo, conteudo)
-       VALUES ($1, $2, 'entrada', $3, $4)
-       ON CONFLICT (evolution_message_id) DO NOTHING
-       RETURNING id`,
-      [conversaId, messageId, tipo, conteudo]
-    );
+      // Salva mensagem — ON CONFLICT garante idempotência.
+      // ⚠️ E PARA AQUI se ela já estava gravada: a Meta reenvia o mesmo evento
+      // (resposta lenta, retentativa dela), e até 03/12/2026 o reenvio seguia
+      // para a IA e o cliente recebia a resposta duas vezes.
+      const gravada = await pool.query(
+        `INSERT INTO mensagens_whatsapp
+           (conversa_id, evolution_message_id, direcao, tipo, conteudo)
+         VALUES ($1, $2, 'entrada', $3, $4)
+         ON CONFLICT (evolution_message_id) DO NOTHING
+         RETURNING id`,
+        [conversaId, messageId, tipo, conteudo]
+      );
+      return { conversaId, gravada };
+    });
     if (!gravada.rows.length) {
       console.log(`[whatsapp] mensagem ${messageId} repetida pela Meta — ignorada`);
       return;
@@ -331,17 +487,38 @@ async function processarMensagem(msg) {
 
     console.log(`[whatsapp] ${telefone} → conversa ${conversaId} | tipo: ${tipo}`);
 
-    // Só processa texto com IA
-    if (tipo !== "text") return;
-    if (!conteudo || !conteudo.trim()) return;
+    await _naFila(conversaId, () => _responder({
+      conversaId, mensagemId: gravada.rows[0].id, clienteId, telefone, pnid, tipo, conteudo,
+    }));
+  } catch (err) {
+    console.error("[whatsapp] erro ao processar mensagem:", err);
+  }
+}
 
+// A resposta a UMA mensagem do cliente. Roda na fila da conversa.
+async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, tipo, conteudo }) {
+  try {
     // Checa estado da conversa (assumida, aguardando atendente, equipe no
-    // celular, ação pendente)
+    // celular)
     const calada = await _iaCalada(conversaId);
     if (calada) {
       console.log(`[whatsapp] conversa ${conversaId}: ${calada} — IA não responde`);
       return;
     }
+
+    // Áudio, foto, documento… sem texto: a IA não lê. Diz isso ao cliente —
+    // a não ser que ele mande mais alguma coisa logo em seguida (uma foto e
+    // depois o texto explicando: quem responde é o texto).
+    const temTexto = !!(conteudo && conteudo.trim());
+    if (tipo !== "text" && !temTexto) {
+      await _esperarAgrupar();
+      if (await _chegouOutra(conversaId, mensagemId)) return;
+      if (await _iaCalada(conversaId)) return;
+      await enviarEGravar(conversaId, telefone, MSG_SO_TEXTO, pnid);
+      return;
+    }
+    if (!temTexto) return;
+
     const convRes = await pool.query(
       `SELECT estado_conversa, pendente_acao FROM conversas_whatsapp WHERE id = $1`,
       [conversaId]
@@ -353,6 +530,8 @@ async function processarMensagem(msg) {
     // ⚠️ VEM ANTES DO FILTRO DE UMA PALAVRA. Ele ficava acima daqui, e "Sim"
     // — a resposta mais comum a "Posso abrir o chamado?" — era descartada sem
     // resposta nenhuma: o chamado nunca abria (24/11/2026).
+    // E antes da espera de agrupar: o "sim" vale na hora, mesmo que venha um
+    // "obrigado" logo atrás.
     if (convData.estado_conversa === "aguardando_confirmacao" && convData.pendente_acao) {
       const respostaCliente = classificarResposta(conteudo);
       if (respostaCliente === "aceite") {
@@ -366,12 +545,7 @@ async function processarMensagem(msg) {
         );
         const oQue = convData.pendente_acao?.tipo === "criar_solicitacao_orcamento"
           ? "registrar o pedido de orçamento" : "abrir o chamado";
-        const msg = `Tudo bem, não vou ${oQue}. Se precisar de mais alguma coisa, é só falar.`;
-        await pool.query(
-          `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo) VALUES ($1, 'saida', 'text', $2)`,
-          [conversaId, msg]
-        );
-        await enviarMensagem(telefone, msg, pnid);
+        await enviarEGravar(conversaId, telefone, `Tudo bem, não vou ${oQue}. Se precisar de mais alguma coisa, é só falar.`, pnid);
         return;
       }
       // Cliente mandou outra coisa — deixa a IA responder mantendo o estado
@@ -381,6 +555,14 @@ async function processarMensagem(msg) {
     // a IA: é o fim de conversa que não pede resposta. A saudação sim.
     const _txt = conteudo.trim();
     if (_txt.split(/\s+/).length < 2 && !_RE_SAUDACAO.test(_txt)) return;
+
+    // Agrupa: se o cliente ainda está digitando, a próxima mensagem responde.
+    await _esperarAgrupar();
+    if (await _chegouOutra(conversaId, mensagemId)) {
+      console.log(`[whatsapp] conversa ${conversaId}: outra mensagem chegou — respondo a ela, vendo as duas`);
+      return;
+    }
+    if (await _iaCalada(conversaId)) return;
 
     // Busca histórico + contexto do contato
     const [historicoRes, clienteRes] = await Promise.all([
@@ -396,9 +578,12 @@ async function processarMensagem(msg) {
       ),
       pool.query(
         `SELECT cw.nome, cw.condominio_id, cw.tipo, cw.observacoes,
-                COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome
+                COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
+                cw.condominio_informado_id,
+                COALESCE(NULLIF(ci.nome_fantasia,''), ci.nome) AS condominio_informado_nome
            FROM clientes_whatsapp cw
-           LEFT JOIN condominios c ON c.id = cw.condominio_id
+           LEFT JOIN condominios c  ON c.id  = cw.condominio_id
+           LEFT JOIN condominios ci ON ci.id = cw.condominio_informado_id
           WHERE cw.id = $1`,
         [clienteId]
       ),
@@ -414,14 +599,16 @@ async function processarMensagem(msg) {
     let resultado;
     try {
       resultado = await processarComIA({
-        conversa_id:         conversaId,
-        condominio_id:       ctx.condominio_id ?? null,
-        condominio_nome:     ctx.condominio_nome ?? null,
-        cliente_whatsapp_id: clienteId,
-        contato_nome:        ctx.nome ?? null,
-        contato_tipo:        ctx.tipo ?? "desconhecido",
-        contato_observacoes: ctx.observacoes ?? null,
-        historico:           historicoRes.rows,
+        conversa_id:               conversaId,
+        condominio_id:             ctx.condominio_id ?? null,
+        condominio_nome:           ctx.condominio_nome ?? null,
+        cliente_whatsapp_id:       clienteId,
+        contato_nome:              ctx.nome ?? null,
+        contato_tipo:              ctx.tipo ?? "desconhecido",
+        contato_observacoes:       ctx.observacoes ?? null,
+        condominio_informado_id:   ctx.condominio_informado_id ?? null,
+        condominio_informado_nome: ctx.condominio_informado_nome ?? null,
+        historico:                 historicoRes.rows,
       });
     } catch (err) {
       console.error(`[whatsapp] IA falhou na conversa ${conversaId}:`, err.message);
@@ -465,32 +652,23 @@ async function processarMensagem(msg) {
         [conversaId]
       );
       if ((upd.rows[0]?.ia_sem_avanco ?? 0) >= 3) {
-        const msgEscalacao = MSG_ESCALACAO;
         await pool.query(
-          `UPDATE conversas_whatsapp SET aguardando_atendente = TRUE, ia_sem_avanco = 0 WHERE id = $1`,
+          `UPDATE conversas_whatsapp SET aguardando_atendente = TRUE, estado_conversa = 'escalado', ia_sem_avanco = 0 WHERE id = $1`,
           [conversaId]
         );
-        await pool.query(
-          `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo)
-           VALUES ($1, 'saida', 'text', $2)`,
-          [conversaId, msgEscalacao]
-        );
-        await enviarMensagem(telefone, msgEscalacao, pnid);
+        await enviarEGravar(conversaId, telefone, MSG_ESCALACAO, pnid);
         console.log(`[whatsapp] anti-loop: conversa ${conversaId} escalada após 3 trocas sem progresso`);
+        await _avisarEscalacao(conversaId, resultado.falhou
+          ? "A IA falhou três vezes seguidas nesta conversa."
+          : "Três trocas seguidas sem avanço: a IA não conseguiu resolver.");
         return;
       }
     }
 
-    await pool.query(
-      `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo)
-       VALUES ($1, 'saida', 'text', $2)`,
-      [conversaId, respostaIA]
-    );
-
-    await enviarMensagem(telefone, respostaIA, pnid);
-
+    await enviarEGravar(conversaId, telefone, respostaIA, pnid);
+    if (escalouAgora) await _avisarEscalacao(conversaId, "A IA passou a conversa para um atendente.");
   } catch (err) {
-    console.error("[whatsapp] erro ao processar mensagem:", err);
+    console.error("[whatsapp] erro ao responder mensagem:", err);
   }
 }
 
@@ -524,6 +702,7 @@ async function receberWebhook(req, res) {
   const ev = _extrairEventos(req.body);
   for (const msg of ev.mensagens) setImmediate(() => processarMensagem(msg));
   for (const eco of ev.ecos) setImmediate(() => processarEco(eco));
+  for (const st of ev.statuses) setImmediate(() => processarStatus(st));
   for (const waba of ev.parceiroRemovido) {
     setImmediate(async () => {
       try {
@@ -544,5 +723,6 @@ async function receberWebhook(req, res) {
 
 module.exports = {
   receberWebhook, verificarWebhook,
-  _processarMensagem: processarMensagem, _processarEco: processarEco, _extrairEventos, _extrairMensagens,
+  _processarMensagem: processarMensagem, _processarEco: processarEco, _processarStatus: processarStatus,
+  _extrairEventos, _extrairMensagens, _definirEsperaParaTeste, _chaveTelefone, _chavesDaFicha,
 };

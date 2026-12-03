@@ -124,11 +124,109 @@ No ar em 03/12/2026 (`c05ebb1`). Teste em
   casava com `:id` e a rota respondia 400 — o botão de exportar do admin nunca
   funcionou.
 
-⏳ Ficaram de fora, para decidir: o job de inatividade fecha a conversa
-escalada que ninguém assumiu e pede avaliação; ninguém é avisado da escalação;
-o contato que se diz síndico se vincula sozinho a qualquer condomínio pela IA
-(e a IA pode passar `condominio_id`/`chamado_id` de outro); o envio pela
-central que a Meta recusa (fora das 24h) é gravado como enviado.
+O que ficou de fora desta rodada foi resolvido na seguinte, abaixo.
+
+## Dados do condomínio, envio conferido, fila e escalação (03/12/2026, migration 118)
+
+Teste em `scripts/testes/whatsapp-seguranca-envio.test.js` (35/35).
+
+### O contato não vê dados de um prédio sem a equipe confirmar
+
+Até aqui, escrever "sou do condomínio X" bastava: a IA chamava
+`vincular_cliente_condominio`, gravava `clientes_whatsapp.condominio_id`, e o
+contato passava a receber telemetria, chamados abertos e o técnico a caminho
+de X. E o valor que a IA mandava nos argumentos ganhava do servidor
+(`args.x ?? nosso`). Agora (`ia.service.js`, `processarComIA`):
+
+- **Conversa e contato** são sempre os da conversa; a IA não escolhe.
+- **Leitura** (`buscar_telemetria`, `buscar_chamados_abertos`,
+  `buscar_status_tecnico`): só o condomínio **confirmado**
+  (`clientes_whatsapp.condominio_id`). Sem ele, a ferramenta devolve erro.
+  `buscar_status_tecnico` só aceita chamado desse condomínio ou aberto nesta
+  conversa.
+- **`vincular_cliente_condominio`** não vincula mais: grava
+  `condominio_informado_id` ("disse ser do…"), e a IA é avisada de que não tem
+  os dados até a confirmação. O contexto do prompt diz "ainda não confirmado".
+- **Escrita** (`abrir_chamado`, `criar_solicitacao_orcamento`): o confirmado;
+  sem ele, o que a IA achou (ou o informado). Assim o chamado chega com o
+  prédio, sem devolver dado do prédio a ninguém.
+- **`buscar_condominio`** exige 3 letras e escapa `%`/`_` (termo vazio listava
+  a carteira).
+- **A equipe confirma na central**: no painel novo, a coluna de informações
+  mostra "Disse ser do X" e o botão **Confirmar X**, que chama
+  `PATCH /conversas/:id/vincular-condominio` (o mesmo de Vincular). Vincular
+  limpa o informado e marca o contato como gestão de condomínio.
+
+⚠️ Contatos que a IA já tinha vinculado antes de 03/12 continuam vinculados (não
+dá para distinguir dos vinculados pela equipe).
+
+**O telefone da ficha do condomínio também confirma.** Quem escreve de um
+número que a equipe pôs no campo `telefone` do cadastro do condomínio entra
+vinculado na hora (`_reconhecerPelaFicha` no controller, a cada mensagem de
+contato ainda sem condomínio): a IA já o trata como gestão do prédio.
+
+- Compara DDD + 8 últimos dígitos: casa com máscara, com ou sem 55, com ou sem
+  o nono dígito.
+- Ficha com mais de um número (`/`, `,`, `;`, "e", "ou") vale para cada um.
+- Número que bate com **mais de um** condomínio (administradora, zelador de
+  dois prédios) **não vincula**: fica para a equipe. Condomínio inativo não conta.
+- Contato já vinculado não muda.
+- Os telefones do Omie não entram (não foram cadastrados pela equipe aqui).
+
+Teste em `scripts/testes/whatsapp-ficha-condominio.test.js` (13/13).
+
+### Envio conferido e status da Meta
+
+Toda saída de texto do bot, da central e do job de avaliação passa por
+`whatsapp-envio.service.js` (`enviarEGravar`): envia, e grava com
+`status_envio` `enviada` (e o id da Meta em `evolution_message_id`) ou
+`falhou` (com o motivo em `erro_envio`; 131047 vira "Fora da janela de 24
+horas…"). O webhook lê `value.statuses[]` e avança enviada → entregue → lida
+(nunca volta; `falhou` vale sempre). A central:
+
+- `POST /conversas/:id/responder` responde **502** com o motivo quando a Meta
+  recusa; a mensagem fica na conversa marcada "Não enviada";
+- o chat mostra ✓ (enviada), ✓✓ (entregue), ✓✓ azul (lida), "Não enviada. motivo"
+  em vermelho, e **"Pelo celular"** nas mensagens do eco da coexistência.
+
+⏳ Responder **por modelo** quando a janela de 24h fechou continua fora: exige
+um modelo genérico aprovado na Meta para a WABA.
+
+### Fila por conversa e mensagens seguidas
+
+O webhook dispara cada mensagem em paralelo. Agora:
+
+- achar/criar a conversa e gravar a mensagem é **uma de cada vez por
+  telefone** (três mensagens de quem não tinha conversa abriam três);
+- a resposta roda numa **fila por conversa**, e antes de chamar a IA espera
+  `whatsapp.agrupar_segundos` (padrão 4): se chegou outra mensagem do cliente,
+  deixa para ela, que responde vendo todas;
+- a confirmação ("sim") vale na hora, antes da espera; dois "sim" seguidos
+  abrem um chamado só.
+
+⚠️ A fila é do processo: vale com **uma instância** do serviço.
+
+### Escalação: aviso e fila
+
+- Toda escalação (pela IA ou pelo anti-loop) manda e-mail para
+  `WHATSAPP_ESCALACAO_EMAIL` (padrão `manutencao@generalbombas.com`) com o
+  contato, o condomínio, o porquê e a última mensagem
+  (`email.js`, `sendEscalacaoWhatsapp`). Falha de e-mail não derruba a conversa.
+- A conversa escalada e não assumida **não expira com a sessão**: as mensagens
+  do cliente continuam entrando nela, e o job de inatividade só a solta depois
+  de `whatsapp.escalacao_max_horas` (padrão 48), **sem** pedir avaliação.
+
+### Miúdos
+
+- Áudio, foto ou documento sem texto, com a IA atendendo: "por aqui ainda só
+  consigo ler texto". Foto com legenda: a legenda vai para a IA.
+- Avaliação: a nota e o agradecimento ficam gravados na conversa avaliada; o
+  pedido de avaliação também (e só conta como enviado o que a Meta aceitou).
+- `GET /whatsapp/webhook` recusa se `WHATSAPP_VERIFY_TOKEN` não estiver
+  configurada (antes, sem token dos dois lados, aprovava).
+- `/reabrir` tira o `finalizado` e a espera de avaliação.
+- A lista de conversas ordena pela **última mensagem** (era pela criação) e
+  traz `aguardando_atendente`.
 
 ## Backend é o juiz final (state machine)
 

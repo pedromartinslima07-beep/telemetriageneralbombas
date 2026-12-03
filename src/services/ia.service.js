@@ -55,7 +55,16 @@ async function buscarChamadosAbertos({ condominio_id }) {
   return result.rows;
 }
 
-async function buscarStatusTecnico({ chamado_id }) {
+// ⚠️ Só chamado do condomínio CONFIRMADO do contato, ou aberto nesta conversa.
+// Até 03/12/2026 aceitava qualquer `chamado_id`: o nome do técnico e a
+// distância dele saíam para quem perguntasse um número qualquer.
+async function buscarStatusTecnico({ chamado_id, conversa_id, condominio_id }) {
+  const dono = await pool.query(
+    `SELECT 1 FROM chamados
+      WHERE id = $1 AND (conversa_id = $2 OR ($3::int IS NOT NULL AND condominio_id = $3::int))`,
+    [chamado_id, conversa_id ?? null, condominio_id ?? null]
+  );
+  if (!dono.rows.length) return { erro: "Chamado não encontrado para este contato" };
   const r = await pool.query(
     `SELECT
        ch.id, ch.status,
@@ -112,8 +121,12 @@ async function buscarStatusTecnico({ chamado_id }) {
   return resultado;
 }
 
+// Termo de pelo menos 3 letras, com `%` e `_` escapados: termo vazio virava
+// `%%` e listava a carteira de clientes para quem pedisse.
 async function buscarCondominio({ nome, endereco }) {
-  const termo = `%${(nome || endereco || "").toLowerCase()}%`;
+  const bruto = String(nome || endereco || "").trim().toLowerCase();
+  if (bruto.length < 3) return { erro: "Informe pelo menos 3 letras do nome ou do endereço" };
+  const termo = `%${bruto.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
   const result = await pool.query(
     `SELECT id, nome, endereco FROM condominios
      WHERE LOWER(nome) LIKE $1 OR LOWER(endereco) LIKE $1
@@ -123,12 +136,25 @@ async function buscarCondominio({ nome, endereco }) {
   return result.rows;
 }
 
+// ⚠️ NÃO VINCULA MAIS (03/12/2026). Grava o condomínio que o contato DISSE
+// ser o dele em `condominio_informado_id`; a equipe confirma na central. Até
+// lá telemetria, chamados e técnico do prédio não saem por esta conversa.
+// Antes, "sou do condomínio X" bastava para receber os dados de X.
 async function vincularClienteCondominio({ cliente_whatsapp_id, condominio_id }) {
-  await pool.query(
-    `UPDATE clientes_whatsapp SET condominio_id = $1 WHERE id = $2`,
-    [condominio_id, cliente_whatsapp_id]
+  const condo = Number(condominio_id);
+  if (!Number.isInteger(condo) || condo <= 0) return { erro: "condominio_id inválido" };
+  const r = await pool.query(
+    `UPDATE clientes_whatsapp SET condominio_informado_id = $1
+      WHERE id = $2 AND condominio_id IS NULL
+        AND EXISTS (SELECT 1 FROM condominios WHERE id = $1)
+      RETURNING id`,
+    [condo, cliente_whatsapp_id]
   );
-  return { ok: true };
+  if (!r.rows.length) return { erro: "Não foi possível registrar o condomínio informado" };
+  return {
+    registrado: true,
+    aviso: "Condomínio anotado para a equipe confirmar o vínculo. Até a confirmação você NÃO tem acesso à telemetria nem aos chamados dele — não prometa esses dados. Siga o atendimento: chamado ou orçamento podem ser registrados normalmente.",
+  };
 }
 
 async function abrirChamado({ conversa_id, condominio_id, titulo, descricao, prioridade, categoria }) {
@@ -304,7 +330,7 @@ const tools = [
     type: "function",
     function: {
       name: "vincular_cliente_condominio",
-      description: "Vincula o cliente ao condomínio identificado para atendimentos futuros",
+      description: "Anota o condomínio que o cliente disse ser o dele (achado com buscar_condominio), para a equipe confirmar o vínculo. Não libera telemetria nem chamados do prédio até a equipe confirmar.",
       parameters: {
         type: "object",
         properties: {
@@ -461,8 +487,9 @@ Abertura de chamado — só com confirmação do cliente (regra importante):
 Fluxo quando o condomínio não está identificado (condominio_id ausente):
 1. Pergunte o nome da pessoa e o nome ou endereço do condomínio de forma natural
 2. Use buscar_condominio para procurar no sistema
-3. Se encontrar: use vincular_cliente_condominio para vincular e prossiga o atendimento normalmente
-4. Se não encontrar: registre a demanda (chamado ou orçamento) com o nome e endereço informados na descrição
+3. Se encontrar: use vincular_cliente_condominio para anotar o condomínio (a equipe confirma o vínculo depois) e prossiga — ao abrir chamado ou orçamento, passe o condominio_id encontrado
+4. Até a equipe confirmar, você NÃO tem telemetria nem chamados desse condomínio: não prometa nem invente esses dados
+5. Se não encontrar: registre a demanda (chamado ou orçamento) com o nome e endereço informados na descrição
 
 Fluxo quando o condomínio está identificado:
 1. Se o cliente relatar problema técnico, consulte a telemetria antes de responder
@@ -595,6 +622,10 @@ async function _buscarContextoOperacional(condominio_id) {
   }
 }
 
+// Leem dados de um condomínio: só com o vínculo CONFIRMADO pela equipe.
+const FERRAMENTAS_LEITURA_CONDOMINIO = new Set(["buscar_telemetria", "buscar_chamados_abertos", "buscar_status_tecnico"]);
+const _intOuNull = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; };
+
 // Ferramentas que indicam progresso real na conversa (reset do anti-loop)
 const FERRAMENTAS_PROGRESSO = new Set([
   "abrir_chamado",
@@ -611,6 +642,8 @@ async function processarComIA({
   contato_nome,
   contato_tipo,
   contato_observacoes,
+  condominio_informado_id = null,
+  condominio_informado_nome = null,
   historico,
 }) {
   // Master admin pode desabilitar a IA globalmente em Configurações → IA
@@ -636,6 +669,9 @@ async function processarComIA({
     ctxLinhas.push(`- Tipo: pessoa física / atendimento particular (não precisa perguntar contexto)`);
   }
   if (contato_observacoes) ctxLinhas.push(`- Observações do cadastro: ${contato_observacoes}`);
+  if (!condominio_id && condominio_informado_id) {
+    ctxLinhas.push(`- Disse ser do condomínio ${condominio_informado_nome || ""} (id ${condominio_informado_id}) — AINDA NÃO CONFIRMADO pela equipe: não há telemetria nem chamados dele disponíveis; não pergunte o condomínio de novo`);
+  }
 
   // Contexto operacional pré-injetado (Prioridade 2 — evita tool calls desnecessários)
   const ctxOperacional = await _buscarContextoOperacional(condominio_id);
@@ -686,9 +722,31 @@ async function processarComIA({
           continue;
         }
 
+        // ⚠️ O SERVIDOR GANHA (03/12/2026). Era `args.x ?? nosso`: o valor da
+        // IA tinha prioridade, e um cliente que a conduzisse consultava outro
+        // condomínio ou vinculava outro contato.
+        //   - conversa e contato: sempre os desta conversa;
+        //   - leitura (telemetria, chamados, técnico): só o condomínio
+        //     CONFIRMADO; sem ele, nada;
+        //   - escrita (chamado, orçamento): o confirmado; sem ele, o que a IA
+        //     achou serve só para o chamado chegar com o prédio — não devolve
+        //     dado nenhum do prédio;
+        //   - vincular: o que a IA achou (vira "informado", a confirmar).
         args.conversa_id         = conversa_id;
-        args.cliente_whatsapp_id = args.cliente_whatsapp_id ?? cliente_whatsapp_id;
-        if (condominio_id) args.condominio_id = args.condominio_id ?? condominio_id;
+        args.cliente_whatsapp_id = cliente_whatsapp_id;
+        const nome = call.function.name;
+        if (FERRAMENTAS_LEITURA_CONDOMINIO.has(nome)) {
+          args.condominio_id = condominio_id ?? null;
+        } else if (nome === "abrir_chamado" || nome === "criar_solicitacao_orcamento") {
+          args.condominio_id = condominio_id ?? _intOuNull(args.condominio_id) ?? condominio_informado_id ?? null;
+        }
+
+        if ((nome === "buscar_telemetria" || nome === "buscar_chamados_abertos") && !args.condominio_id) {
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({
+            erro: "Contato sem condomínio confirmado pela equipe: dados do prédio indisponíveis nesta conversa." }) });
+          ferramentasUsadas.add(nome);
+          continue;
+        }
 
         console.log(`[ia] chamando ${call.function.name}`, args);
         ferramentasUsadas.add(call.function.name);
