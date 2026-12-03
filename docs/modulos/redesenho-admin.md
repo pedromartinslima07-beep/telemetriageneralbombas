@@ -3029,6 +3029,18 @@ mapa com os técnicos (clicar no pino abre o quadro), o filtro por condomínio, 
 busca e o botão de novo reservatório. Saiu o chip "Nível baixo ou crítico"
 (coberto por "Pedem atenção").
 
+⚠️ **O mapa mostra a carteira inteira, não só quem tem sensor.** Até 03/12 o
+modo Mapa desenhava só os prédios com telemetria, e em produção isso é **um**
+prédio (o Jardim Botânico de demonstração) entre 124 condomínios, todos com
+`lat`/`lng`: o Pedro abriu o mapa e "não aparece nenhum condomínio". Agora o
+condomínio sem reservatório ativo entra como pino branco pequeno (sem cor de
+estado, porque não há nível para julgar; borda amarela se tem chamado aberto),
+atrás dos pinos de telemetria; o clique abre a ficha do prédio. Some nos
+filtros "Pedem atenção" e "Sem sinal" (que são de telemetria) e respeita a
+busca e o filtro de condomínio. Com mais de 3 pinos o enquadramento é zoom 11
+no centro mediano (`_mcCentroMediano`, o mesmo do mapa antigo), para um
+condomínio isolado não afastar o mapa.
+
 **Testado (banco de teste, 03/12/2026):** `PATCH /alertas/:id/assumir` → 200
 com `assumido_por_nome`, id inexistente → 404, `/alertas-abertos` com os campos
 novos, `/admin/historico` com `bomba_ligada`; tela no painel novo (porta 3012,

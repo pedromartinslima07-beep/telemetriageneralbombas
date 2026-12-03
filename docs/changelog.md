@@ -20114,3 +20114,13 @@ outra. Agora sai um cano só de baixo, uma bomba por caixa lado a lado, e cada
 ramal passa por cima das caixas mais perto até descer na sua. Prédio com uma
 caixa só não muda. `admin-monitoramento.js?v=12`, `admin.css?v=446`. Detalhes
 em [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
+
+## 2026-12-03 — Monitoramento: o mapa volta a mostrar todos os condomínios
+
+Sem migration. O modo Mapa desenhava só os prédios com telemetria (em produção,
+um entre 124). Agora os condomínios sem sensor entram como pino branco pequeno
+(borda amarela se há chamado aberto; clique abre a ficha), escondidos nos
+filtros "Pedem atenção" e "Sem sinal". Enquadramento em zoom 11 no centro
+mediano, como o mapa antigo. O aviso de "sem localização" saiu de cima dos
+botões de zoom. `admin-monitoramento.js?v=13`, `admin.css?v=448`. Detalhes em
+[Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).

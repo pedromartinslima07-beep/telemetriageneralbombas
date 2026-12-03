@@ -608,7 +608,7 @@
     if (!st.mapa || !document.getElementById("monMapa")) {
       st.pintado.clear(); st.ordem = "";
       alvo.innerHTML = `<div class="mn-mapa-wrap"><div id="monMapa" class="mn-mapa"></div><div class="mn-mapa-nota" id="monMapaNota" hidden></div>
-        <div class="mn-legenda"><span><i class="mn-pt is-ok"></i>normal</span><span><i class="mn-pt is-at"></i>baixo</span><span><i class="mn-pt is-ri"></i>crítico</span><span><i class="mn-pt is-cz"></i>sem sinal</span><span><i class="mn-pin-tec-leg">T</i>técnico</span></div></div>`;
+        <div class="mn-legenda"><span><i class="mn-pt is-ok"></i>normal</span><span><i class="mn-pt is-at"></i>baixo</span><span><i class="mn-pt is-ri"></i>crítico</span><span><i class="mn-pt is-cz"></i>sem sinal</span><span><i class="mn-pt is-sem"></i>sem telemetria</span><span><i class="mn-pin-tec-leg">T</i>técnico</span></div></div>`;
       st.mapa = L.map("monMapa", { zoomControl: true }).setView([-23.55, -46.64], 11);
       const url = typeof TILE_URL !== "undefined" ? TILE_URL : "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}";
       L.tileLayer(url, { maxZoom: 19, attribution: typeof TILE_ATTR !== "undefined" ? TILE_ATTR : "© Esri · © OpenStreetMap" }).addTo(st.mapa);
@@ -631,6 +631,32 @@
       m.bindTooltip(`<b>${esc(p.nome)}</b><br>${esc(p.pior.motivo)}${p.pior.nivel != null ? " · " + p.pior.nivel + "%" : ""}`, { direction: "top", offset: [0, -8] });
       m.on("click", () => escolher(p.pior.id));
     }
+    // ⚠️ A carteira inteira, não só quem tem sensor. O mapa antigo mostrava
+    // todos os condomínios; desenhando só os com telemetria, a produção ficou
+    // com UM pino (03/12/2026). Sem sensor = pino branco pequeno, sem cor de
+    // estado (não há nível para julgar); borda amarela se há chamado aberto.
+    // Some nos filtros "Pedem atenção"/"Sem sinal", que são de telemetria.
+    if (st.filtro === "todos") {
+      const comSensor = new Set(predios().map(p => String(p.id)));
+      const q = norm(st.busca.trim());
+      for (const g of (typeof _statusData !== "undefined" && Array.isArray(_statusData) ? _statusData : [])) {
+        const c = g.condominio || {};
+        if (c.id == null || comSensor.has(String(c.id))) continue;
+        if (st.condo && String(st.condo) !== String(c.id)) continue;
+        const nome = c.nome_fantasia || c.nome || "Condomínio";
+        if (q && !norm(`${nome} ${c.bairro || ""} ${c.cidade || ""}`).includes(q)) continue;
+        const lat = Number(c.lat), lng = Number(c.lng);
+        if (c.lat == null || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+        pontos.push([lat, lng]);
+        const ch = chamadoAberto(c.id);
+        const m = L.marker([lat, lng], {
+          icon: L.divIcon({ className: "", html: `<span class="mn-pino is-sem${ch ? " is-ch" : ""}"></span>`, iconSize: [12, 12], iconAnchor: [6, 6] }),
+          title: nome, keyboard: true, zIndexOffset: -500,
+        }).addTo(st.camada);
+        m.bindTooltip(`<b>${esc(nome)}</b><br>Sem telemetria${ch ? ` · ${chNum(ch.id)} aberto` : ""}`, { direction: "top", offset: [0, -6] });
+        if (typeof abrirFichaCondominio === "function") m.on("click", () => abrirFichaCondominio(Number(c.id)));
+      }
+    }
     for (const t of (typeof _tecLocs !== "undefined" && Array.isArray(_tecLocs) ? _tecLocs : [])) {
       const lat = Number(t.lat), lng = Number(t.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
@@ -643,7 +669,13 @@
       nota.hidden = !semLocal;
       nota.textContent = `${semLocal} ${semLocal === 1 ? "prédio sem localização cadastrada não aparece" : "prédios sem localização cadastrada não aparecem"} no mapa.`;
     }
-    if (st.primeiroAjuste && pontos.length) { st.mapa.fitBounds(pontos, { padding: [40, 40], maxZoom: 14 }); st.primeiroAjuste = false; }
+    // Muitos pinos: zoom fixo no centro mediano (um condomínio isolado não
+    // afasta o mapa; ver _mcCentroMediano em admin.js). Poucos: enquadra.
+    if (st.primeiroAjuste && pontos.length) {
+      if (pontos.length > 3 && typeof _mcCentroMediano === "function") st.mapa.setView(_mcCentroMediano(pontos), 11);
+      else st.mapa.fitBounds(pontos, { padding: [40, 40], maxZoom: 14 });
+      st.primeiroAjuste = false;
+    }
   }
 
   // Abre o quadro do prédio do reservatório, com ele no gráfico.
