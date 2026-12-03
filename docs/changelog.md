@@ -20080,3 +20080,8 @@ Primeiro uso real do número +55 11 92209-3834: a abertura escondia as opções 
 Painel de Conversas: o texto das mensagens respeita as quebras de linha (span `.wa-msg-texto` com `pre-wrap`, também na legenda de mídia); o menu e os resumos de confirmação apareciam num parágrafo só. `admin.css?v=440`, `admin.js?v=470`. Conferido no painel local com uma conversa fictícia no banco de teste (apagada depois).
 
 A resposta da opção 1 (Suporte) também perdeu o “Se estiver sem água, avise agora.”: fica só “Pode descrever o problema ou informar qual chamado deseja acompanhar?”. Urgência continua tratada pela triagem.
+
+## 2026-12-03 — WhatsApp mais rápido e painel de Conversas sem piscar
+
+Sem migration. Clique no menu responde sem espera; "oi", "menu" e número de opção esperam até 2 s (antes 4). Enquanto a IA pensa, o cliente vê a mensagem lida e "digitando…" (`marcarLidaDigitando`). No painel: fila de Conversas atualiza a cada 5 s, abre em "Todas" (mais recente primeiro), Assumir sem caixa de confirmação, a conversa aberta não some da fila ao mudar de filtro, e recarregar a mesma conversa não mostra mais "Carregando…". `admin.js?v=471`, `admin-atendimento.js?v=16`. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#respostas-mais-rápidas-e-painel-sem-piscar-03122026).
+

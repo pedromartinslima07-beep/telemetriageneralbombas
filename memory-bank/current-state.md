@@ -95,6 +95,13 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### WhatsApp mais rápido e Conversas sem piscar (03/12/2026, sem migration)
+
+Clique no menu responde na hora, "oi"/número em até 2 s, "digitando…" enquanto
+a IA pensa; fila de Conversas a cada 5 s, abre em "Todas", Assumir sem
+confirmação, conversa aberta não some da fila, recarga sem "Carregando…". Ver
+[WhatsApp e IA](../docs/modulos/whatsapp-ia.md#respostas-mais-rápidas-e-painel-sem-piscar-03122026).
+
 ### Atendimento: fila de Conversas do WhatsApp visível de novo (03/12/2026, sem migration, só painel novo)
 
 A troca "Chamados | Conversas" dependia do item `whatsapp` do menu antigo, que

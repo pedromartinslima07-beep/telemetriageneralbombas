@@ -36,7 +36,10 @@
   const st = {
     modo: "chamados",   // chamados | conversas (decisão do Pedro, 19/11: não misturar)
     visao: "abertos",   // visão de chamados
-    visaoWa: "semresp", // visão de conversas
+    // Conversas abrem em "Todas" (03/12/2026, pedido do Pedro): abrir num
+    // recorte ("Sem resposta") mostrava a fila vazia com conversas existindo.
+    // Abre no total, e a pessoa filtra depois.
+    visaoWa: "todas",   // visão de conversas
     busca: "",
     sel: null,          // { tipo: "ch" | "wa", id }
     aba: "chamado",     // chamado | conversa (quando o chamado tem conversa)
@@ -86,16 +89,16 @@
   ];
   // Conversa "com a IA": aberta, ninguém assumiu e a última palavra foi da IA.
   const VISOES_WA = [
+    ["todas", "Todas", () => true],
     ["semresp", "Sem resposta", cv => waClasse(cv) === "naoresp", "at"],
     ["ia", "Com a IA", cv => cv.status !== "fechada" && !cv.assumida_por_id && waClasse(cv) !== "naoresp"],
     ["assumidas", "Assumidas por alguém", cv => cv.status !== "fechada" && !!cv.assumida_por_id],
     ["encerradas", "Encerradas", cv => waClasse(cv) === "resolv"],
-    ["todas", "Todas", () => true],
   ];
   // ⚠️ AS VISÕES DE CONSULTA FICAM NO "MAIS" (27/11/2026). Eram oito chips em
   // três linhas em cima da fila. À vista fica o trabalho do dia; o arquivo
   // (e as preventivas, que têm tela própria) abre num menu.
-  const NO_MAIS = new Set(["preventivas", "resolvidos", "cancelados", "todos", "encerradas", "todas"]);
+  const NO_MAIS = new Set(["preventivas", "resolvidos", "cancelados", "todos", "encerradas"]);
   const modoWa = () => st.modo === "conversas" && waLigada();
   const visoesAtivas = () => (modoWa() ? VISOES_WA : VISOES_CH);
   const visaoAtual = () => (modoWa() ? st.visaoWa : st.visao);
@@ -112,7 +115,15 @@
 
   function filtrados() {
     const q = norm(st.busca.trim());
-    const itens = itensDa(visaoAtual()).filter(it => {
+    const base = itensDa(visaoAtual());
+    // ⚠️ A CONVERSA ABERTA NÃO SOME DA FILA (03/12/2026). Assumir tira a
+    // conversa de "Com a IA", encerrar tira de "Sem resposta"… e ela sumia da
+    // lista na hora em que a pessoa estava mexendo nela. Fica até trocar de item.
+    if (modoWa() && st.sel?.tipo === "wa" && !base.some(it => it.id === st.sel.id)) {
+      const cv = conversas().find(c => c.id === st.sel.id);
+      if (cv) base.push({ tipo: "wa", id: cv.id, cv });
+    }
+    const itens = base.filter(it => {
       if (!q) return true;
       if (it.tipo === "ch") {
         const ch = it.ch;
@@ -121,7 +132,10 @@
       const cv = it.cv;
       return norm(`${cv.cliente_nome} ${cv.telefone} ${cv.condominio_nome} ${cv.ultima_mensagem}`).includes(q);
     });
-    const fechadas = ["resolvidos", "cancelados", "encerradas"].includes(visaoAtual());
+    // "Todas" (conversas) também vai da mais recente para a mais antiga: na
+    // regra da fila (quem espera há mais tempo primeiro) as encerradas de
+    // meses atrás ficavam no topo.
+    const fechadas = ["resolvidos", "cancelados", "encerradas"].includes(visaoAtual()) || (modoWa() && visaoAtual() === "todas");
     const prio = it => it.tipo === "ch" ? ({ p1: 0, p2: 1, p3: 2, p4: 3 }[String(it.ch.prioridade).toLowerCase()] ?? 4) : (it.cv.unread_count ? 1 : 3);
     const quando = it => new Date(it.tipo === "ch" ? (fechadas ? (it.ch.fechado_em || it.ch.cancelado_em) : it.ch.criado_em) : (it.cv.ultima_mensagem_em || it.cv.atualizado_em || it.cv.criado_em) || 0).getTime();
     return itens.sort((a, b) => {
@@ -716,13 +730,15 @@
       return r;
     };
     // Toda gravação passa por renderChamados; o polling, por carregarAtendimento.
-    for (const nome of ["renderChamados", "carregarAtendimento", "carregarTudo"]) {
+    // `_waRenderLista` (03/12/2026): assumir, devolver e encerrar redesenham a
+    // lista antiga na hora; a fila daqui esperava o polling para mudar.
+    for (const nome of ["renderChamados", "carregarAtendimento", "carregarTudo", "_waRenderLista"]) {
       const orig = window[nome];
       if (typeof orig !== "function") continue;
       window[nome] = function (...a) {
         const p = orig.apply(this, a);
         Promise.resolve(p).then(() => {
-          if (nome !== "renderChamados") st.carregou = true;
+          if (nome !== "renderChamados" && nome !== "_waRenderLista") st.carregou = true;
           if (!ativa()) return;
           desenharFila();
           // Aberto pelo endereço (F5, link) antes de os chamados chegarem: o
@@ -733,6 +749,21 @@
       };
     }
   })();
+
+  // ⚠️ A FILA DE CONVERSAS ATUALIZA A CADA 5 s (03/12/2026). O polling geral
+  // do atendimento é de 20 s, e uma conversa nova levava até isso para
+  // aparecer. Só com a tela de Conversas aberta e visível, e só redesenha se
+  // a lista mudou (redesenhar à toa mexe no foco de quem está navegando).
+  let _assinaturaWa = "";
+  setInterval(async () => {
+    if (document.hidden || !ativa() || !modoWa() || typeof carregarConversas !== "function") return;
+    try { await carregarConversas(); } catch (_) { return; }
+    const assinatura = JSON.stringify(conversas().map(c => [c.id, c.status, c.assumida_por_id, c.ultima_mensagem_em, c.unread_count, c.aguardando_atendente]));
+    if (assinatura === _assinaturaWa) return;
+    _assinaturaWa = assinatura;
+    desenharFila();
+    if (typeof atualizarBadgesWhatsapp === "function") atualizarBadgesWhatsapp();
+  }, 5000);
 
   window.gbAtEscolher = (id) => { st.modo = "chamados"; showSection("atendimento"); escolher("ch", Number(id)); };
 })();

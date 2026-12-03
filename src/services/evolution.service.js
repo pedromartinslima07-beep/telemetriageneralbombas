@@ -140,6 +140,29 @@ async function _postar(payload, phoneNumberId) {
   }
 }
 
+// Marca a mensagem do cliente como lida e mostra "digitando…" no WhatsApp
+// dele (03/12/2026). Chamado só quando a IA vai mesmo responder: a resposta
+// leva uns segundos e, sem sinal nenhum, o cliente achava que travou. A Meta
+// apaga o indicador quando a resposta sai ou depois de 25 s. Nunca rejeita e
+// nunca segura a conversa: é enfeite, a resposta segue mesmo se falhar.
+// Só para ids reais da Meta ("wamid."), assim os testes não tocam na rede.
+async function marcarLidaDigitando(messageId, phoneNumberId = null) {
+  if (!messageId || !String(messageId).startsWith("wamid.")) return { ok: false };
+  try {
+    const cred = await _credenciais(phoneNumberId);
+    if (!cred) return { ok: false, configurado: false };
+    const r = await graph("POST", `/${cred.phoneNumberId}/messages`, {
+      token: cred.token, timeout: 5000,
+      corpo: { messaging_product: "whatsapp", status: "read", message_id: messageId, typing_indicator: { type: "text" } },
+    });
+    if (!r.ok) console.warn("[meta-wa] digitando… recusado:", r.http, r.data);
+    return { ok: r.ok };
+  } catch (err) {
+    console.warn("[meta-wa] digitando… falhou:", err.message);
+    return { ok: false };
+  }
+}
+
 async function checarStatusConexao() {
   if (!_configurado()) {
     return { ok: false, configurado: false, mensagem: "Variáveis WHATSAPP_* não configuradas" };
@@ -156,4 +179,4 @@ async function checarStatusConexao() {
   }
 }
 
-module.exports = { enviarMensagem, enviarInterativo, enviarDocumento, enviarTemplate, checarStatusConexao, numeroPadrao, graph, GRAPH_VERSAO, _credenciais };
+module.exports = { enviarMensagem, enviarInterativo, enviarDocumento, enviarTemplate, marcarLidaDigitando, checarStatusConexao, numeroPadrao, graph, GRAPH_VERSAO, _credenciais };

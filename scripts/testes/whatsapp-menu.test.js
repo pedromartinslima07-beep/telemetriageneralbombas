@@ -51,7 +51,9 @@ stub("src/services/ia.service", {
   _buscarTelemetria: async () => [], _resumirTelemetria: () => "",
 });
 const sucesso = () => ({ ok: true, http: 200, data: JSON.stringify({ messages: [{ id: "wamid.menu." + (++numero) }] }) });
+let digitando = [];
 stub("src/services/evolution.service", {
+  marcarLidaDigitando: async (messageId, pnid) => { digitando.push({ messageId, pnid }); return { ok: true }; },
   enviarMensagem: async (telefone, texto, pnid) => { envios.push({ tipo: "text", telefone, texto, pnid }); return sucesso(); },
   enviarDocumento: async (telefone, documento, pnid) => {
     if (modo === "assumida_no_upload") conv.assumida_por_id = 99;
@@ -286,4 +288,31 @@ test("opção antiga de atendente não está mais disponível nem pelo ID", () =
   const m = menu.lerInterativa({ type: "interactive", interactive: { type: "list_reply",
     list_reply: { id: "general_menu_v1_humano", title: "Falar com atendente" } } });
   assert.equal(m.conteudo, "Opção do menu não reconhecida.");
+});
+
+test("espera de agrupar: clique responde na hora, oi e número em até 2 s, texto livre no padrão", () => {
+  assert.equal(menu.esperaAgruparMs(menu.OPCOES[0].escolha, 4000), 0);
+  assert.equal(menu.esperaAgruparMs("Opção do menu não reconhecida.", 4000), 0);
+  assert.equal(menu.esperaAgruparMs("oi", 4000), 2000);
+  assert.equal(menu.esperaAgruparMs("Bom dia", 4000), 2000);
+  assert.equal(menu.esperaAgruparMs("menu", 4000), 2000);
+  assert.equal(menu.esperaAgruparMs("1", 4000), 2000);
+  assert.equal(menu.esperaAgruparMs("oi", 1000), 1000);
+  assert.equal(menu.esperaAgruparMs("12", 4000), 4000);
+  assert.equal(menu.esperaAgruparMs("a bomba parou", 4000), 4000);
+});
+
+test("digitando… só quando a IA vai responder, com o id da mensagem do cliente", async () => {
+  digitando = [];
+  await msg("oi");
+  assert.equal(digitando.length, 0, "menu não mostra digitando");
+  await msg("a bomba do reservatório B está fazendo barulho", { messageId: "wamid.cliente.1" });
+  assert.deepEqual(digitando, [{ messageId: "wamid.cliente.1", pnid: "pnid-teste" }]);
+  assert.ok(chamadasIA.length >= 1);
+});
+
+test("IA desligada não mostra digitando", async () => {
+  digitando = []; ativa = false;
+  await msg("a bomba parou", { messageId: "wamid.cliente.2" });
+  assert.equal(digitando.length, 0);
 });

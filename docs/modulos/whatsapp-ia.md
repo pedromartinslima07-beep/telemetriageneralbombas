@@ -198,7 +198,9 @@ O webhook dispara cada mensagem em paralelo. Agora:
   telefone** (três mensagens de quem não tinha conversa abriam três);
 - a resposta roda numa **fila por conversa**, e antes de chamar a IA espera
   `whatsapp.agrupar_segundos` (padrão 4): se chegou outra mensagem do cliente,
-  deixa para ela, que responde vendo todas;
+  deixa para ela, que responde vendo todas. Exceção desde 03/12/2026
+  (`esperaAgruparMs` no menu): clique numa opção da lista responde na hora, e
+  saudação, "menu" ou número de opção esperam no máximo 2 s;
 - a confirmação ("sim") vale na hora, antes da espera; dois "sim" seguidos
   abrem um chamado só.
 
@@ -436,3 +438,16 @@ Pedido do usuário: conhecer telemetria deve enviar a apresentação fornecida e
 Sem migration e sem alteração de produção nesta rodada. Testes com Meta, envio e banco simulados estão em `whatsapp-media.test.js`, `whatsapp-menu.test.js` e `whatsapp-protecoes-luna.test.js`; o teste SQL do menu ganhou o documento/transferência. Ensaio com IA real é opt-in: `node scripts/testes/whatsapp-prompt-real.js --executar-ia-real`, oito casos fictícios sem WhatsApp nem banco reais.
 
 Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.
+
+## Respostas mais rápidas e painel sem piscar (03/12/2026)
+
+Medido no vídeo da análise da Meta: "oi" → menu ~9 s, "1" → resposta ~5 s, relato → IA ~11 s, conversa nova na lista do painel em até 20 s. Ajustes, sem migration:
+
+- **Espera de agrupar mais curta para o menu.** Clique numa opção da lista: 0 s. Saudação, "menu" ou número de 1 a 4: até 2 s (`ESPERA_CURTA_MS`, limitado pelo `whatsapp.agrupar_segundos`). Texto livre continua no padrão. Efeito colateral aceito: "oi" e o relato mandados com mais de 2 s de intervalo recebem o menu e depois a triagem, em vez de uma resposta só.
+- **"Lida" + "digitando…" enquanto a IA pensa.** `marcarLidaDigitando` (`evolution.service.js`) manda à Meta `status: "read"` com `typing_indicator: { type: "text" }` para o id da mensagem do cliente, só quando a IA vai mesmo responder (não no menu, não com `ia.enabled` desligado, não em conversa assumida). Sem `await`: falha não atrasa nem impede a resposta. Só ids `wamid.`, então os testes não tocam a rede. A Meta apaga o indicador quando a resposta sai ou depois de 25 s.
+- **Fila de Conversas a cada 5 s** (`admin-atendimento.js`), só com a tela de Conversas aberta e a aba visível, e só redesenha se a lista mudou. O polling geral do atendimento segue em 20 s.
+- **Assumir sem caixa de confirmação** (o "Devolver à IA" desfaz) e **a conversa aberta não some da fila** quando deixa de caber no filtro (assumida em "Com a IA", por exemplo). A fila nova também redesenha junto com a lista antiga (`_waRenderLista`), sem esperar o polling.
+- **Sem "Carregando…" ao recarregar a mesma conversa.** `_waSelecionar` só mostra o estado de carregamento ao trocar de conversa; assumir, devolver, encerrar, vincular e enviar mantêm a tela até os dados novos chegarem (e preservam o resultado da IA exibido).
+- **Conversas abrem em "Todas"**, primeiro chip, da mais recente para a mais antiga. Antes abriam em "Sem resposta", que costumava estar vazio.
+
+Testes: `whatsapp-menu.test.js` 34/34 (3 novos: tempos de espera, digitando só na IA, nada com IA desligada) e as regressões no banco de TESTE (menu 7, confirmação 41, escalação 19, falhas 14, segurança/envio 35, coexistência 33, ficha 13, proteções/Luna 34, mídia 8, assinatura 1). Painel conferido localmente: abre em Todas; Assumir/Devolver sem caixa e sem "Carregando…"; conversa assumida continua na fila em "Com a IA"; mensagem nova apareceu na fila em 3,6 s.

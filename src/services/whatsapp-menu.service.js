@@ -22,6 +22,18 @@ const risco = t => /\b(sem agua|falta de agua|alagamento|alagando|alagou|inundac
 const porId = id => OPCOES.find(o => o.id === id) || null;
 const porTexto = (t, numeros = false) => OPCOES.find(o => t === o.escolha || (numeros && String(t).trim() === o.numero)) || null;
 
+// Quanto esperar antes de responder (03/12/2026). A espera de agrupar existe
+// para juntar "oi" + "a bomba parou" numa resposta só; mas o clique numa opção
+// da lista é uma escolha fechada (responde na hora), e saudação, pedido de
+// menu ou número de opção esperam no máximo 2 s. O resto usa o padrão.
+const ESPERA_CURTA_MS = 2000;
+function esperaAgruparMs(conteudo, padraoMs) {
+  const t = String(conteudo || "").trim();
+  if (t === "Opção do menu não reconhecida." || OPCOES.some(o => t === o.escolha)) return 0;
+  if (saudacao(t) || pedidoMenu(t) || /^[1-4]$/.test(t)) return Math.min(padraoMs, ESPERA_CURTA_MS);
+  return padraoMs;
+}
+
 function listaMenu() {
   return { type: "list", body: { text: CORPO_LISTA },
     footer: { text: "Também dá para responder com o número." },
@@ -119,4 +131,4 @@ async function tratarMenu({ conversaId, mensagemId, telefone, pnid, conteudo, pe
   return true;
 }
 
-module.exports = { OPCOES, MENU_TEXTO, listaMenu, lerInterativa, tratarMenu };
+module.exports = { OPCOES, MENU_TEXTO, listaMenu, lerInterativa, tratarMenu, esperaAgruparMs };

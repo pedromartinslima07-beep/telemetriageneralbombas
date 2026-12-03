@@ -6591,16 +6591,24 @@ function _waRenderLista() {
 }
 
 async function _waSelecionar(id) {
+  // ⚠️ RECARREGAR NÃO É ABRIR (03/12/2026). Assumir, devolver, encerrar,
+  // vincular e enviar mensagem chamam isto para a MESMA conversa, e o
+  // "Carregando…" apagava a tela inteira a cada clique: parecia que a conversa
+  // fechava e abria de novo. Agora o "Carregando…" só aparece ao trocar de
+  // conversa; na recarga, o que está na tela fica até os dados novos chegarem.
+  const recarga = Number(id) === _waSelecionadaId;
   _waSelecionadaId = Number(id);
   _waRenderLista();
-  // Mostra estado de carregamento no chat
   const chatBody = document.getElementById("waChatBody");
   const chatHead = document.getElementById("waChatHead");
-  if (chatBody) chatBody.innerHTML = `<div class="wa-chat-empty"><p>Carregando conversa…</p></div>`;
-  if (chatHead) chatHead.innerHTML = `<div class="wa-chat-empty-head">Carregando…</div>`;
-  // Esconde info
   const info = document.getElementById("waInfoCol");
-  if (info) info.innerHTML = `<div class="wa-info-empty">Carregando…</div>`;
+  if (!recarga) {
+    if (chatBody) chatBody.innerHTML = `<div class="wa-chat-empty"><p>Carregando conversa…</p></div>`;
+    if (chatHead) chatHead.innerHTML = `<div class="wa-chat-empty-head">Carregando…</div>`;
+    if (info) info.innerHTML = `<div class="wa-info-empty">Carregando…</div>`;
+  }
+  // Na recarga, o resultado da IA já exibido (resumo, sugestão) continua.
+  const iaHtml = recarga ? (document.getElementById("waIaResult")?.innerHTML || "") : "";
 
   try {
     const r = await fetch(`/whatsapp/conversas/${_waSelecionadaId}`, { headers: authHeaders() });
@@ -6609,6 +6617,7 @@ async function _waSelecionar(id) {
     _waConversaCache.set(_waSelecionadaId, conv);
     _waRenderChat(conv);
     _waRenderInfo(conv);
+    if (iaHtml) { const iaDiv = document.getElementById("waIaResult"); if (iaDiv) iaDiv.innerHTML = iaHtml; }
     // Zera unread_count local imediatamente (o backend já marcou como lido)
     const cvLocal = (_conversasData || []).find(c => c.id === _waSelecionadaId);
     if (cvLocal) cvLocal.unread_count = 0;
@@ -11187,7 +11196,8 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (action === "abrir-chamado-sem-condo") {
       showSection("chamados");
     } else if (action === "assumir" && convId) {
-      if (!confirm("Assumir essa conversa? A IA vai parar de responder automaticamente.")) return;
+      // Sem a caixa de confirmação (03/12/2026): assumir não apaga nada e o
+      // "Devolver à IA" desfaz no mesmo lugar; o botão já diz o que acontece.
       await _waAssumir(convId);
     } else if (action === "devolver-ia" && convId) {
       if (!confirm("Devolver essa conversa pra IA responder?")) return;

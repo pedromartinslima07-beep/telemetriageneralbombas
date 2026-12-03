@@ -1,10 +1,10 @@
 const crypto = require("crypto");
 const { pool } = require("../db");
 const { processarComIA, _executarCriarOrcamento, _buscarTelemetria, _resumirTelemetria } = require("../services/ia.service");
-const { getConfigInt } = require("../services/config.service");
+const { getConfigInt, getConfigBool } = require("../services/config.service");
 const { registrarCriacao } = require("../services/chamado-historico.service");
 const { enviarEGravar, registrarStatus, MSG_FORA_DA_JANELA } = require("../services/whatsapp-envio.service");
-const { lerInterativa, tratarMenu } = require("../services/whatsapp-menu.service");
+const { lerInterativa, tratarMenu, esperaAgruparMs } = require("../services/whatsapp-menu.service");
 
 // Sim / não à ação pendente: regra em whatsapp-aceite.service.js (aceite
 // inequívoco, recusa primeiro). As duas regex soltas que moravam aqui abriam
@@ -49,8 +49,11 @@ function _naFila(conversaId, tarefa) {
 let _esperaTesteMs = null;
 // Só para teste: espera fixa (0 = não agrupa).
 function _definirEsperaParaTeste(ms) { _esperaTesteMs = ms; }
-async function _esperarAgrupar() {
-  const ms = _esperaTesteMs ?? (await getConfigInt("whatsapp.agrupar_segundos", 4)) * 1000;
+// Com o texto, a espera encurta para o que é escolha do menu (ver
+// `esperaAgruparMs`): clique numa opção responde na hora, "oi" e "1" em até 2 s.
+async function _esperarAgrupar(conteudo = null) {
+  let ms = _esperaTesteMs ?? (await getConfigInt("whatsapp.agrupar_segundos", 4)) * 1000;
+  if (conteudo != null) ms = esperaAgruparMs(conteudo, ms);
   if (ms > 0) await new Promise((r) => setTimeout(r, ms));
 }
 async function _chegouOutra(conversaId, mensagemId) {
@@ -482,7 +485,7 @@ async function processarMensagem(msg) {
     console.log(`[whatsapp] ${telefone} → conversa ${conversaId} | tipo: ${tipo}`);
 
     await _naFila(conversaId, () => _responder({
-      conversaId, mensagemId: gravada.rows[0].id, clienteId, telefone, pnid, tipo, conteudo,
+      conversaId, mensagemId: gravada.rows[0].id, messageId, clienteId, telefone, pnid, tipo, conteudo,
     }));
   } catch (err) {
     console.error("[whatsapp] erro ao processar mensagem:", err);
@@ -490,7 +493,7 @@ async function processarMensagem(msg) {
 }
 
 // A resposta a UMA mensagem do cliente. Roda na fila da conversa.
-async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, tipo, conteudo }) {
+async function _responder({ conversaId, mensagemId, messageId, clienteId, telefone, pnid, tipo, conteudo }) {
   try {
     // Checa estado da conversa (assumida, aguardando atendente, equipe no
     // celular)
@@ -578,7 +581,7 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
     }
 
     // Agrupa: se o cliente ainda está digitando, a próxima mensagem responde.
-    await _esperarAgrupar();
+    await _esperarAgrupar(_txt);
     if (await _chegouOutra(conversaId, mensagemId)) {
       console.log(`[whatsapp] conversa ${conversaId}: outra mensagem chegou — respondo a ela, vendo as duas`);
       return;
@@ -596,6 +599,13 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
       console.error(`[whatsapp] menu falhou na conversa ${conversaId}:`, err.message);
       await enviarEGravar(conversaId, telefone, MSG_FALHA_ACAO, pnid);
       return;
+    }
+
+    // A IA vai responder: "lida" + "digitando…" no WhatsApp do cliente
+    // enquanto ela pensa (uns segundos). Sem await: não atrasa a resposta.
+    // Com a IA desligada não há resposta: sem "digitando…" à toa.
+    if (await getConfigBool("ia.enabled", true)) {
+      Promise.resolve(require("../services/evolution.service").marcarLidaDigitando?.(messageId, pnid)).catch(() => {});
     }
 
     // Busca histórico + contexto do contato
