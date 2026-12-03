@@ -701,7 +701,7 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
     }
 
     await enviarEGravar(conversaId, telefone, respostaIA, pnid);
-    if (escalouAgora) await _avisarEscalacao(conversaId, "A IA passou a conversa para um atendente.");
+    if (escalouAgora) await _avisarEscalacao(conversaId, resultado.motivoEscalacao || "A IA passou a conversa para um atendente.");
   } catch (err) {
     console.error("[whatsapp] erro ao responder mensagem:", err);
   }

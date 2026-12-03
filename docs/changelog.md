@@ -20062,3 +20062,13 @@ regravado com o portal; a linha de teste foi restaurada.
 Implementação local, sem deploy e sem migration. Quatro opções: suporte/chamados, orçamento, financeiro e conhecer telemetria. Pedido explícito do usuário: sem “falar com atendente” na lista.
 
 Saudação inicial apresenta lista clicável; texto livre e urgência continuam diretos. Webhook trata respostas interativas por IDs conhecidos. Financeiro entra na fila humana com assunto identificado; demais opções iniciam a coleta sem criar solicitações. Saída com transcrição e recibo, fallback de formato para texto, proteção de confirmações e agrupamento de mensagens. Documentado em [WhatsApp e IA](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+Validação do menu: 219 verificações aprovadas — 26 casos do menu sem serviços externos, 32 regressões locais das proteções/Luna, 6 casos SQL/recibos do menu no banco de teste e 155 regressões anteriores do WhatsApp (41 confirmação, 14 falhas, 19 escalação, 35 segurança/envio, 33 coexistência, 13 ficha). Meta, IA e avisos foram simulados nesta rodada; os dados fictícios do banco foram removidos. A lista final tem quatro opções, sem atendente. Sintaxe e diff conferidos; sem deploy ou envio a contato real.
+
+## 2026-12-03 — Telemetria: PDF oficial antes do atendimento humano; revisão do prompt
+
+Implementação local, sem migration. A opção 4 e os pedidos escritos de conhecer/contratar telemetria passam a enviar a apresentação fornecida e colocar o contato na fila humana. Upload autenticado por número, cache isolado de mídia, recibo de documento, proteção contra duplicação e assunção durante o upload. Falha no PDF é informada e encaminhada. Telemetria instalada continua no suporte.
+
+Roteiro mais direto: prioridade do incidente sobre preço, identificação sem atraso de emergência, categorias da lista central (inclui melhoria), dados desconhecidos sem invenção e respostas de execução controladas pelo servidor. Texto revisado disponível para restaurar/copiar no painel; valor personalizado não sobrescrito. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
+
+Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.

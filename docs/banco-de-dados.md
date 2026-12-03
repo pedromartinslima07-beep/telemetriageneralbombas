@@ -1371,3 +1371,7 @@ A coluna existente `conversas_whatsapp.pendente_acao` (JSONB) passa a guardar `{
 ## Menu do WhatsApp (03/12/2026, sem migration)
 
 O menu usa as tabelas existentes. Sua saída é gravada em `mensagens_whatsapp` como `tipo = text`, com transcrição das quatro opções e o recibo real da tentativa de envio interativo. A escolha recebida é normalizada para texto canônico. A última saída aceita determina quando um número isolado pode ser interpretado como opção; não há nova coluna de estado. Financeiro usa `aguardando_atendente` e `estado_conversa = escalado`, limpando a ação pendente ao transferir. Nenhuma estrutura ou configuração de produção foi alterada. Ver [menu inicial](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+## Apresentação de telemetria (03/12/2026, sem migration)
+
+Usa `mensagens_whatsapp.tipo = document` (VARCHAR existente), com transcrição, ID da Meta e status de envio. Documento aceito na mesma conversa é conferido antes de repetir uma transferência que falhou. O estado final usa `aguardando_atendente = true`, `estado_conversa = escalado` e limpa `pendente_acao`. IDs de mídia ficam em cache de memória por número/credencial/versão do PDF; nenhum segredo, arquivo ou nova coluna é salvo no banco. Ver [fluxo](modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).

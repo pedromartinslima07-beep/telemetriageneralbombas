@@ -713,3 +713,7 @@ mesmo suja. Sem sessão, a página manda para `/login?next=/e/CODIGO`.
 ## Webhook: escolhas do menu (03/12/2026)
 
 `POST /whatsapp/webhook` reconhece respostas de lista e botão em `messages[].interactive`, valida o ID contra as quatro opções do menu e grava a seleção como texto. Título enviado pelo cliente não determina o encaminhamento. Assinatura, idempotência e separação por número permanecem no mesmo fluxo. Menu enviado como mensagem interativa, com transcrição em texto no histórico; não foi criado endpoint público adicional. Ver [menu inicial](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+## Atendimento: apresentação de telemetria (03/12/2026)
+
+A opção 4 e a ferramenta interna `enviar_apresentacao_telemetria` enviam PDF pelo mesmo número da conversa e transferem à fila humana. O documento não é publicado em URL pública e não cria endpoint de upload aberto. Na resposta de `GET /whatsapp/conversas/:id`, a saída é `tipo = document` com transcrição e estado de envio já suportados pela central. Telefone, arquivo e conta são resolvidos no servidor. Ver [fluxo](modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).

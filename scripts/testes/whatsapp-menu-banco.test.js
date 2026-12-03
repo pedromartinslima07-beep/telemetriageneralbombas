@@ -12,6 +12,10 @@ let seq = 0, clienteId, passou = 0;
 const sucesso = () => ({ ok: true, http: 200, data: JSON.stringify({ messages: [{ id: `wamid.menu.db.${Date.now()}.${++seq}` }] }) });
 evo.enviarMensagem = async (_t, texto, pnid) => { enviados.push({ texto, pnid }); return sucesso(); };
 evo.enviarInterativo = async (_t, interactive, pnid) => { enviados.push({ interactive, pnid }); return sucesso(); };
+evo.enviarDocumento = async (_t, documento, pnid) => {
+  if (!(await documento.antesDeEnviar())) return { ok: false, cancelado: true };
+  enviados.push({ documento, pnid }); return sucesso();
+};
 const menu = require("../../src/services/whatsapp-menu.service");
 const nova = async () => {
   const id = (await pool.query(`INSERT INTO conversas_whatsapp (cliente_whatsapp_id) VALUES ($1) RETURNING id`, [clienteId])).rows[0].id;
@@ -60,7 +64,16 @@ async function confere(nome, executar) { await executar(); passou++; console.log
     const c = (await pool.query(`SELECT pendente_acao FROM conversas_whatsapp WHERE id = $1`, [cid])).rows[0];
     assert.deepEqual(c.pendente_acao, pendente);
   });
-  console.log(`${passou}/6`);
+  await confere("telemetria grava documento aceito antes de transferir à equipe", async () => {
+    const cid = await nova(); assert.equal(await rodar(cid, menu.OPCOES[3].escolha), true);
+    const docs = (await pool.query(`SELECT tipo, conteudo, status_envio FROM mensagens_whatsapp
+      WHERE conversa_id = $1 AND tipo = 'document'`, [cid])).rows;
+    assert.equal(docs.length, 1); assert.equal(docs[0].status_envio, "enviada");
+    const c = (await pool.query(`SELECT aguardando_atendente, estado_conversa FROM conversas_whatsapp WHERE id = $1`, [cid])).rows[0];
+    assert.equal(c.aguardando_atendente, true); assert.equal(c.estado_conversa, "escalado");
+    assert.match(avisos.at(-1), /apresentação enviada/);
+  });
+  console.log(`${passou}/7`);
 })().catch(e => { console.error("Falhou:", e.message); process.exitCode = 1; }).finally(async () => {
   if (clienteId) {
     await pool.query(`DELETE FROM mensagens_whatsapp WHERE conversa_id = ANY($1::int[])`, [conversas]);

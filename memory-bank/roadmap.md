@@ -1372,4 +1372,14 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 
 - [x] Implementar lista clicável opcional com quatro opções, texto livre, prioridade da urgência, encaminhamento financeiro e leitura dos cliques.
 - [x] Preservar confirmações, pausas, histórico e recibos. Sem opção “falar com atendente”, por decisão do usuário.
+- [x] Validar menu e regressões: 219 verificações aprovadas, incluindo 6 testes SQL/recibos do menu no banco de teste.
 - [ ] Publicar e conferir lista no WhatsApp real. Nenhum envio a contato real foi feito nesta rodada. Ver [fluxo](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+## Telemetria: apresentação e encaminhamento (03/12/2026)
+
+- [x] Envio do PDF oficial pelo número da conversa, com recibo e encaminhamento humano; opção 4 e ferramenta para pedidos escritos.
+- [x] Preservar suporte de telemetria já instalada, urgência e pausas por atendimento humano.
+- [x] Revisar o roteiro: incidente antes de preço, identificação, dados ausentes, categoria melhoria e confirmações. Exportar texto atualizado.
+- [ ] Publicar, restaurar o prompt padrão se houver cópia personalizada antiga e conferir o PDF no WhatsApp real. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
+
+- [x] Validar fluxo e roteiro: 235 verificações aprovadas e 8/8 cenários com a IA real; sem envio a contato real.

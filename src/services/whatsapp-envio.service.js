@@ -51,23 +51,31 @@ async function enviarInterativoEGravar(conversaId, telefone, interactive, transc
   return _enviarEGravar(conversaId, transcricao, () => enviarInterativo(telefone, interactive, phoneNumberId));
 }
 
-async function _enviarEGravar(conversaId, texto, enviar) {
+async function enviarDocumentoEGravar(conversaId, telefone, documento, transcricao, phoneNumberId = null) {
+  const { enviarDocumento } = require("./evolution.service");
+  return _enviarEGravar(conversaId, transcricao, () => enviarDocumento(telefone, documento, phoneNumberId), "document");
+}
+
+async function _enviarEGravar(conversaId, texto, enviar, tipo = "text") {
   let r;
   try {
     r = await enviar();
   } catch (err) {
     r = { ok: false, excecao: err.message };
   }
-  const ok = !!r?.ok;
-  const erro = ok ? null : motivoFalha(r);
-  const { wamid } = ok ? _lerResposta(r) : { wamid: null };
+  if (r?.cancelado) return { ok: false, cancelado: true, erro: null, mensagem: null };
+  const recibo = _lerResposta(r);
+  const semReciboDocumento = !!r?.ok && tipo === "document" && !recibo.wamid;
+  const ok = !!r?.ok && !semReciboDocumento;
+  const erro = ok ? null : semReciboDocumento ? "Meta não confirmou o identificador do envio do documento" : motivoFalha(r);
+  const wamid = ok ? recibo.wamid : null;
   const ins = await pool.query(
     `INSERT INTO mensagens_whatsapp
        (conversa_id, direcao, tipo, conteudo, evolution_message_id, status_envio, status_em, erro_envio)
-     VALUES ($1, 'saida', 'text', $2, $3, $4, NOW(), $5)
+     VALUES ($1, 'saida', $6, $2, $3, $4, NOW(), $5)
      ON CONFLICT (evolution_message_id) DO NOTHING
      RETURNING id, direcao, conteudo, tipo, criado_em, status_envio, erro_envio, origem`,
-    [conversaId, texto, wamid, ok ? "enviada" : "falhou", erro]
+    [conversaId, texto, wamid, ok ? "enviada" : "falhou", erro, tipo]
   );
   if (!ok) console.warn(`[whatsapp] envio falhou na conversa ${conversaId}: ${erro}`);
   const { codigo } = _lerResposta(r);
@@ -97,4 +105,4 @@ async function registrarStatus({ id, status, erro }) {
   return r.rowCount;
 }
 
-module.exports = { enviarEGravar, enviarInterativoEGravar, registrarStatus, motivoFalha, MSG_FORA_DA_JANELA };
+module.exports = { enviarEGravar, enviarInterativoEGravar, enviarDocumentoEGravar, registrarStatus, motivoFalha, MSG_FORA_DA_JANELA };

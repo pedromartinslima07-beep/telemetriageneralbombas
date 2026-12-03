@@ -1933,3 +1933,10 @@ número, situação, PDF, boletos e histórico na mesma página.
 - Exatamente quatro opções. O usuário pediu explicitamente retirar “falar com atendente” da lista. Isso não revoga atendimento humano pedido por texto nem encaminhamentos necessários.
 - Financeiro usa a fila humana existente, com assunto no histórico e no aviso, sem inventar integração de boleto ou saldo.
 - Usar lista nativa e reconhecer IDs do servidor; transcrição em texto permite compatibilidade com a central atual, sem schema novo. Números são opções somente no contexto do menu; confirmar e avaliar mantêm seus fluxos próprios. Ver [menu inicial](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+## Apresentação comercial da telemetria (03/12/2026)
+
+- O usuário definiu: enviar a apresentação e depois passar para uma pessoa. Substitui a entrevista/abertura automática de pedido de orçamento no fluxo de conhecer/contratar telemetria. Telemetria já instalada permanece suporte.
+- PDF versionado fora da pasta pública, copiado integralmente do arquivo fornecido. Upload autenticado à Meta evita depender de URL pública ou de caminho local do usuário no servidor. Arquivo e destinatário não são escolhidos pela IA.
+- Mídia isolada por número, credencial e conteúdo; cache menor que a validade da Meta e sem reenvio automático em falha. Transferência é tentada após o documento; falha no anexo não deixa o lead sem equipe.
+- O roteiro padrão é revisado no código, com exportação TXT para aplicação explícita no painel. Não sobrescrever personalização salva em produção. Regras obrigatórias reforçam a política nova durante a transição. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).

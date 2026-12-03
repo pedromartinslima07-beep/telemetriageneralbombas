@@ -1873,3 +1873,11 @@ Complemento após configurar OPENAI_API_KEY: chave validada com o GPT-6 Luna low
 ## Menu inicial do WhatsApp — local (03/12/2026)
 
 Lista opcional com quatro opções (suporte/chamados, orçamento, financeiro, telemetria), exibida na saudação inicial ou por pedido de menu. Texto livre e urgências seguem à IA; financeiro entra na fila humana existente. Cliques e números no contexto do menu são tratados pelo servidor. Sem opção de atendente na lista, conforme pedido do usuário. Sem migration, deploy ou envio real. Ver [implementação e validação](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).
+
+Validação do menu: 219 verificações aprovadas — 26 casos do menu sem serviços externos, 32 regressões locais das proteções/Luna, 6 casos SQL/recibos do menu no banco de teste e 155 regressões anteriores do WhatsApp (41 confirmação, 14 falhas, 19 escalação, 35 segurança/envio, 33 coexistência, 13 ficha). Meta, IA e avisos foram simulados nesta rodada; os dados fictícios do banco foram removidos. A lista final tem quatro opções, sem atendente. Sintaxe e diff conferidos; sem deploy ou envio a contato real.
+
+## Telemetria comercial: apresentação e pessoa real (03/12/2026)
+
+No código local, conhecer/contratar telemetria envia o PDF oficial e transfere à fila humana, inclusive fora do menu. Não exige coleta comercial nem cria orçamento nesse fluxo. Upload autenticado, mídia isolada por número/credencial/hash, recibo e tratamento de falhas. Prompt padrão revisado; regras obrigatórias reforçam a política mesmo com personalização antiga. Sem migration ou alteração de produção nesta rodada. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
+
+Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.

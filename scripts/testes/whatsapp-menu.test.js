@@ -17,12 +17,15 @@ stub("src/db", { pool: { query: async (sql, p = []) => {
   if (/INSERT INTO mensagens_whatsapp/.test(sql)) {
     const saida = /'saida'/.test(sql);
     if (!saida && mensagens.some(m => m.evolution_message_id === p[1])) return { rows: [] };
-    const m = saida ? { id: ++n, direcao: "saida", conteudo: p[1], evolution_message_id: p[2], status_envio: p[3], erro_envio: p[4], tipo: "text" }
+    const m = saida ? { id: ++n, direcao: "saida", conteudo: p[1], evolution_message_id: p[2], status_envio: p[3], erro_envio: p[4], tipo: p[5] || "text" }
       : { id: ++n, direcao: "entrada", evolution_message_id: p[1], tipo: p[2], conteudo: p[3] };
     mensagens.push(m); return { rows: [m] };
   }
   if (/SELECT assumida_por_id/.test(sql)) return { rows: [{ ...conv }] };
   if (/SELECT estado_conversa, pendente_acao/.test(sql)) return { rows: [{ ...conv }] };
+  if (/SELECT cv.id, cv.status/.test(sql)) return { rows: [{ ...conv, telefone: "5511999999999", phone_number_id: "pnid-teste" }] };
+  if (/SELECT status, assumida_por_id/.test(sql)) return { rows: [{ ...conv }] };
+  if (/SELECT id FROM mensagens_whatsapp/.test(sql) && /tipo = 'document'/.test(sql)) return { rows: mensagens.filter(m => m.tipo === "document" && m.conteudo === p[1] && m.status_envio !== "falhou") };
   if (/SELECT 1 FROM mensagens_whatsapp/.test(sql)) return { rows: mensagens.filter(m => m.direcao === "entrada" && m.id > p[1]).slice(0, 1) };
   if (/lote_menu/.test(sql)) {
     const saida = mensagens.filter(m => m.direcao === "saida" && m.status_envio !== "falhou").at(-1);
@@ -50,6 +53,13 @@ stub("src/services/ia.service", {
 const sucesso = () => ({ ok: true, http: 200, data: JSON.stringify({ messages: [{ id: "wamid.menu." + (++numero) }] }) });
 stub("src/services/evolution.service", {
   enviarMensagem: async (telefone, texto, pnid) => { envios.push({ tipo: "text", telefone, texto, pnid }); return sucesso(); },
+  enviarDocumento: async (telefone, documento, pnid) => {
+    if (modo === "assumida_no_upload") conv.assumida_por_id = 99;
+    if (!(await documento.antesDeEnviar())) return { ok: false, cancelado: true };
+    envios.push({ tipo: "document", telefone, documento, pnid });
+    if (modo === "documento_sem_recibo") return { ok: true, http: 200, data: "{}" };
+    return modo === "documento_falhou" ? { ok: false, http: 400, data: JSON.stringify({ error: { code: 131053 } }) } : sucesso();
+  },
   enviarInterativo: async (telefone, interactive, pnid) => {
     envios.push({ tipo: "interactive", telefone, interactive, pnid });
     if (modo === "formato") return { ok: false, http: 400, data: JSON.stringify({ error: { code: 131009, message: "Formato recusado" } }) };
@@ -70,7 +80,7 @@ const clique = (i, title = "Título não confiável") => ctrl._extrairEventos({ 
 } }] }] }).mensagens[0];
 beforeEach(() => {
   mensagens = []; envios = []; chamadasIA = []; avisos = []; chamadasSQL = [];
-  conv = { estado_conversa: "triagem", pendente_acao: null, aguardando_atendente: false, assumida_por_id: null, pausada: false };
+  conv = { status: "aberta", estado_conversa: "triagem", pendente_acao: null, aguardando_atendente: false, assumida_por_id: null, pausada: false };
   modo = "ok"; ativa = true; numero = 0; n = 0; falhaEscala = false;
   ctrl._definirEsperaParaTeste(0);
 });
@@ -125,11 +135,53 @@ test("suporte inicia triagem sem criar chamado", async () => {
   assert.ok(!chamadasSQL.some(q => /INSERT INTO chamados/.test(q.sql)));
 });
 
-test("orçamento e telemetria iniciam seus assuntos sem gravar solicitações", async () => {
+test("orçamento inicia coleta sem gravar solicitação", async () => {
   await ctrl._processarMensagem(clique(1)); assert.match(envios.at(-1).texto, /quer orçar/);
-  await ctrl._processarMensagem(clique(3)); assert.match(envios.at(-1).texto, /telemetria monitora/);
   assert.equal(chamadasIA.length, 0);
   assert.ok(!chamadasSQL.some(q => /INSERT INTO (chamados|orcamentos)/.test(q.sql)));
+});
+
+test("telemetria envia o PDF antes de encaminhar e avisar a equipe", async () => {
+  await ctrl._processarMensagem(clique(3));
+  assert.deepEqual(envios.map(e => e.tipo), ["document", "text"]);
+  assert.equal(envios[0].pnid, "pnid-teste");
+  assert.match(envios[0].documento.nome, /Apresentacao-Monitoramento-General\.pdf/);
+  assert.match(envios[1].texto, /Enviei a apresentação/);
+  assert.equal(conv.aguardando_atendente, true); assert.equal(avisos.length, 1);
+  assert.match(avisos[0].motivo, /apresentação enviada/);
+  assert.equal(mensagens.find(m => m.tipo === "document").status_envio, "enviada");
+  assert.ok(!chamadasSQL.some(q => /INSERT INTO (chamados|orcamentos)/.test(q.sql)));
+});
+
+test("falha no anexo encaminha à equipe sem afirmar que enviou", async () => {
+  modo = "documento_falhou"; await ctrl._processarMensagem(clique(3));
+  assert.equal(conv.aguardando_atendente, true);
+  assert.equal(mensagens.find(m => m.tipo === "document").status_envio, "falhou");
+  assert.match(envios.at(-1).texto, /Não consegui confirmar o envio/);
+  assert.match(avisos[0].motivo, /não confirmado/);
+});
+
+test("resposta HTTP sem recibo do documento não declara que enviou", async () => {
+  modo = "documento_sem_recibo"; await ctrl._processarMensagem(clique(3));
+  assert.equal(conv.aguardando_atendente, true);
+  assert.equal(mensagens.find(m => m.tipo === "document").status_envio, "falhou");
+  assert.match(envios.at(-1).texto, /Não consegui confirmar o envio/);
+});
+
+test("assumir durante o upload cancela documento, resposta e transferência automática", async () => {
+  modo = "assumida_no_upload"; await ctrl._processarMensagem(clique(3));
+  assert.equal(envios.length, 0); assert.equal(avisos.length, 0);
+  assert.equal(conv.aguardando_atendente, false);
+  assert.ok(!mensagens.some(m => m.tipo === "document"));
+});
+
+test("transferência repetida após falha não duplica apresentação já enviada", async () => {
+  falhaEscala = true; await ctrl._processarMensagem(clique(3));
+  assert.equal(envios.filter(e => e.tipo === "document").length, 1);
+  assert.equal(conv.aguardando_atendente, false);
+  falhaEscala = false; await ctrl._processarMensagem(clique(3));
+  assert.equal(envios.filter(e => e.tipo === "document").length, 1);
+  assert.equal(conv.aguardando_atendente, true);
 });
 
 test("financeiro escala, avisa a equipe e não inventa boleto", async () => {
@@ -212,4 +264,26 @@ test("falha ao escalar financeiro não anuncia sucesso", async () => {
 test("opção desconhecida mostra menu sem executar título adulterado", async () => {
   await msg("Opção do menu não reconhecida.");
   assert.equal(envios[0].tipo, "interactive"); assert.equal(conv.aguardando_atendente, false);
+});
+
+test("ação pendente impede menu automático em uma nova saudação", async () => {
+  conv.estado_conversa = "aguardando_confirmacao";
+  conv.pendente_acao = { tipo: "abrir_chamado", resumo: "Posso abrir o chamado?" };
+  await msg("oi");
+  assert.ok(!envios.some(e => e.tipo === "interactive")); assert.equal(chamadasIA.length, 1);
+});
+
+test("assumir durante a escolha impede resposta automática por cima da equipe", async () => {
+  entrada(menu.OPCOES[0].escolha);
+  let leituras = 0;
+  const tratou = await menu.tratarMenu({ conversaId: 9, mensagemId: n, telefone: "5511999999999", pnid: "pnid-teste",
+    conteudo: menu.OPCOES[0].escolha, pendente: null, avisarEscalacao: async () => {},
+    chegouOutra: async () => false, iaCalada: async () => ++leituras === 1 ? null : "assumida por humano" });
+  assert.equal(tratou, true); assert.equal(envios.length, 0);
+});
+
+test("opção antiga de atendente não está mais disponível nem pelo ID", () => {
+  const m = menu.lerInterativa({ type: "interactive", interactive: { type: "list_reply",
+    list_reply: { id: "general_menu_v1_humano", title: "Falar com atendente" } } });
+  assert.equal(m.conteudo, "Opção do menu não reconhecida.");
 });

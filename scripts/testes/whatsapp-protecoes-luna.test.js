@@ -8,7 +8,7 @@ function stub(file, exports) {
   const id = require.resolve(path.join(root, file));
   require.cache[id] = { id, filename: id, loaded: true, exports };
 }
-let db, consultas, configuracao, enviados, estado;
+let db, consultas, configuracao, enviados, estado, documentos;
 stub("src/db", { pool: { query: async (sql, params) => {
   consultas.push({ sql, params });
   return db(sql, params);
@@ -21,6 +21,7 @@ stub("src/services/config.service", {
 stub("src/services/chamado-historico.service", { registrarCriacao: () => {} });
 stub("src/services/whatsapp-envio.service", {
   enviarEGravar: async (...a) => { enviados.push(a); return { ok: true }; }, registrarStatus: async () => {},
+  enviarDocumentoEGravar: async (...a) => { documentos.push(a); return { ok: true }; },
 });
 const ia = require(path.join(root, "src/services/ia.service"));
 const ctrl = require(path.join(root, "src/controllers/whatsapp.controller"));
@@ -46,7 +47,7 @@ function chat(...respostas) {
 const p3 = { titulo: "Ruído na bomba", descricao: "Cliente relata ruído na bomba", categoria: "ruido", prioridade: "p3" };
 const msg = conteudo => ctrl._processarMensagem({ telefone: "5511999999999", messageId: "teste-" + conteudo, tipo: "text", conteudo });
 beforeEach(() => {
-  consultas = []; configuracao = {}; enviados = [];
+  consultas = []; configuracao = {}; enviados = []; documentos = [];
   estado = { estado_conversa: "triagem", pendente_acao: null };
   db = async sql => {
     if (/INSERT INTO clientes_whatsapp/.test(sql)) return { rows: [{ id: 5 }] };
@@ -198,7 +199,7 @@ test("Luna low preserva raciocínio e resultados de ferramentas entre chamadas",
   const r = await ia.processarComIA(base());
   assert.equal(r.resposta, "Qual é o endereço do prédio?");
   assert.equal(chamadas[0].reasoning.effort, "low"); assert.equal(chamadas[0].store, false);
-  assert.equal(chamadas[0].tools[0].type, "function"); assert.equal(chamadas[0].tools[0].name, "buscar_telemetria");
+  assert.ok(chamadas[0].tools.some(t => t.type === "function" && t.name === "buscar_telemetria"));
   assert.ok(chamadas[1].input.some(i => i.encrypted_content === "conteudo-cifrado"));
   assert.ok(chamadas[1].input.some(i => i.type === "function_call_output" && i.call_id === "call_luna"));
 });
@@ -371,4 +372,27 @@ test("busca vazia mantém erro de identificação sem consultar a carteira", asy
   await ia.processarComIA(base());
   assert.match(chamadas[1].messages.find(m => m.role === "tool").content, /3 letras/);
   assert.ok(!consultas.some(c => /FROM condominios/.test(c.sql)));
+});
+
+test("ferramenta de telemetria usa destinatário e arquivo do servidor e encaminha sem nova chamada", async () => {
+  const original = db;
+  db = async (sql, p) => /SELECT cv.id, cv.status/.test(sql)
+    ? { rows: [{ status: "aberta", telefone: "5511888888888", phone_number_id: "numero-conversa" }] } : original(sql, p);
+  const chamadas = chat(ferramenta("enviar_apresentacao_telemetria", {
+    conversa_id: 999, telefone: "outro-contato", arquivo: "arquivo-nao-autorizado",
+  }));
+  const r = await ia.processarComIA(base());
+  assert.equal(chamadas.length, 1); assert.equal(r.escalou, true);
+  assert.match(r.resposta, /Enviei a apresentação/);
+  assert.equal(documentos[0][0], 9); assert.equal(documentos[0][1], "5511888888888");
+  assert.equal(documentos[0][4], "numero-conversa");
+  assert.match(documentos[0][2].arquivo, /materiais[\\/]whatsapp[\\/]apresentacao-monitoramento-general.pdf$/);
+  assert.ok(!consultas.some(c => /INSERT INTO (chamados|orcamentos)/.test(c.sql)));
+});
+
+test("categorias do roteiro seguem a lista central e incluem melhoria", () => {
+  const { CATEGORIAS } = require("../../src/services/prioridade.service");
+  for (const categoria of CATEGORIAS) assert.ok(ia.SYSTEM_PROMPT_PADRAO.includes("- " + categoria + " — "), categoria);
+  assert.match(ia.SYSTEM_PROMPT_PADRAO, /Não faça entrevista comercial/);
+  assert.doesNotMatch(ia.SYSTEM_PROMPT_PADRAO, /pelo menos nome\/condomínio e número de reservatórios|envie uma última mensagem de encerramento/);
 });

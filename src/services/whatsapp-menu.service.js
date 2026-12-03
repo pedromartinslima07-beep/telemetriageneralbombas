@@ -4,7 +4,7 @@ const OPCOES = Object.freeze([
   { id: "general_menu_v1_suporte", numero: "1", titulo: "Suporte e chamados", resposta: "Pode descrever o problema ou informar qual chamado deseja acompanhar? Se estiver sem água, avise agora." },
   { id: "general_menu_v1_orcamento", numero: "2", titulo: "Solicitar orçamento", resposta: "Qual serviço ou equipamento você quer orçar? Pode descrever o que precisa." },
   { id: "general_menu_v1_financeiro", numero: "3", titulo: "Financeiro", humano: true },
-  { id: "general_menu_v1_telemetria", numero: "4", titulo: "Conhecer telemetria", resposta: "A telemetria monitora o nível de água dos reservatórios e o status das bombas, com acompanhamento pelo painel e alertas. Você quer entender o funcionamento ou solicitar uma proposta?" },
+  { id: "general_menu_v1_telemetria", numero: "4", titulo: "Conhecer telemetria" },
 ].map(o => Object.freeze({ ...o, escolha: `${o.numero} — ${o.titulo}` })));
 const ABERTURA = "Olá! Você está falando com a General Bombas. Escolha um assunto abaixo ou escreva o que precisa. Se houver falta de água ou uma situação urgente, descreva o problema diretamente.";
 const MENU_TEXTO = ABERTURA + "\n\n" + OPCOES.map(o => o.escolha).join("\n")
@@ -93,6 +93,17 @@ async function tratarMenu({ conversaId, mensagemId, telefone, pnid, conteudo, pe
     return true;
   }
   if (livre.length) return false; // clique + descrição: a IA vê os dois no histórico
+  if (escolha.numero === "4") {
+    const { enviarApresentacaoEEncaminhar } = require("./whatsapp-apresentacao.service");
+    const resultado = await enviarApresentacaoEEncaminhar({ conversa_id: conversaId });
+    if (resultado.cancelado) return true;
+    if (resultado.erro) throw new Error(resultado.erro);
+    const caladaDepois = await iaCalada();
+    if (caladaDepois && caladaDepois !== "aguardando atendente") return true;
+    await enviarEGravar(conversaId, telefone, resultado.resposta, pnid);
+    await avisarEscalacao(resultado.motivo_escalacao);
+    return true;
+  }
   if (pendente) {
     if (pendente.resumo) { await enviarEGravar(conversaId, telefone, pendente.resumo, pnid); return true; }
     return false;
