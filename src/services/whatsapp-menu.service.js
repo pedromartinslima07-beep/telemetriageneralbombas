@@ -1,7 +1,7 @@
 // Menu opcional: o texto livre continua no fluxo normal de triagem.
 // IDs são nossos; o título recebido no webhook nunca determina a operação.
 const OPCOES = Object.freeze([
-  { id: "general_menu_v1_suporte", numero: "1", titulo: "Suporte e chamados", resposta: "Pode descrever o problema ou informar qual chamado deseja acompanhar? Se estiver sem água, avise agora." },
+  { id: "general_menu_v1_suporte", numero: "1", titulo: "Suporte e chamados", resposta: "Pode descrever o problema ou informar qual chamado deseja acompanhar?" },
   { id: "general_menu_v1_orcamento", numero: "2", titulo: "Solicitar orçamento", resposta: "Qual serviço ou equipamento você quer orçar? Pode descrever o que precisa." },
   { id: "general_menu_v1_financeiro", numero: "3", titulo: "Financeiro", humano: true },
   { id: "general_menu_v1_telemetria", numero: "4", titulo: "Conhecer telemetria" },
