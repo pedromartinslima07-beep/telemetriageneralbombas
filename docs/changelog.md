@@ -20076,3 +20076,5 @@ Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais
 ## 2026-12-03 — Menu do WhatsApp: opções escritas na abertura
 
 Primeiro uso real do número +55 11 92209-3834: a abertura escondia as opções atrás do botão da lista e falava em falta de água. Agora a saudação é curta e as quatro opções vão escritas no corpo da mensagem; o rodapé lembra que dá para responder com o número. Só texto em `src/services/whatsapp-menu.service.js`, sem migration. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026). `whatsapp-menu.test.js`: 31/31.
+
+Painel de Conversas: o texto das mensagens respeita as quebras de linha (span `.wa-msg-texto` com `pre-wrap`, também na legenda de mídia); o menu e os resumos de confirmação apareciam num parágrafo só. `admin.css?v=440`, `admin.js?v=470`. Conferido no painel local com uma conversa fictícia no banco de teste (apagada depois).

@@ -6628,7 +6628,9 @@ function _waRenderConteudo(m) {
   const caption = m.conteudo ? `<div class="wa-media-caption">${_waEscaparHtml(m.conteudo)}</div>` : "";
 
   if (tipo === "text" || tipo === "conversation" || tipo === "extendedtextmessage" || !tipo) {
-    return _waEscaparHtml(m.conteudo || "");
+    // Em span próprio: o pre-wrap mostra as quebras de linha da mensagem (o
+    // menu, os resumos de confirmação) sem pegar a indentação do template.
+    return `<span class="wa-msg-texto">${_waEscaparHtml(m.conteudo || "")}</span>`;
   }
   if (tipo === "audiomessage" || tipo === "audio" || tipo === "ptpmessage") {
     return `<div class="wa-media-card">
