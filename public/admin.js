@@ -10276,6 +10276,7 @@ async function _cfgCarregarIntegracoes() {
   const grid = document.getElementById("cfgIntGrid");
   if (!grid) return;
   grid.innerHTML = `<div class="cfg-empty">Verificando conexões…</div>`;
+  window._waContasCarregar?.(); // números do WhatsApp (admin-whatsapp-contas.js)
   try {
     const r = await fetch("/admin/integracoes/status", { headers: authHeaders() });
     if (!r.ok) throw new Error(r.status);

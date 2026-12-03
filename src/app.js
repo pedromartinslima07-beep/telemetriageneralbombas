@@ -93,9 +93,24 @@ app.use(helmet({
         "https://viacep.com.br",
         "https://brasilapi.com.br",
         "https://cep.awesomeapi.com.br",
+        // Cadastro incorporado do WhatsApp (admin › Integrações): o SDK da
+        // Meta fala com graph/www.facebook.com.
+        "https://*.facebook.com",
+        "https://connect.facebook.net",
       ],
+      // SDK do Facebook para a janela do cadastro incorporado
+      // (public/admin-whatsapp-contas.js). Só é carregado quando o admin
+      // master abre Configurações › Integrações.
+      "script-src": ["'self'", "https://connect.facebook.net"],
+      "frame-src": ["'self'", "https://*.facebook.com"],
     },
   },
+  // ⚠️ A janela do cadastro incorporado é um POPUP do facebook.com que devolve
+  // o resultado por postMessage para esta página. Com o padrão do helmet
+  // (same-origin) o navegador corta o vínculo com o popup e o FB.login nunca
+  // volta — sem erro nenhum na tela. same-origin-allow-popups mantém a
+  // proteção contra janelas que abrem o painel e libera as que o painel abre.
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
 }));
 
 const corsOrigins = process.env.CORS_ORIGINS

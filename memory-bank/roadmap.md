@@ -1330,7 +1330,7 @@ Feito em 25/11/2026 na branch `feature/whatsapp-coexistencia` (migration 108,
 só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
-- [ ] Tela no admin que abre o cadastro incorporado (SDK do Facebook + `config_id`) e manda o código para `POST /whatsapp/contas/conectar`. Depende do `config_id` (Fase 1).
+- [x] Tela no admin que abre o cadastro incorporado (SDK do Facebook + `config_id`) e manda o código para `POST /whatsapp/contas/conectar`. ✅ **03/12/2026**: Configurações › Integrações › Números do WhatsApp, só no painel novo (`public/admin-whatsapp-contas.js`). Falta `WHATSAPP_CADASTRO_CONFIG=1608098127750200` no Railway e conferir o domínio do SDK na Meta antes do merge.
 - [x] Trocar o código pelo token do cliente; guardar **cifrado no banco** (`whatsapp_contas`, AES-256-GCM, `WHATSAPP_TOKENS_CHAVE`), com WABA e `phone_number_id`; inscrever o app na WABA.
 - [x] Webhook separa por `phone_number_id`: a conversa é do número e a resposta sai por ele. ⏳ Ligar o número ao **condomínio/cliente dono** (hoje a conversa sabe o número, não de quem ele é) — só quando houver cliente de fora.
 - [x] Envio (`evolution.service.js`) com o número e o token certos; conta `padrao` para o aviso de sensor; o número do Railway vira reserva.

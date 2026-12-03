@@ -7367,6 +7367,55 @@ body.mp-fs-active { overflow: hidden; }
 }
 .cfg-int-meta strong { color: var(--text-dim); font-weight: 600; }
 
+/* Números do WhatsApp (cadastro incorporado da Meta) — admin-whatsapp-contas.js */
+.wac-aviso {
+  margin: 4px 0 12px; padding: 10px 12px; border-radius: 8px; font-size: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-dim);
+}
+.wac-lista { display: flex; flex-direction: column; }
+.wac-linha {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "num tags acoes" "info info info";
+  gap: 6px 16px; align-items: center;
+  padding: 12px 0; border-top: 1px solid var(--border);
+}
+.wac-num   { grid-area: num; min-width: 0; }
+.wac-tags  { grid-area: tags; }
+.wac-info  { grid-area: info; min-width: 0; }
+.wac-acoes { grid-area: acoes; }
+.wac-linha:first-child { border-top: 0; }
+.wac-linha.is-off { opacity: .6; }
+.wac-num { display: flex; flex-direction: column; gap: 2px; }
+.wac-num strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+.wac-num span { font-size: 12px; color: var(--muted); }
+.wac-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.wac-tag {
+  font-size: 11px; padding: 2px 8px; border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--border-strong); color: var(--text-dim);
+}
+.wac-tag.is-padrao { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.wac-info { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.wac-sync.ok   { color: var(--ok); }
+.wac-sync.warn { color: var(--accent); }
+.wac-sync.bad  { color: var(--danger); }
+.wac-quando { color: var(--muted); font-size: 11px; }
+.wac-acoes { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.wac-perigo { border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--danger); }
+.wac-conectar {
+  display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap;
+  margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border);
+}
+.wac-conectar-txt { flex: 1 1 320px; max-width: 62ch; }
+.wac-conectar-txt strong { font-size: 13px; }
+.wac-conectar-txt p { margin: 4px 0 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.wac-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-dim); }
+.wac-conectar-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .wac-linha { grid-template-columns: minmax(0, 1fr); grid-template-areas: "num" "tags" "info" "acoes"; }
+  .wac-acoes { justify-content: flex-start; }
+}
+
 /* Modal de senha temporária (após reset) */
 .cfg-temp-pass {
   display: flex; align-items: center; gap: 10px;

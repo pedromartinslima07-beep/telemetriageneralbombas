@@ -202,8 +202,38 @@ da Meta em [Meta Tech Provider](meta-tech-provider.md).
 
 Teste: `scripts/testes/whatsapp-coexistencia.test.js` (33 casos: cofre,
 separação do webhook, eco, dois números, credenciais, PARTNER_REMOVED, ronda,
-rotas). ⏳ **Falta:** a tela no admin que abre a janela da Meta (depende do
-`config_id`), e a central mostrar o eco como "pelo celular".
+rotas). ⏳ **Falta:** a central mostrar o eco como "pelo celular".
+
+### Tela "Números do WhatsApp" (03/12/2026)
+
+Configurações › Integrações do **painel novo** (`public/admin.html`; o painel
+antigo em `public/legado/` não ganha a tela), só admin master. Código em
+`public/admin-whatsapp-contas.js`.
+
+- Lista `whatsapp_contas`: número, nome, Conectado/Desconectado,
+  Coexistência/Só API, Padrão, situação da sincronização com o celular
+  (tentativas de 5, prazo de 24 h), `ultimo_erro`. Ações: Tornar padrão e
+  Desconectar (com confirmação).
+- **Conectar WhatsApp Business (coexistência)** abre a janela da Meta pelo SDK
+  do Facebook (`FB.login` com o `config_id` de `GET /whatsapp/contas/config`,
+  `response_type: code`, `featureType: whatsapp_business_app_onboarding`). O
+  `code` vem no callback; `waba_id`/`phone_number_id` vêm pelo `postMessage`
+  `WA_EMBEDDED_SIGNUP` (evento `FINISH*`; `CANCEL` diz a etapa, `ERROR` a
+  mensagem). Com os dois, `POST /whatsapp/contas/conectar` com
+  `coexistencia: true`.
+- **Conectar número novo (só API)** é o mesmo caminho sem o `featureType`, e
+  pede confirmação: tira o número do celular.
+- Faltando variável no servidor (`configuracaoPublica().faltando`), os botões
+  ficam desligados e o cartão diz qual falta.
+- ⚠️ **Cabeçalhos** (`src/app.js`): CSP libera `connect.facebook.net`
+  (script e connect) e `*.facebook.com` (frame e connect), e
+  `Cross-Origin-Opener-Policy: same-origin-allow-popups`. Com o padrão do
+  helmet (`same-origin`) o popup da Meta perde o vínculo com a página e o
+  `FB.login` nunca volta, sem erro nenhum.
+- **Na Meta:** o domínio do painel precisa estar em Login do Facebook para
+  Empresas › Configurações › "Domínios permitidos para o SDK do JavaScript",
+  com "Login com o SDK do JavaScript" ligado.
+
 
 ## Tabelas envolvidas
 

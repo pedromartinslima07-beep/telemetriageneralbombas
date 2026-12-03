@@ -19897,3 +19897,27 @@ chamado → painel do cliente) e corrigindo o que confundia:
 
 Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md) e
 [painel-cliente.md](modulos/painel-cliente.md).
+
+## 2026-12-03 — Tela "Números do WhatsApp" no admin (cadastro incorporado)
+
+Branch `feature/whatsapp-coexistencia`, com a main mergeada nela. Sem migration.
+
+- Configurações › Integrações do painel novo ganha o cartão **Números do
+  WhatsApp** (`public/admin-whatsapp-contas.js`, só admin master): lista os
+  números conectados, Tornar padrão, Desconectar, e o botão **Conectar
+  WhatsApp Business (coexistência)**, que abre a janela da Meta (`FB.login` com
+  o `config_id` e `featureType: whatsapp_business_app_onboarding`) e manda o
+  `code` + `waba_id` para `POST /whatsapp/contas/conectar`. O painel antigo
+  (`public/legado/`) não muda.
+- `src/app.js`: CSP libera o SDK da Meta (`connect.facebook.net`,
+  `*.facebook.com`) e `Cross-Origin-Opener-Policy` passa a
+  `same-origin-allow-popups`, sem o qual o popup da janela não devolve nada.
+- Merge da main: `offline.job.js` cria a conversa só depois do envio aceito
+  (main) **e** com o `phone_number_id` (branch).
+- Admin: `admin.js?v=466`, `admin.css?v=437`, `admin-whatsapp-contas.js?v=1`.
+- Testado local no banco de TESTE: o cartão com um número fictício (depois
+  apagado), Desconectar, SDK da Meta carregando com a CSP nova, COOP no
+  cabeçalho. Testes `whatsapp-coexistencia` 33/33, `confirmacao` 41/41,
+  `falhas` 14/14, `assinatura` 8/8 depois do merge.
+- Falta: `WHATSAPP_CADASTRO_CONFIG` no Railway; domínio do painel nos domínios
+  permitidos do SDK na Meta. Ver [WhatsApp e IA](modulos/whatsapp-ia.md#tela-números-do-whatsapp-03122026).
