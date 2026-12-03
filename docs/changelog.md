@@ -20072,3 +20072,7 @@ Implementação local, sem migration. A opção 4 e os pedidos escritos de conhe
 Roteiro mais direto: prioridade do incidente sobre preço, identificação sem atraso de emergência, categorias da lista central (inclui melhoria), dados desconhecidos sem invenção e respostas de execução controladas pelo servidor. Texto revisado disponível para restaurar/copiar no painel; valor personalizado não sobrescrito. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
 
 Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.
+
+## 2026-12-03 — Menu do WhatsApp: opções escritas na abertura
+
+Primeiro uso real do número +55 11 92209-3834: a abertura escondia as opções atrás do botão da lista e falava em falta de água. Agora a saudação é curta e as quatro opções vão escritas no corpo da mensagem; o rodapé lembra que dá para responder com o número. Só texto em `src/services/whatsapp-menu.service.js`, sem migration. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026). `whatsapp-menu.test.js`: 31/31.

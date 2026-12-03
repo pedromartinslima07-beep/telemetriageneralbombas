@@ -6,9 +6,14 @@ const OPCOES = Object.freeze([
   { id: "general_menu_v1_financeiro", numero: "3", titulo: "Financeiro", humano: true },
   { id: "general_menu_v1_telemetria", numero: "4", titulo: "Conhecer telemetria" },
 ].map(o => Object.freeze({ ...o, escolha: `${o.numero} — ${o.titulo}` })));
-const ABERTURA = "Olá! Você está falando com a General Bombas. Escolha um assunto abaixo ou escreva o que precisa. Se houver falta de água ou uma situação urgente, descreva o problema diretamente.";
-const MENU_TEXTO = ABERTURA + "\n\n" + OPCOES.map(o => o.escolha).join("\n")
-  + "\n\nEscolha de 1 a 4 ou escreva o que precisa.";
+// As opções vão escritas no corpo (03/12/2026): na lista do WhatsApp elas só
+// aparecem depois do toque no botão, e o cliente não sabia o que havia ali.
+const ABERTURA = "Olá! Você está falando com a General Bombas. Como podemos ajudar?";
+const LISTA_OPCOES = OPCOES.map(o => o.escolha).join("\n");
+const MENU_TEXTO = ABERTURA + "\n\n" + LISTA_OPCOES
+  + "\n\nResponda com o número da opção ou escreva o que precisa.";
+const CORPO_LISTA = ABERTURA + "\n\n" + LISTA_OPCOES
+  + "\n\nToque em \"Escolher assunto\" ou escreva o que precisa.";
 const normalizar = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 const saudacao = t => /^(?:(?:oi+|ola|opa|alo|bom dia|boa tarde|boa noite|tudo bem|tudo bom)\s*)+$/.test(normalizar(t));
 const pedidoMenu = t => /^(menu|inicio|opcoes|ver menu|mostrar menu|voltar ao menu)$/.test(normalizar(t));
@@ -18,8 +23,8 @@ const porId = id => OPCOES.find(o => o.id === id) || null;
 const porTexto = (t, numeros = false) => OPCOES.find(o => t === o.escolha || (numeros && String(t).trim() === o.numero)) || null;
 
 function listaMenu() {
-  return { type: "list", body: { text: ABERTURA },
-    footer: { text: "Você também pode escrever diretamente." },
+  return { type: "list", body: { text: CORPO_LISTA },
+    footer: { text: "Também dá para responder com o número." },
     action: { button: "Escolher assunto", sections: [{ title: "Como podemos ajudar?", rows: OPCOES.map(o => ({ id: o.id, title: `${o.numero} · ${o.titulo}` })) }] },
   };
 }
