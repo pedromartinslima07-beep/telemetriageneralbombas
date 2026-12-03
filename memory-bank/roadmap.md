@@ -694,6 +694,12 @@ aliases:
     reservatório no banco.
 - **Gateway Meta WhatsApp** — código pronto, pendente configuração externa
   (ver [`active-work.md`](active-work.md)).
+- **Bot do WhatsApp — revisão de 03/12/2026** 🟡 — 6 defeitos corrigidos
+  (escalação, repetida, central, export). 📋 Pendentes de decisão: escalação
+  fechada pelo job de inatividade e sem aviso a ninguém; vínculo de condomínio
+  pela IA sem confirmação do admin; resposta da central recusada pela Meta
+  (fora das 24h) gravada como enviada; áudio/foto sem resposta; status de
+  entrega da Meta ignorado.
 - **Fase 10 (treinar IA)** 🟡 — 10A feito; 10B-E aguardam ~500+ conversas
   curadas.
 - **7G — Push notifications nativas** 📋 — **destravada**: não depende da 7J

@@ -17,10 +17,16 @@ function getOpenAI() {
 }
 
 async function _buscarMensagensParaIA(convId) {
+  // ⚠️ As 40 ÚLTIMAS, em ordem. Era `ORDER BY ASC LIMIT 40` — as 40
+  // PRIMEIRAS: numa conversa longa, o resumo e a sugestão não viam o que o
+  // cliente acabou de escrever (o mesmo erro do bot, corrigido em 24/11;
+  // aqui em 03/12/2026).
   const r = await pool.query(
-    `SELECT direcao, conteudo, tipo FROM mensagens_whatsapp
-     WHERE conversa_id = $1 AND tipo = 'text' AND conteudo IS NOT NULL
-     ORDER BY criado_em ASC LIMIT 40`,
+    `SELECT direcao, conteudo, tipo FROM (
+       SELECT direcao, conteudo, tipo, criado_em, id FROM mensagens_whatsapp
+        WHERE conversa_id = $1 AND tipo = 'text' AND conteudo IS NOT NULL
+        ORDER BY criado_em DESC, id DESC LIMIT 40
+     ) ult ORDER BY criado_em ASC, id ASC`,
     [convId]
   );
   return r.rows.map(m => ({
@@ -30,6 +36,9 @@ async function _buscarMensagensParaIA(convId) {
 }
 
 const router = express.Router();
+
+// Notas de qualidade do atendimento (curadoria, Fase 10A).
+const QUALIDADES_VALIDAS = ["excelente", "boa", "aceitavel", "ruim"];
 
 router.get("/webhook", verificarWebhook);   // verificação da Meta
 router.post("/webhook", receberWebhook);    // receber mensagens
@@ -159,6 +168,107 @@ router.get("/conversas", authRequired, gestaoOnly, async (req, res) => {
   }
 });
 
+// ⚠️ ROTAS FIXAS DE /conversas/<algo> FICAM ACIMA DE /conversas/:id. Abaixo
+// dela, `GET /conversas/export` casava com `:id` = "export" e respondia 400
+// "id inválido": a exportação do admin nunca funcionou (até 03/12/2026).
+// QUALIDADES_VALIDAS e scrubPII são usados aqui e na curadoria, abaixo.
+
+// GET /whatsapp/conversas/curadoria/stats — contagens pro card de export
+router.get("/conversas/curadoria/stats", authRequired, gestaoOnly, async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT qualidade_atendimento AS q, COUNT(*)::int AS n
+         FROM conversas_whatsapp
+        WHERE qualidade_atendimento IS NOT NULL
+        GROUP BY qualidade_atendimento`
+    );
+    const out = { excelente: 0, boa: 0, aceitavel: 0, ruim: 0 };
+    for (const row of r.rows) out[row.q] = row.n;
+    out.exportavel = out.excelente + out.boa;
+    return res.json(out);
+  } catch (err) {
+    console.error("[whatsapp] GET /conversas/curadoria/stats:", err);
+    return res.status(500).json({ error: "Erro ao buscar estatísticas" });
+  }
+});
+
+// Scrub de PII pra exports — substitui dados pessoais antes de mandar pra OpenAI.
+// Conservador: prefere falso positivo (substituir demais) do que vazar.
+function scrubPII(texto) {
+  if (!texto) return texto;
+  return String(texto)
+    // CPF (000.000.000-00 ou 11 dígitos seguidos)
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]")
+    // CNPJ (00.000.000/0000-00)
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[CNPJ]")
+    // Telefone BR — (11) 99999-8888 / 11999998888 / +5511999998888
+    .replace(/(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g, "[FONE]")
+    // Email
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[EMAIL]")
+    // CEP
+    .replace(/\b\d{5}-?\d{3}\b/g, "[CEP]")
+    // RG genérico (8-10 dígitos com pontos/hífen, evita matar números úteis curtos)
+    .replace(/\b\d{2}\.?\d{3}\.?\d{3}-?[\dXx]\b/g, "[RG]");
+}
+
+// GET /whatsapp/conversas/export?qualidade=excelente,boa&desde=YYYY-MM-DD
+// Retorna application/x-ndjson — uma linha JSON por conversa no formato
+// {messages:[{role:'system',...},{role:'user',...},...]} pronto pra fine-tuning.
+router.get("/conversas/export", authRequired, gestaoOnly, async (req, res) => {
+  const qParam = String(req.query.qualidade || "excelente,boa").split(",").map(s => s.trim()).filter(Boolean);
+  const qualidades = qParam.filter(q => QUALIDADES_VALIDAS.includes(q));
+  if (!qualidades.length) return res.status(400).json({ error: "qualidade inválida" });
+
+  const desde = req.query.desde && /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde) ? req.query.desde : null;
+
+  try {
+    const where = [`c.qualidade_atendimento = ANY($1)`];
+    const vals  = [qualidades];
+    if (desde) { vals.push(desde); where.push(`c.qualidade_avaliada_em >= $${vals.length}::date`); }
+
+    const conversas = await pool.query(
+      `SELECT c.id, c.qualidade_atendimento
+         FROM conversas_whatsapp c
+        WHERE ${where.join(" AND ")}
+        ORDER BY c.qualidade_avaliada_em DESC`,
+      vals
+    );
+
+    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="conversas-curadas-${new Date().toISOString().slice(0,10)}.jsonl"`);
+
+    const systemContent = "Você é um assistente de atendimento da General Bombas (telemetria e manutenção de bombas hidráulicas em condomínios). Responda como o atendente humano teria respondido.";
+
+    for (const conv of conversas.rows) {
+      const msgs = await pool.query(
+        `SELECT direcao, conteudo FROM mensagens_whatsapp
+          WHERE conversa_id = $1 AND tipo IN ('text','conversation','extendedTextMessage')
+            AND conteudo IS NOT NULL
+          ORDER BY criado_em ASC`,
+        [conv.id]
+      );
+      const messages = [{ role: "system", content: systemContent }];
+      for (const m of msgs.rows) {
+        messages.push({
+          role:    m.direcao === "entrada" ? "user" : "assistant",
+          content: scrubPII(m.conteudo),
+        });
+      }
+      // Só exporta conversas com pelo menos 1 par user→assistant
+      const temUser  = messages.some(m => m.role === "user");
+      const temAssis = messages.some(m => m.role === "assistant");
+      if (temUser && temAssis) {
+        res.write(JSON.stringify({ messages, _qualidade: conv.qualidade_atendimento, _conversa_id: conv.id }) + "\n");
+      }
+    }
+    return res.end();
+  } catch (err) {
+    console.error("[whatsapp] GET /conversas/export:", err);
+    if (!res.headersSent) return res.status(500).json({ error: "Erro ao exportar" });
+    return res.end();
+  }
+});
+
 // GET /whatsapp/conversas/:id
 router.get("/conversas/:id", authRequired, gestaoOnly, async (req, res) => {
   const id = Number(req.params.id);
@@ -276,6 +386,10 @@ router.patch("/conversas/:id/assumir", authRequired, gestaoOnly, async (req, res
 
 // PATCH /whatsapp/conversas/:id/devolver-ia
 // Limpa os campos de "assumida" - IA volta a responder.
+// ⚠️ Limpa TUDO que cala a IA: a escalação pendente e a pausa do eco do
+// celular. Até 03/12/2026 só soltava o `assumida_por_id`; a conversa que tinha
+// sido escalada (ou respondida pelo celular) continuava sem IA mesmo
+// "devolvida", e a próxima mensagem do cliente abria uma conversa nova.
 router.patch("/conversas/:id/devolver-ia", authRequired, gestaoOnly, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
@@ -285,7 +399,9 @@ router.patch("/conversas/:id/devolver-ia", authRequired, gestaoOnly, async (req,
   try {
     const r = await pool.query(
       `UPDATE conversas_whatsapp
-       SET assumida_por_id = NULL, assumida_em = NULL, status = 'aberta'
+       SET assumida_por_id = NULL, assumida_em = NULL, status = 'aberta',
+           aguardando_atendente = FALSE, ia_pausada_ate = NULL, ia_sem_avanco = 0,
+           estado_conversa = CASE WHEN estado_conversa = 'escalado' THEN 'triagem' ELSE estado_conversa END
        WHERE id = $1
        RETURNING id`,
       [id]
@@ -349,7 +465,13 @@ router.post("/conversas/:id/responder", authRequired, gestaoOnly, async (req, re
     // Auto-assume se ainda não foi assumida
     if (!conv.assumida_por_id) {
       await pool.query(
-        `UPDATE conversas_whatsapp SET assumida_por_id = $1, assumida_em = NOW(), status = 'em_atendimento' WHERE id = $2`,
+        // Igual ao /assumir: quem respondeu atendeu a escalação. Sem limpar
+        // `aguardando_atendente`, a conversa devolvida à IA depois ficava com
+        // a IA calada para sempre (até 03/12/2026).
+        `UPDATE conversas_whatsapp
+            SET assumida_por_id = $1, assumida_em = NOW(), status = 'em_atendimento',
+                aguardando_atendente = FALSE
+          WHERE id = $2`,
         [req.user.id, id]
       );
     }
@@ -403,7 +525,7 @@ router.post("/conversas/:id/resumir", authRequired, gestaoOnly, async (req, res)
     return res.json({ resumo: resp.choices[0].message.content.trim() });
   } catch (err) {
     console.error("[whatsapp] POST /resumir:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Não consegui resumir a conversa agora. Tente de novo em instantes." });
   }
 });
 
@@ -434,7 +556,7 @@ router.post("/conversas/:id/sugerir-resposta", authRequired, gestaoOnly, async (
     return res.json({ sugestao: resp.choices[0].message.content.trim() });
   } catch (err) {
     console.error("[whatsapp] POST /sugerir-resposta:", err);
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Não consegui sugerir uma resposta agora. Tente de novo em instantes." });
   }
 });
 
@@ -442,7 +564,6 @@ router.post("/conversas/:id/sugerir-resposta", authRequired, gestaoOnly, async (
 // Admin marca a qualidade do atendimento pra alimentar um dataset de
 // treinamento (few-shot na 10B, fine-tuning na 10D).
 
-const QUALIDADES_VALIDAS = ["excelente", "boa", "aceitavel", "ruim"];
 
 // PATCH /whatsapp/conversas/:id/qualidade  body: { qualidade: '...' | null }
 router.patch("/conversas/:id/qualidade", authRequired, gestaoOnly, async (req, res) => {
@@ -470,102 +591,6 @@ router.patch("/conversas/:id/qualidade", authRequired, gestaoOnly, async (req, r
   } catch (err) {
     console.error("[whatsapp] PATCH /conversas/:id/qualidade:", err);
     return res.status(500).json({ error: "Erro ao salvar avaliação" });
-  }
-});
-
-// GET /whatsapp/conversas/curadoria/stats — contagens pro card de export
-router.get("/conversas/curadoria/stats", authRequired, gestaoOnly, async (req, res) => {
-  try {
-    const r = await pool.query(
-      `SELECT qualidade_atendimento AS q, COUNT(*)::int AS n
-         FROM conversas_whatsapp
-        WHERE qualidade_atendimento IS NOT NULL
-        GROUP BY qualidade_atendimento`
-    );
-    const out = { excelente: 0, boa: 0, aceitavel: 0, ruim: 0 };
-    for (const row of r.rows) out[row.q] = row.n;
-    out.exportavel = out.excelente + out.boa;
-    return res.json(out);
-  } catch (err) {
-    console.error("[whatsapp] GET /conversas/curadoria/stats:", err);
-    return res.status(500).json({ error: "Erro ao buscar estatísticas" });
-  }
-});
-
-// Scrub de PII pra exports — substitui dados pessoais antes de mandar pra OpenAI.
-// Conservador: prefere falso positivo (substituir demais) do que vazar.
-function scrubPII(texto) {
-  if (!texto) return texto;
-  return String(texto)
-    // CPF (000.000.000-00 ou 11 dígitos seguidos)
-    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, "[CPF]")
-    // CNPJ (00.000.000/0000-00)
-    .replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\b/g, "[CNPJ]")
-    // Telefone BR — (11) 99999-8888 / 11999998888 / +5511999998888
-    .replace(/(?:\+?55\s?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?\d{4}\b/g, "[FONE]")
-    // Email
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[EMAIL]")
-    // CEP
-    .replace(/\b\d{5}-?\d{3}\b/g, "[CEP]")
-    // RG genérico (8-10 dígitos com pontos/hífen, evita matar números úteis curtos)
-    .replace(/\b\d{2}\.?\d{3}\.?\d{3}-?[\dXx]\b/g, "[RG]");
-}
-
-// GET /whatsapp/conversas/export?qualidade=excelente,boa&desde=YYYY-MM-DD
-// Retorna application/x-ndjson — uma linha JSON por conversa no formato
-// {messages:[{role:'system',...},{role:'user',...},...]} pronto pra fine-tuning.
-router.get("/conversas/export", authRequired, gestaoOnly, async (req, res) => {
-  const qParam = String(req.query.qualidade || "excelente,boa").split(",").map(s => s.trim()).filter(Boolean);
-  const qualidades = qParam.filter(q => QUALIDADES_VALIDAS.includes(q));
-  if (!qualidades.length) return res.status(400).json({ error: "qualidade inválida" });
-
-  const desde = req.query.desde && /^\d{4}-\d{2}-\d{2}$/.test(req.query.desde) ? req.query.desde : null;
-
-  try {
-    const where = [`c.qualidade_atendimento = ANY($1)`];
-    const vals  = [qualidades];
-    if (desde) { vals.push(desde); where.push(`c.qualidade_avaliada_em >= $${vals.length}::date`); }
-
-    const conversas = await pool.query(
-      `SELECT c.id, c.qualidade_atendimento
-         FROM conversas_whatsapp c
-        WHERE ${where.join(" AND ")}
-        ORDER BY c.qualidade_avaliada_em DESC`,
-      vals
-    );
-
-    res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="conversas-curadas-${new Date().toISOString().slice(0,10)}.jsonl"`);
-
-    const systemContent = "Você é um assistente de atendimento da General Bombas (telemetria e manutenção de bombas hidráulicas em condomínios). Responda como o atendente humano teria respondido.";
-
-    for (const conv of conversas.rows) {
-      const msgs = await pool.query(
-        `SELECT direcao, conteudo FROM mensagens_whatsapp
-          WHERE conversa_id = $1 AND tipo IN ('text','conversation','extendedTextMessage')
-            AND conteudo IS NOT NULL
-          ORDER BY criado_em ASC`,
-        [conv.id]
-      );
-      const messages = [{ role: "system", content: systemContent }];
-      for (const m of msgs.rows) {
-        messages.push({
-          role:    m.direcao === "entrada" ? "user" : "assistant",
-          content: scrubPII(m.conteudo),
-        });
-      }
-      // Só exporta conversas com pelo menos 1 par user→assistant
-      const temUser  = messages.some(m => m.role === "user");
-      const temAssis = messages.some(m => m.role === "assistant");
-      if (temUser && temAssis) {
-        res.write(JSON.stringify({ messages, _qualidade: conv.qualidade_atendimento, _conversa_id: conv.id }) + "\n");
-      }
-    }
-    return res.end();
-  } catch (err) {
-    console.error("[whatsapp] GET /conversas/export:", err);
-    if (!res.headersSent) return res.status(500).json({ error: "Erro ao exportar" });
-    return res.end();
   }
 });
 

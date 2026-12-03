@@ -13,6 +13,10 @@ const { classificarResposta } = require("../services/whatsapp-aceite.service");
 // O que o cliente lê quando a IA falha (tempo esgotado, erro, resposta vazia).
 const MSG_FALHA_IA = "Desculpe, tive um problema para responder agora. Pode repetir sua mensagem em instantes? Se for urgente, ligue para (11) 2038-8679.";
 
+// Despedida quando a conversa passa para um atendente (anti-loop, ou a IA
+// escalou sem escrever nada).
+const MSG_ESCALACAO = "Vou encaminhar você para um de nossos atendentes para que possam te ajudar melhor.";
+
 // Uma palavra só que ainda assim pede resposta: a saudação que abre conversa.
 const _RE_SAUDACAO = /^(oi+|ol[aá]|opa|e\s?a[ií]|al[oô]|hello|hi)\W*$/i;
 
@@ -178,13 +182,18 @@ const _extrairMensagens = (payload) => _extrairEventos(payload).mensagens;
 // A conversa aberta (dentro do tempo de sessão) daquele cliente NAQUELE número
 // da empresa, ou uma nova. O mesmo cliente falando com dois números são duas
 // conversas: a resposta tem de sair por onde ele escreveu.
+//
+// ⚠️ A conversa escalada (esperando atendente) CONTINUA sendo a conversa dele.
+// Até 03/12/2026 ela era pulada aqui: o "ok, aguardo" depois da escalação
+// abria uma conversa nova, a IA se apresentava de novo do zero, e a escalada
+// ficava na fila sem a mensagem. Agora a mensagem entra na escalada e a IA
+// fica quieta (`_iaCalada`).
 async function _conversaAberta(clienteId, pnid) {
   const timeoutHoras = await getConfigInt("whatsapp.sessao_timeout_horas", 8);
   const existente = await pool.query(
     `SELECT cw.id FROM conversas_whatsapp cw
      WHERE cw.cliente_whatsapp_id = $1
        AND cw.status IN ('aberta','em_atendimento')
-       AND NOT (cw.aguardando_atendente = TRUE AND cw.assumida_por_id IS NULL)
        AND cw.phone_number_id IS NOT DISTINCT FROM $3::varchar
        AND COALESCE(
          (SELECT MAX(m.criado_em) FROM mensagens_whatsapp m WHERE m.conversa_id = cw.id),
@@ -303,14 +312,22 @@ async function processarMensagem(msg) {
     // Busca conversa aberta dentro do timeout de sessão, neste número
     const conversaId = await _conversaAberta(clienteId, pnid);
 
-    // Salva mensagem — ON CONFLICT garante idempotência
-    await pool.query(
+    // Salva mensagem — ON CONFLICT garante idempotência.
+    // ⚠️ E PARA AQUI se ela já estava gravada: a Meta reenvia o mesmo evento
+    // (resposta lenta, retentativa dela), e até 03/12/2026 o reenvio seguia
+    // para a IA e o cliente recebia a resposta duas vezes.
+    const gravada = await pool.query(
       `INSERT INTO mensagens_whatsapp
          (conversa_id, evolution_message_id, direcao, tipo, conteudo)
        VALUES ($1, $2, 'entrada', $3, $4)
-       ON CONFLICT (evolution_message_id) DO NOTHING`,
+       ON CONFLICT (evolution_message_id) DO NOTHING
+       RETURNING id`,
       [conversaId, messageId, tipo, conteudo]
     );
+    if (!gravada.rows.length) {
+      console.log(`[whatsapp] mensagem ${messageId} repetida pela Meta — ignorada`);
+      return;
+    }
 
     console.log(`[whatsapp] ${telefone} → conversa ${conversaId} | tipo: ${tipo}`);
 
@@ -415,16 +432,21 @@ async function processarMensagem(msg) {
 
     // A IA leva segundos. Se nesse meio tempo alguém assumiu a conversa (pela
     // central ou respondendo pelo celular), a resposta dela vai para o lixo.
+    //
+    // ⚠️ Menos quando foi a PRÓPRIA IA que escalou: o `aguardando_atendente`
+    // é dela, e a resposta é a despedida ("vou te passar para um atendente").
+    // Até 03/12/2026 ela caía aqui e o cliente ficava sem nada.
     const caladaDepois = await _iaCalada(conversaId);
-    if (caladaDepois) {
+    const escalouAgora = resultado.escalou && caladaDepois === "aguardando atendente";
+    if (caladaDepois && !escalouAgora) {
       console.log(`[whatsapp] conversa ${conversaId}: ${caladaDepois} enquanto a IA pensava — resposta descartada`);
       return;
     }
     const { progresso } = resultado;
     let respostaIA = resultado.resposta;
     if (!respostaIA || !String(respostaIA).trim()) {
-      if (!resultado.falhou) console.error(`[whatsapp] IA respondeu vazio na conversa ${conversaId}`);
-      respostaIA = MSG_FALHA_IA;
+      if (!resultado.falhou && !escalouAgora) console.error(`[whatsapp] IA respondeu vazio na conversa ${conversaId}`);
+      respostaIA = escalouAgora ? MSG_ESCALACAO : MSG_FALHA_IA;
     }
 
     // Anti-loop: sem progresso incrementa contador; com progresso reseta.
@@ -443,7 +465,7 @@ async function processarMensagem(msg) {
         [conversaId]
       );
       if ((upd.rows[0]?.ia_sem_avanco ?? 0) >= 3) {
-        const msgEscalacao = "Vou encaminhar você para um de nossos atendentes para que possam te ajudar melhor.";
+        const msgEscalacao = MSG_ESCALACAO;
         await pool.query(
           `UPDATE conversas_whatsapp SET aguardando_atendente = TRUE, ia_sem_avanco = 0 WHERE id = $1`,
           [conversaId]

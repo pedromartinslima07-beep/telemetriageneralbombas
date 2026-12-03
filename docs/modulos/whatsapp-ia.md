@@ -38,7 +38,11 @@ Cliente WhatsApp → Meta WhatsApp Business API → POST /whatsapp/webhook
 
 A IA **não responde** se:
 - Conversa **assumida por humano** (`assumida_por_id` setado).
-- `aguardando_atendente = true` (escalonada).
+- `aguardando_atendente = true` (escalonada). A mensagem do cliente **entra na
+  conversa escalada** — até 03/12/2026 ela abria uma conversa nova e a IA
+  recomeçava do zero (ver [Escalação, mensagem repetida e central](#escalação-mensagem-repetida-e-central-03122026)).
+- Mensagem **repetida pela Meta** (mesmo `evolution_message_id`): para no
+  INSERT, não chama a IA de novo (03/12/2026).
 - `aguardando_avaliacao = true` → captura a nota 1–4 e encerra.
 - Sessão expirada (> `whatsapp.sessao_timeout_horas`, default 8h) → abre nova
   conversa, IA recomeça do zero.
@@ -90,6 +94,41 @@ Modelo e `system_prompt` editáveis via config dinâmica (`ia.modelo`,
   (`MSG_FALHA_IA` no controller). A falha conta no mesmo `ia_sem_avanco` do
   anti-loop: na 3ª seguida a conversa vai para um atendente. Ideia do bot do
   Petzu.
+
+## Escalação, mensagem repetida e central (03/12/2026)
+
+Teste em `scripts/testes/whatsapp-escalacao.test.js` (19/19; o código antigo
+falhava em 14).
+
+- **A despedida da escalação chega.** `processarComIA` devolve `escalou` quando
+  a própria IA chamou `escalar_para_atendente`. O controller relê o estado
+  depois da IA para descartar a resposta se alguém assumiu enquanto ela
+  pensava — e lia o `aguardando_atendente` que a IA acabara de marcar como
+  "alguém assumiu": a despedida ia para o lixo. Agora passa; sem texto, vai
+  `MSG_ESCALACAO` (a mesma do anti-loop), não "pode repetir?".
+- **Depois de escalar, a conversa é a mesma.** `_conversaAberta` deixou de
+  pular a conversa escalada e não assumida. A mensagem do cliente entra nela e
+  a IA fica quieta (`_iaCalada`). A regra antiga vinha da arquitetura de maio,
+  sem motivo registrado.
+- **Reenvio da Meta não responde duas vezes.** O INSERT da mensagem de entrada
+  usa `RETURNING id`; sem linha, ela já estava gravada e o processamento para.
+- **Responder pela central** (auto-assume) limpa `aguardando_atendente`, como
+  o `/assumir`. **Devolver à IA** solta tudo que cala a IA:
+  `aguardando_atendente`, `ia_pausada_ate` (eco do celular), `ia_sem_avanco`, e
+  `estado_conversa` `escalado` → `triagem`. Antes só soltava o
+  `assumida_por_id`, e a conversa "devolvida" seguia muda.
+- **Resumir / sugerir resposta** leem as **40 últimas** mensagens (eram as 40
+  primeiras) e não devolvem mais `err.message` cru para a tela.
+- **Exportação** (`GET /conversas/export`) e `GET /conversas/curadoria/stats`
+  ficam **acima** de `GET /conversas/:id` no router. Abaixo dela, "export"
+  casava com `:id` e a rota respondia 400 — o botão de exportar do admin nunca
+  funcionou.
+
+⏳ Ficaram de fora, para decidir: o job de inatividade fecha a conversa
+escalada que ninguém assumiu e pede avaliação; ninguém é avisado da escalação;
+o contato que se diz síndico se vincula sozinho a qualquer condomínio pela IA
+(e a IA pode passar `condominio_id`/`chamado_id` de outro); o envio pela
+central que a Meta recusa (fora das 24h) é gravado como enviado.
 
 ## Backend é o juiz final (state machine)
 
@@ -148,8 +187,10 @@ funções devolvem `{ ok, http }`.
 - IA responde via **Meta API** (`evolution.service.js` →
   `graph.facebook.com/.../{phone_id}/messages`).
 - Central CRM (`/whatsapp`, 3 colunas): lista / chat / info.
-  - **Assumir** (`PATCH /conversas/:id/assumir`) → IA cala; **devolver-ia** volta.
-  - **Responder** manual (`POST /conversas/:id/responder`) — auto-assume.
+  - **Assumir** (`PATCH /conversas/:id/assumir`) → IA cala; **devolver-ia** volta
+    (e solta escalação e pausa do celular, desde 03/12/2026).
+  - **Responder** manual (`POST /conversas/:id/responder`) — auto-assume e
+    limpa a escalação.
   - **IA assistiva:** `POST /conversas/:id/resumir` e `/sugerir-resposta`.
   - **Vincular condomínio**, **fechar/reabrir**, **apagar** (CASCADE em
     mensagens, SET NULL em chamados).

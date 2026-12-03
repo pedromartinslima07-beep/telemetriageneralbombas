@@ -95,6 +95,15 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### ⚠️ Bot do WhatsApp: escalação, repetida e central (03/12/2026, sem migration, NÃO no ar)
+
+A despedida da escalação chega ao cliente; depois de escalar, a mensagem entra
+na mesma conversa (não abre outra com a IA do zero); reenvio da Meta não
+responde duas vezes; responder/devolver à IA limpam escalação e pausa;
+resumir/sugerir leem as 40 últimas; exportação das conversas avaliadas volta a
+responder. Teste `whatsapp-escalacao` 19/19. Ver
+[whatsapp-ia.md](../docs/modulos/whatsapp-ia.md#escalação-mensagem-repetida-e-central-03122026).
+
 ### ⚠️ Menu fixo no cliente e no operador (01/12/2026, sem migration, só front)
 
 A barra do topo deixou de mudar a cada clique: mesmos itens, mesma ordem e a

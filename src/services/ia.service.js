@@ -714,7 +714,11 @@ async function processarComIA({
   }
 
   const progresso = [...ferramentasUsadas].some(f => FERRAMENTAS_PROGRESSO.has(f));
-  return { resposta, progresso };
+  // `escalou`: a própria IA passou a conversa para um atendente nesta volta. O
+  // controller precisa saber, senão lê o `aguardando_atendente` que ela mesma
+  // acabou de marcar como "alguém assumiu" e joga fora a despedida.
+  const escalou = ferramentasUsadas.has("escalar_para_atendente");
+  return { resposta, progresso, escalou };
 }
 
 module.exports = { processarComIA, SYSTEM_PROMPT_PADRAO, _executarCriarOrcamento, _buscarContextoOperacional, _definirClienteParaTeste, MAX_VOLTAS_FERRAMENTA };

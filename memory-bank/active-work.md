@@ -125,6 +125,13 @@ aliases:
 > fora das 24h no aviso de sensor mudo; depois segunda tentativa, áudio,
 > aviso ao responsável na escalação e rastro. Ver
 > [whatsapp-ia.md](../docs/modulos/whatsapp-ia.md).
+> **03/12/2026:** mais 6 defeitos corrigidos (despedida da escalação
+> descartada, conversa nova depois de escalar, reenvio da Meta respondido em
+> dobro, devolver à IA que não devolvia, resumir com as 40 primeiras, export
+> com 400). Teste 19/19, **sem commit**. ⏳ Para decidir: job de inatividade
+> fecha escalada sem ninguém ver; vínculo de condomínio pela IA sem
+> confirmação (vazamento de dados); envio da central recusado pela Meta gravado
+> como enviado.
 
 > 🟠 **Telemetria na tela — no ar em 24/11/2026.** Gráfico
 > do Monitoramento (lia `j[device]` em vez de `j.series[device]`), situação

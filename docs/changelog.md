@@ -19921,3 +19921,29 @@ Branch `feature/whatsapp-coexistencia`, com a main mergeada nela. Sem migration.
   `falhas` 14/14, `assinatura` 8/8 depois do merge.
 - Falta: `WHATSAPP_CADASTRO_CONFIG` no Railway; domínio do painel nos domínios
   permitidos do SDK na Meta. Ver [WhatsApp e IA](modulos/whatsapp-ia.md#tela-números-do-whatsapp-03122026).
+
+## 2026-12-03 — Bot do WhatsApp: escalação, mensagem repetida e central
+
+Sem migration, sem mudança de front (nenhum `?v=` nem `sw.js`).
+
+- **Despedida da escalação chegava a lugar nenhum**: a IA chamava
+  `escalar_para_atendente`, e o controller lia o `aguardando_atendente` que ela
+  mesma marcou como "alguém assumiu" e descartava a resposta.
+  `processarComIA` devolve `escalou`; sem texto vai `MSG_ESCALACAO`.
+- **Depois da escalação, conversa nova com a IA do zero**: `_conversaAberta`
+  pulava a conversa escalada não assumida. Agora a mensagem entra nela e a IA
+  fica quieta.
+- **Reenvio da Meta respondia duas vezes**: INSERT com `RETURNING id`; repetida,
+  para.
+- `POST /whatsapp/conversas/:id/responder` (auto-assume) limpa
+  `aguardando_atendente`; `PATCH /devolver-ia` limpa também `ia_pausada_ate`,
+  `ia_sem_avanco` e `escalado` → `triagem`.
+- `resumir` / `sugerir-resposta`: as 40 **últimas** mensagens (eram as 40
+  primeiras); erro sem `err.message` cru.
+- `GET /whatsapp/conversas/export` e `/curadoria/stats` movidas para antes de
+  `GET /conversas/:id` — o export respondia 400 "id inválido" desde sempre.
+- Teste novo `scripts/testes/whatsapp-escalacao.test.js` 19/19 no banco de TESTE
+  (o código antigo falha em 14); `falhas` 14/14, `confirmacao` 41/41,
+  `coexistencia` 33/33, `assinatura` 8/8.
+
+Ver [WhatsApp e IA](modulos/whatsapp-ia.md#escalação-mensagem-repetida-e-central-03122026).
