@@ -181,6 +181,7 @@ async function montar(competencia) {
       plano_titulo: c.plano_titulo,
       plano_ligacao: c.plano_ligacao,
       plano_ativo: c.plano_ativo,
+      situacao_rotulo: c.situacao_rotulo,
       vigente: c.ativo && !(c.vigencia_fim && _data(c.vigencia_fim) < inicioMes),
       // O contrato que começou DEPOIS do dia de faturamento deste mês tem a
       // primeira cobrança no mês seguinte (Habitat Bradesco: começou 09/11,
@@ -210,7 +211,7 @@ async function montar(competencia) {
   }
 
   _avisar(itens);
-  const semContrato = await _preventivasSemContrato(itens);
+  const semContrato = await _preventivasSemContrato(itens, contratos, inicioMes, extra);
 
   const ORDEM = { incerto: 0, erro: 1, enviando: 2, entra: 3, tirado: 4, fora: 5, faturado: 6 };
   itens.sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado] || String(a.condominio_nome || a.cliente || a.numero).localeCompare(String(b.condominio_nome || b.cliente || b.numero), "pt-BR"));
@@ -287,6 +288,16 @@ function _avisar(itens) {
         i.avisos.push({ tipo: "dobro", texto: `Mesmo valor e mesma preventiva do contrato ${o.numero} (${nomeDe(o)})${ja}. Se um substituiu o outro, encerre o antigo no Omie, ou sai nota em dobro.` });
       }
     }
+    // Cobrado neste mês e, depois, suspenso/encerrado no Omie (Amaral Furlan,
+    // 12/2026: nota 131 em 02/12, contrato suspenso em seguida). O mês está
+    // pago; o aviso é para o próximo, que não entra no lote com a preventiva
+    // ainda ativa.
+    if (_cobrou(i) && !i.vigente && i.plano_id && i.plano_ativo) {
+      const sit = i.situacao_rotulo && !/^ativo$/i.test(i.situacao_rotulo)
+        ? `está ${i.situacao_rotulo.toLowerCase()} no Omie`
+        : `teve a vigência encerrada em ${_dataBr(i.vigencia_fim)}`;
+      i.avisos.push({ tipo: "suspenso", texto: `O contrato ${sit}. Este mês já foi cobrado, mas o próximo não entra no lote e a preventiva continua ativa: reative o contrato no Omie ou desative a preventiva.` });
+    }
     if (!_vaiCobrar(i)) continue;
     if (i.comeca_depois) {
       i.avisos.push({ tipo: "inicio", texto: `O contrato começou em ${_dataBr(i.comeca_depois)}, depois do dia de faturamento deste mês: a primeira cobrança costuma ser no mês seguinte. Confira antes de faturar.` });
@@ -303,8 +314,15 @@ function _avisar(itens) {
 
 // O outro lado: preventiva ativa que nenhum contrato em vigor no mês paga —
 // o técnico vai e ninguém cobra. Contrato "não é de preventiva" não cobre.
-async function _preventivasSemContrato(itens) {
-  const cobertos = new Set(itens.filter(i => i.vigente && i.plano_id).map(i => i.plano_id));
+// Contrato que JÁ COBROU o mês (nota pelo lote ou pela tela do Omie) cobre o
+// mês mesmo se foi suspenso depois — o aviso disso fica na linha do contrato
+// (tipo "suspenso"). Cada preventiva sai com o `motivo`: o contrato do prédio
+// que existe e não vale (suspenso, encerrado, vencido) ou a falta de contrato.
+async function _preventivasSemContrato(itens, contratos, inicioMes, extra) {
+  const cobertos = new Set(itens.filter(i => (i.vigente || _cobrou(i)) && i.plano_id).map(i => i.plano_id));
+  // O contrato inativo sem item no mês nem entra em `itens`: a nota do mês
+  // feita pela tela do Omie, antes de suspender, também cobre.
+  for (const c of contratos) if (c.plano_id && extra.get(c.omie_codigo)?.nota_mes) cobertos.add(c.plano_id);
   // Prédio com contrato em vigor que ainda pede escolha: a preventiva dele
   // não é "sem contrato" — é "contrato sem escolha", e esse aviso já está no
   // contrato. Contar dos dois lados seria o mesmo problema duas vezes.
@@ -314,9 +332,24 @@ async function _preventivasSemContrato(itens) {
        FROM planos_manutencao pm JOIN condominios c ON c.id = pm.condominio_id
       WHERE pm.ativo = TRUE
       ORDER BY 4`);
+  // O contrato "mais vivo" que aponta para a preventiva: vencido > suspenso/em
+  // elaboração > encerrado; empate, o de vigência mais recente.
+  const peso = c => (c.ativo ? 0 : c.situacao === "99" ? 2 : 1);
+  const doPlano = new Map();
+  for (const c of contratos) {
+    if (!c.plano_id) continue;
+    const atual = doPlano.get(c.plano_id);
+    if (!atual || peso(c) < peso(atual) || (peso(c) === peso(atual) && String(c.vigencia_fim || "") > String(atual.vigencia_fim || ""))) doPlano.set(c.plano_id, c);
+  }
+  const motivoDe = p => {
+    const c = doPlano.get(p.id);
+    if (!c) return "Nenhum contrato do Omie ligado ao prédio.";
+    if (c.ativo && c.vigencia_fim && _data(c.vigencia_fim) < inicioMes) return `Contrato ${c.numero}: a vigência acabou em ${_dataBr(c.vigencia_fim)}.`;
+    return `Contrato ${c.numero} ${String(c.situacao_rotulo || "inativo").toLowerCase()} no Omie.`;
+  };
   return r.rows
     .filter(p => !cobertos.has(p.id) && !pendentes.has(p.condominio_id))
-    .map(p => ({ plano_id: p.id, titulo: p.titulo, condominio_id: p.condominio_id, condominio_nome: p.condominio_nome }));
+    .map(p => ({ plano_id: p.id, titulo: p.titulo, condominio_id: p.condominio_id, condominio_nome: p.condominio_nome, motivo: motivoDe(p) }));
 }
 
 // Tirar do lote (ou devolver). Só mexe em quem está para entrar: o que já foi

@@ -15,7 +15,11 @@
 //     `preventivas_sem_contrato`; a coberta não; a que espera escolha não;
 //   - o plano de outro prédio é recusado (409); operador não grava (403);
 //     DELETE volta a valer o plano do prédio;
-//   - o aviso não tira ninguém do lote.
+//   - o aviso não tira ninguém do lote;
+//   - contrato suspenso no Omie DEPOIS de cobrar o mês (Amaral Furlan, 12/2026):
+//     pelo lote ou pela tela do Omie, a preventiva não aparece como "sem
+//     contrato" e o cobrado pelo lote avisa "suspenso"; sem nota no mês, ela
+//     aparece com o motivo "Contrato X suspenso no Omie".
 //
 // ⚠️ ESCREVE NO BANCO DE TESTE e apaga o que criou (códigos acima de 9,2e14).
 require("dotenv").config({ quiet: true });
@@ -40,8 +44,8 @@ const r = [];
 const ok = (nome, cond) => { r.push({ nome, cond: !!cond }); console.log((cond ? "✓ " : "✗ ") + nome); };
 
 const BASE = 920000000000001;
-const CTR = { jf: BASE, rps: BASE + 1, res: BASE + 2, com: BASE + 3, s1: BASE + 4, s2: BASE + 5, semPlano: BASE + 6, outro: BASE + 7 };
-const CLI = { jf: BASE + 50, rps: BASE + 51, setores: BASE + 52, dois: BASE + 53, semPlano: BASE + 54, outro: BASE + 55 };
+const CTR = { jf: BASE, rps: BASE + 1, res: BASE + 2, com: BASE + 3, s1: BASE + 4, s2: BASE + 5, semPlano: BASE + 6, outro: BASE + 7, susLote: BASE + 8, susOmie: BASE + 9, susNada: BASE + 10 };
+const CLI = { jf: BASE + 50, rps: BASE + 51, setores: BASE + 52, dois: BASE + 53, semPlano: BASE + 54, outro: BASE + 55, susLote: BASE + 56, susOmie: BASE + 57, susNada: BASE + 58 };
 const SICREDI = 5960922842;
 const comp = lote.competenciaAtual();
 const NOME = "TESTE lote-avisos";
@@ -67,9 +71,9 @@ async function main() {
     await pool.query(`INSERT INTO omie_clientes (omie_codigo, razao_social, nome_fantasia) VALUES ($1, $2, $2)`, [cod, nome]);
     await pool.query(`INSERT INTO omie_cliente_vinculos (omie_cliente, condominio_id) VALUES ($1, $2)`, [cod, cid]);
   };
-  const contrato = (cod, cli, valor) => pool.query(
+  const contrato = (cod, cli, valor, sit = "10") => pool.query(
     `INSERT INTO omie_contratos (omie_codigo, numero, omie_cliente, situacao, valor_mensal, dia_faturamento, vigencia_inicio, vigencia_fim, conta_corrente)
-     VALUES ($1, $2, $3, '10', $4, 1, '2025-01-01', '2030-12-31', $5)`, [cod, "AV/" + (cod - BASE), cli, valor, SICREDI]);
+     VALUES ($1, $2, $3, $6, $4, 1, '2025-01-01', '2030-12-31', $5)`, [cod, "AV/" + (cod - BASE), cli, valor, SICREDI, sit]);
 
   const cJf = await condo("Bradesco JF"), cSet = await condo("Setores"), cDois = await condo("Dois serviços");
   const cSem = await condo("Sem preventiva"), cOutro = await condo("Outro prédio"), cSozinho = await condo("Sem contrato");
@@ -89,6 +93,15 @@ async function main() {
   await contrato(CTR.semPlano, CLI.semPlano, 400);
   await contrato(CTR.outro, CLI.outro, 597.5);
 
+  // Suspensos no Omie: um cobrado pelo lote, um pela tela do Omie, um sem nota.
+  const cSusLote = await condo("Suspenso lote"), cSusOmie = await condo("Suspenso Omie"), cSusNada = await condo("Suspenso sem nota");
+  const pSusLote = await plano(cSusLote, "Preventiva"), pSusOmie = await plano(cSusOmie, "Preventiva"), pSusNada = await plano(cSusNada, "Preventiva");
+  await cliente(CLI.susLote, cSusLote, "SUS LOTE"); await cliente(CLI.susOmie, cSusOmie, "SUS OMIE"); await cliente(CLI.susNada, cSusNada, "SUS NADA");
+  await contrato(CTR.susLote, CLI.susLote, 160, "90"); await contrato(CTR.susOmie, CLI.susOmie, 170, "90"); await contrato(CTR.susNada, CLI.susNada, 180, "90");
+  await pool.query(`INSERT INTO omie_faturamento_itens (competencia, omie_contrato, status, valor, nfse_numero) VALUES ($1, $2, 'faturado', 160, '131')`, [comp, CTR.susLote]);
+  await pool.query(`INSERT INTO omie_contrato_notas (omie_nfse, omie_contrato, numero_nfse, competencia, emitida_em, valor, status)
+    VALUES ($1, $1, '132', $2, $3, 170, 'F')`, [CTR.susOmie, comp, `${comp}-02`]);
+
   // ── O lote, sem nenhuma escolha à mão ────────────────────────────────────
   let m = await lote.montar(comp);
   const de = cod => m.itens.find(i => i.omie_codigo === cod);
@@ -106,6 +119,13 @@ async function main() {
   ok("a preventiva coberta não aparece", !sem().includes(pJf) && !sem().includes(pSet) && !sem().includes(pOutro));
   ok("a do prédio que espera escolha não aparece duas vezes", !sem().includes(pBombas) && !sem().includes(pRes));
   ok("o resumo conta os contratos com aviso", m.resumo.com_aviso >= 5);
+  const motivo = pid => m.preventivas_sem_contrato.find(p => p.plano_id === pid)?.motivo || "";
+  ok("sem contrato nenhum: o motivo diz", /Nenhum contrato/.test(motivo(pSozinho)));
+  ok("suspenso depois de cobrado pelo lote: a preventiva não aparece", !sem().includes(pSusLote));
+  ok("e o contrato faturado avisa que está suspenso", de(CTR.susLote)?.estado === "faturado" && /suspenso no Omie/.test(de(CTR.susLote).avisos.find(a => a.tipo === "suspenso")?.texto || ""));
+  ok("suspenso depois da nota pela tela do Omie: a preventiva não aparece", !sem().includes(pSusOmie));
+  ok("suspenso sem nota no mês: aparece com o contrato e a situação", sem().includes(pSusNada) && /AV\/10 suspenso no Omie/.test(motivo(pSusNada)));
+  ok("o aviso suspenso não conta como aviso do lote", !m.itens.filter(i => ["entra", "erro"].includes(i.estado)).some(i => i.avisos.some(a => a.tipo === "suspenso")));
 
   // ── O RPS já faturado: o JF avisa "que já tem nota" ──────────────────────
   await pool.query(`INSERT INTO omie_contrato_notas (omie_nfse, omie_contrato, numero_nfse, competencia, emitida_em, valor, status)

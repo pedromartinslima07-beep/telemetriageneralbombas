@@ -1842,3 +1842,10 @@ ritmo da última hora e, quando a conta é confiável, "dura cerca de X" ou
 "cheia em cerca de X" (`src/services/ritmo.service.js`, campo `ritmo` em
 `GET /cliente/status`). Os outros saem em texto numa faixa no pé da placa.
 [Detalhe](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).
+
+### Lote: contrato suspenso depois de cobrar (03/12/2026)
+
+"Preventivas sem contrato no Omie" não lista mais a preventiva cujo mês já foi
+cobrado (lote ou tela do Omie) e diz o motivo de cada linha. O contrato que
+cobrou e ficou suspenso/encerrado ganha o aviso `suspenso`. Sem migration.
+[Detalhe](../docs/modulos/omie-integracao.md).

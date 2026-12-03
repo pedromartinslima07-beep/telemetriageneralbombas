@@ -202,8 +202,8 @@
         <p class="fl-exp">Têm nota do mês feita direto no Omie. Ficam fora do lote para não sair nota em dobro.</p>
         <table class="fl-tab"><tbody>${noOmie.map(i => `<tr><td>${nome(i)}${contrato(i)}<span class="fl-sub">${esc(i.motivo)}</span>${avisosDe(i)}</td><td class="fl-num">${moeda(i.valor)}</td></tr>`).join("")}</tbody></table></details>` : ""}
       ${semContrato.length ? `<details class="fl-bloco fl-det"><summary class="fl-h">Preventivas sem contrato no Omie (${semContrato.length})</summary>
-        <p class="fl-exp">Preventiva ativa no sistema que nenhum contrato em vigor neste mês paga: o técnico vai e ninguém cobra. Ou o contrato acabou e a preventiva ficou ligada, ou o contrato está no Omie e não foi ligado ao prédio (veja em Contratos).</p>
-        <table class="fl-tab"><tbody>${semContrato.map(p => `<tr><td><button type="button" class="fl-nome" data-fl-predio="${p.condominio_id}">${esc(p.condominio_nome)}</button><span class="fl-sub">${esc(p.titulo)} · preventiva nº ${p.plano_id}</span></td></tr>`).join("")}</tbody></table></details>` : ""}
+        <p class="fl-exp">Preventiva ativa no sistema que nenhum contrato em vigor neste mês paga, e que ainda não foi cobrada no mês: o técnico vai e ninguém cobra. Ou o contrato foi suspenso, encerrado ou venceu e a preventiva ficou ligada, ou o contrato está no Omie e não foi ligado ao prédio (veja em Contratos).</p>
+        <table class="fl-tab"><tbody>${semContrato.map(p => `<tr><td><button type="button" class="fl-nome" data-fl-predio="${p.condominio_id}">${esc(p.condominio_nome)}</button><span class="fl-sub">${esc(p.titulo)} · preventiva nº ${p.plano_id}${p.motivo ? " · " + esc(p.motivo) : ""}</span></td></tr>`).join("")}</tbody></table></details>` : ""}
       <p class="fl-sinc">Copiado do Omie em ${esc(sinc)}${d.sincronizacao?.ultimo_erro ? ` · último erro: ${esc(d.sincronizacao.ultimo_erro)}` : ""}</p>
       ${pe}`;
   }
@@ -323,7 +323,7 @@
       linhas.push([i.condominio_nome || "", i.cliente || "", i.numero || "", num(i.valor), sit(i),
         i.plano_id ? `${i.plano_titulo || "Preventiva"} nº ${i.plano_id}` : "", (i.avisos || []).map(a => a.texto).join(" | ")]);
     }
-    for (const p of d.preventivas_sem_contrato || []) linhas.push([p.condominio_nome, "", "", "", "Preventiva sem contrato no Omie", `${p.titulo} nº ${p.plano_id}`, ""]);
+    for (const p of d.preventivas_sem_contrato || []) linhas.push([p.condominio_nome, "", "", "", "Preventiva sem contrato no Omie", `${p.titulo} nº ${p.plano_id}`, p.motivo || ""]);
     const csv = "﻿" + linhas.map(l => l.map(cel).join(";")).join("\r\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));

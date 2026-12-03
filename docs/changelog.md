@@ -19987,3 +19987,23 @@ Migration **118** (✅ teste e ✅ produção, antes do push). Admin: `admin.js?
   apagada depois).
 
 Ver [WhatsApp e IA](modulos/whatsapp-ia.md#dados-do-condomínio-envio-conferido-fila-e-escalação-03122026-migration-118).
+
+## 2026-12-03 — Lote: preventiva com contrato suspenso depois de cobrar
+
+- Disparado pelo AMARAL FURLAN em "Preventivas sem contrato no Omie" de
+  dezembro: o contrato 2026/00005 está **Suspenso** no Omie (código 90), mas o
+  mês já tinha sido cobrado pelo lote (NFS-e 131, 02/12).
+- `_preventivasSemContrato` (`src/services/omie-lote.service.js`): contrato com
+  nota do mês (item faturado ou nota pela tela do Omie, mesmo sem item) cobre a
+  preventiva; cada preventiva sai com `motivo` (contrato suspenso/encerrado/
+  vencido, ou nenhum contrato).
+- `_avisar`: aviso novo `suspenso` no contrato que cobrou o mês e não está mais
+  em vigor, com a preventiva ativa. Não conta como aviso do lote (o contrato
+  não está para entrar).
+- Tela e CSV do lote mostram o motivo (`admin-faturamento-lote.js?v=11`).
+- Sem migration. Teste `lote-avisos-preventiva` 34/34 (6 novos), `omie-lote`
+  64/64, `omie-contratos` 22/22. `montar()` rodado só em leitura contra
+  produção: dezembro sem nenhuma preventiva na lista e o aviso no 2026/00005;
+  janeiro com o AMARAL FURLAN e "Contrato 2026/00005 suspenso no Omie".
+
+Ver [Integração Omie](modulos/omie-integracao.md).

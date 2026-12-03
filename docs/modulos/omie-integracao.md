@@ -204,6 +204,7 @@ senão, nada, com o motivo (`escolher`, `sem-plano`, `sem-predio`). Em
 | `sem_preventiva` | cobra prédio sem preventiva ativa (ou a escolhida foi desativada) |
 | `escolher` | o prédio tem mais de uma preventiva ativa e ninguém disse qual |
 | `sem_predio` | o contrato não está ligado a prédio |
+| `suspenso` | o contrato **já cobrou o mês** (pelo lote ou pela tela do Omie) e depois ficou suspenso, encerrado ou vencido no Omie, com a preventiva ainda ativa: o próximo mês não entra no lote. Aparece na linha de "Faturados"/"Já faturados pela tela do Omie" (03/12/2026) |
 
 ⚠️ **Aviso não trava.** O sistema nunca decide quem é faturado (decisão de
 20/11): o contrato com aviso continua marcado no lote. O aviso aparece na
@@ -215,6 +216,17 @@ contratos do mesmo prédio desliga o `dobro`.
 preventiva ativa que nenhum contrato em vigor no mês paga (o técnico vai e
 ninguém cobra). O prédio que só espera a escolha não entra aqui, para o mesmo
 problema não aparecer duas vezes.
+
+Desde 03/12/2026:
+- **Mês já cobrado conta como coberto.** O contrato que tem nota do mês (pelo
+  lote ou pela tela do Omie) cobre a preventiva do mês mesmo se foi suspenso
+  depois — o caso Amaral Furlan (contrato 2026/00005: nota 131 em 02/12, depois
+  suspenso no Omie). O sinal não some: vira o aviso `suspenso` na linha do
+  contrato, e no mês seguinte a preventiva entra nesta lista.
+- **Cada linha diz o motivo**, também no CSV: "Contrato X suspenso no Omie",
+  "Contrato X: a vigência acabou em …", "Contrato X encerrado no Omie" ou
+  "Nenhum contrato do Omie ligado ao prédio". Com mais de um contrato no
+  prédio, vale o mais vivo (vencido > suspenso/em elaboração > encerrado).
 
 **A lista do mês no lugar da planilha:** "Baixar a lista do mês", no rodapé do
 lote, gera o CSV (`;`, vírgula decimal, BOM para o Excel): prédio, cliente no

@@ -1150,6 +1150,11 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
   comercial e studios do Bem Moema ligados ao cadastro #7 (o #149 ficou sem
   uso); preventiva nº 91 criada para a Maison Residencial (#125). Lote de
   dezembro: nenhuma preventiva sem contrato, só o aviso JF × RPS ✅
+- [x] Preventiva cobrada no mês e contrato suspenso depois (AMARAL FURLAN,
+  2026/00005, 03/12/2026): sai da lista "sem contrato", vira aviso `suspenso`
+  no contrato; a lista diz o motivo de cada linha ✅ (teste; sem commit)
+- [ ] Ver no Omie por que o 2026/00005 está suspenso: reativar, ou desativar
+  a preventiva nº 57 antes do lote de janeiro
 - [x] ~~Segunda preventiva do Air Club e do Atua~~ — descartado pelo Pedro
   (27/11/2026): um prédio, uma visita, uma preventiva com o escopo de todos os
   contratos. Os dois já estão assim
