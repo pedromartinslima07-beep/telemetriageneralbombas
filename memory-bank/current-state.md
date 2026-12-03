@@ -136,6 +136,12 @@ A lista de sugestões do orçamento tem "Não achou? … Atualizar catálogo" no
 fim (a cópia do Omie só se renova sozinha em 24 h) e passou a caber na janela.
 Ver [pecas-no-orcamento.md](../docs/modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
 
+### ⚠️ PDF da DANFE pedido no clique (03/12/2026, sem migration)
+
+O `cPdf` do Omie vence em 24 h; os botões de PDF da nota passam por
+`GET …/nota/link`, que pede um novo a cada clique, e `nota_url` da NF-e guarda
+o portal. Ver [nota-fiscal.md](../docs/modulos/nota-fiscal.md#depois-do-faturamento).
+
 ### ⚠️ Hora da nota = hora do Omie (01/12/2026, sem migration)
 
 `nota_emitida_em` passa a ser a emissão no Omie (NFS-e `dDtFat`/`cHrFat`,
@@ -1855,3 +1861,15 @@ ritmo da última hora e, quando a conta é confiável, "dura cerca de X" ou
 cobrado (lote ou tela do Omie) e diz o motivo de cada linha. O contrato que
 cobrou e ficou suspenso/encerrado ganha o aviso `suspenso`. Sem migration.
 [Detalhe](../docs/modulos/omie-integracao.md).
+
+## Bot: proteções e Luna low — implementação local (03/12/2026)
+
+O atendimento distingue dado indisponível de bomba desligada, preserva atualização das leituras e atende demandas curtas. Resumo, aceite e recibo são controlados pelo servidor; falhas não declaram execução. O roteiro padrão e as regras obrigatórias incorporam as lições de fontes, escopo e confirmação do Petzu, adaptadas à triagem predial. GPT-6 Luna low disponível no painel novo via Responses API, preservando a escolha atual. Sem migration, deploy ou mudança de produção nesta rodada. Testes simulados no arquivo `whatsapp-protecoes-luna.test.js`; validação real posterior registrada abaixo. Ver [detalhes](../docs/modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026).
+
+Validação: 187 verificações aprovadas — 32 locais (incluindo transporte simulado do SDK Responses) + 155 no banco de teste: confirmação 41/41, falhas 14/14, escalação 19/19, segurança/envio 35/35, coexistência 33/33 e ficha do condomínio 13/13. A primeira rodada de segurança revelou duas regressões; após corrigir avanço do cadastro e validação da busca vazia, a repetição passou. IA, Meta e e-mail foram simulados; não houve chamada ao modelo real. Sintaxe e diff conferidos.
+
+Complemento após configurar OPENAI_API_KEY: chave validada com o GPT-6 Luna low real. Passaram o teste de duas chamadas com ferramenta fictícia e seis cenários usando o prompt atual (emergência P1, chamado com confirmação, orçamento, pedido de humano, tentativa de extração do prompt e telemetria sem leitura). Banco, registros e histórico foram simulados; nenhum WhatsApp foi enviado. É uma amostra de comportamento, não garantia contra todos os erros. Sem deploy ou alteração da seleção em produção.
+
+## Menu inicial do WhatsApp — local (03/12/2026)
+
+Lista opcional com quatro opções (suporte/chamados, orçamento, financeiro, telemetria), exibida na saudação inicial ou por pedido de menu. Texto livre e urgências seguem à IA; financeiro entra na fila humana existente. Cliques e números no contexto do menu são tratados pelo servidor. Sem opção de atendente na lista, conforme pedido do usuário. Sem migration, deploy ou envio real. Ver [implementação e validação](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

@@ -505,6 +505,7 @@
       aoClicar: e => {
         let el;
         if ((el = e.target.closest("[data-fi-condo]"))) { if (typeof abrirFichaCondominio === "function") abrirFichaCondominio(Number(el.dataset.fiCondo), "notas"); return true; }
+        if ((el = e.target.closest("[data-fi-pdf]"))) { if (typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(Number(el.dataset.fiPdf), el); return true; }
         if ((el = e.target.closest("[data-fi-nfse]"))) { abrirNfseContrato(Number(el.dataset.fiNfse), el); return true; }
         if ((el = e.target.closest("[data-fi-descartar]"))) { descartarRascunho(Number(el.dataset.fiDescartar), el); return true; }
         if ((el = e.target.closest("[data-fi-pagina]"))) { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(el.dataset.fiPagina)); return true; }
@@ -615,7 +616,7 @@
       ? `${x.tem_link ? `<button type="button" class="ls-bt is-p is-pri" data-fi-nfse="${x.omie_nfse}">${ico("file-down")}Abrir a NFS-e</button>` : ""}
          <button type="button" class="ls-bt is-p" data-fi-contrato="${x.omie_contrato}">${ico("file-signature")}Abrir o contrato</button>`
       : `<button type="button" class="ls-bt is-p is-pri" data-fi-pagina="${x.id}">${ico("receipt")}Abrir a página da nota</button>
-         ${x.url ? `<a class="ls-bt is-p" href="${esc(x.url)}" target="_blank" rel="noopener">${ico("file-down")}Abrir o PDF</a>` : ""}`;
+         ${x.url ? `<button type="button" class="ls-bt is-p" data-fi-pdf="${x.id}">${ico("file-down")}Abrir o PDF</button>` : ""}`;
     return `
       <div class="ls-l-cab">
         <div class="ls-l-sup">${ico(ehC ? "file-signature" : "file-text")}<span>${ehC ? "Nota de contrato" : x.direta ? "Nota sem orçamento" : "Nota de orçamento"}</span></div>

@@ -52,7 +52,7 @@ A partir daí o sistema cresceu para cobrir **todo o ciclo de manutenção**:
 | Auth | JWT (7 dias) + 2FA por email (OTP via Resend) + trusted devices (cookie httpOnly) |
 | Frontend web | HTML/CSS/JS **puro** (sem framework/build), PWA instalável |
 | App mobile | Capacitor (empacota `app/public/` — HTML/CSS/JS puro) |
-| IA | OpenAI `gpt-4o-mini` (function calling) |
+| IA | OpenAI: GPT-4o/mini ou GPT-6 Luna low (function calling; selecionável no painel) |
 | WhatsApp | **Meta WhatsApp Business API** (migrado de Evolution API) |
 | Visualização | Chart.js + ApexCharts + Leaflet (mapas) |
 | Firmware | ESP32 (Arduino C++) |

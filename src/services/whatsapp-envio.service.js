@@ -41,9 +41,20 @@ function motivoFalha(r) {
  */
 async function enviarEGravar(conversaId, telefone, texto, phoneNumberId = null) {
   const { enviarMensagem } = require("./evolution.service");
+  return _enviarEGravar(conversaId, texto, () => enviarMensagem(telefone, texto, phoneNumberId));
+}
+
+// A central e o histórico recebem uma transcrição legível das opções. O
+// formato entregue ao WhatsApp é interativo; o recibo usa a mesma trilha.
+async function enviarInterativoEGravar(conversaId, telefone, interactive, transcricao, phoneNumberId = null) {
+  const { enviarInterativo } = require("./evolution.service");
+  return _enviarEGravar(conversaId, transcricao, () => enviarInterativo(telefone, interactive, phoneNumberId));
+}
+
+async function _enviarEGravar(conversaId, texto, enviar) {
   let r;
   try {
-    r = await enviarMensagem(telefone, texto, phoneNumberId);
+    r = await enviar();
   } catch (err) {
     r = { ok: false, excecao: err.message };
   }
@@ -59,7 +70,9 @@ async function enviarEGravar(conversaId, telefone, texto, phoneNumberId = null) 
     [conversaId, texto, wamid, ok ? "enviada" : "falhou", erro]
   );
   if (!ok) console.warn(`[whatsapp] envio falhou na conversa ${conversaId}: ${erro}`);
-  return { ok, erro, mensagem: ins.rows[0] || null };
+  const { codigo } = _lerResposta(r);
+  return { ok, erro, mensagem: ins.rows[0] || null,
+    podeTentarTexto: !ok && r?.http === 400 && [100, 131008, 131009, 131051].includes(Number(codigo)) };
 }
 
 // Status que a Meta manda pelo webhook (value.statuses[]). Só avança
@@ -84,4 +97,4 @@ async function registrarStatus({ id, status, erro }) {
   return r.rowCount;
 }
 
-module.exports = { enviarEGravar, registrarStatus, motivoFalha, MSG_FORA_DA_JANELA };
+module.exports = { enviarEGravar, enviarInterativoEGravar, registrarStatus, motivoFalha, MSG_FORA_DA_JANELA };

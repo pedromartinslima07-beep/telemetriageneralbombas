@@ -384,7 +384,9 @@ não tem condomínio não tem login, e a resposta dele continua vindo por fora.
   cláusula. Linha de peça e linha de conserto são ambas NULL ali.
 - `orcamentos.nota_tipo` (`nfse` | `nfe`), `nota_status` (`processando` |
   `emitida` | `erro` | `cancelada`), `nota_numero`, `nota_url` (consulta
-  pública), `nota_valor`, `nota_erro`, `nota_solicitada_em`,
+  pública: NFS-e = `cUrlNfse` da prefeitura; NF-e = `cLinkPortal` desde
+  03/12/2026 — antes era o `cPdf`, que vence em 24 h e nunca deve ser
+  servido gravado), `nota_valor`, `nota_erro`, `nota_solicitada_em`,
   `nota_emitida_em`, `nota_emitida_por` (FK `usuarios`, **SET NULL**, regra
   de autoria da 073), `omie_os_codigo` (nCodOS). É uma nota por orçamento, e
   por isso as colunas moram na linha do orçamento.
@@ -1361,3 +1363,11 @@ Sem alterações de schema, migration ou dados: só a query do
 `GET /planos-manutencao/meu-roteiro` mudou (a janela de
 `planos.roteiro_antecedencia_dias` para no fim do mês). Ver
 [app-mobile.md](modulos/app-mobile.md#o-roteiro-não-mostra-o-mês-que-vem-24112026).
+
+## Pendência do bot: resumo e validade (03/12/2026, sem migration)
+
+A coluna existente `conversas_whatsapp.pendente_acao` (JSONB) passa a guardar `{ tipo, params, resumo, criada_em }` nas novas propostas de chamado P2–P4 e orçamento. `resumo` é a pergunta gerada pelo servidor e `criada_em` é epoch em milissegundos; servem para vincular o aceite ao último resumo enviado e reapresentá-lo após 2 horas. Pendências anteriores continuam compatíveis. Nenhuma tabela, coluna ou dado de produção foi alterado. A whitelist de `configuracoes` passa a aceitar `ia.modelo = gpt-6-luna`; o esforço low é fixo nesse adaptador, sem nova chave. Ver [fluxo do atendimento](modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026).
+
+## Menu do WhatsApp (03/12/2026, sem migration)
+
+O menu usa as tabelas existentes. Sua saída é gravada em `mensagens_whatsapp` como `tipo = text`, com transcrição das quatro opções e o recibo real da tentativa de envio interativo. A escolha recebida é normalizada para texto canônico. A última saída aceita determina quando um número isolado pode ser interpretado como opção; não há nova coluna de estado. Financeiro usa `aguardando_atendente` e `estado_conversa = escalado`, limpando a ação pendente ao transferir. Nenhuma estrutura ou configuração de produção foi alterada. Ver [menu inicial](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

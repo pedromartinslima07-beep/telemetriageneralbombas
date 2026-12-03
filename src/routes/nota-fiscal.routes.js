@@ -144,6 +144,14 @@ router.get("/orcamentos/avulsos/:id/nota/boletos/:titulo/link", authRequired, ge
   catch (err) { return _falha(res, "GET nota/boletos/link", err); }
 });
 
+// O PDF da nota (ObterNfe, só leitura no Omie). O link do Omie vence em 24 h,
+// então é lido no clique em vez de servir o gravado.
+router.get("/orcamentos/avulsos/:id/nota/link", authRequired, gestaoOnly, async (req, res) => {
+  const id = _id(req, res); if (!id) return;
+  try { return res.json(await nota.linkPdf(id)); }
+  catch (err) { return _falha(res, "GET nota/link", err); }
+});
+
 // ?historico=1 é o modo do EDITOR DE ITENS do orçamento (peças no orçamento,
 // fase A, 20/11/2026): cada produto vem com `ultima_vez` (o preço que a
 // General cobrou num orçamento aprovado), o produto lembrado para o texto

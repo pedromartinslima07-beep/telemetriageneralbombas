@@ -1359,3 +1359,17 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [ ] Publicar o app ("Verifique se todos os requisitos…" no painel).
 - [ ] **Número da General Bombas conectado em coexistência** pela janela do cadastro incorporado (nunca pela Etapa 2), no WhatsApp Business 2.24.17+, com sincronização confirmada nas 24 h.
 - [ ] Primeiro cliente de fora conectado pelo cadastro incorporado.
+
+## Bot: proteções e Luna low (03/12/2026)
+
+- [x] Implementação local de demandas curtas, dados com atualização, confirmação e recibo pelo servidor, regras obrigatórias e suporte ao `gpt-6-luna` low. Ver [fluxo](../docs/modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026).
+- [x] Conferir as regressões: 32/32 locais + 155/155 no banco de teste (IA, Meta e e-mail simulados).
+- [ ] Publicar a alteração.
+- [x] Validar chave e GPT-6 Luna low real: ciclo de ferramenta e seis cenários fictícios com o prompt atual, sem WhatsApp nem banco reais.
+- [ ] Usuário selecionar GPT-6 Luna no painel após publicar e conferir a chave no serviço. Sem troca automática de modelo nesta sessão.
+
+## Menu do WhatsApp (03/12/2026)
+
+- [x] Implementar lista clicável opcional com quatro opções, texto livre, prioridade da urgência, encaminhamento financeiro e leitura dos cliques.
+- [x] Preservar confirmações, pausas, histórico e recibos. Sem opção “falar com atendente”, por decisão do usuário.
+- [ ] Publicar e conferir lista no WhatsApp real. Nenhum envio a contato real foi feito nesta rodada. Ver [fluxo](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

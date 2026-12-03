@@ -14933,7 +14933,7 @@ function _avNotaRailHtml(o) {
       ${st === "erro" && o.nota_erro ? `<br><span class="av-nota-erro">${_waEscaparHtml(o.nota_erro)}</span>` : ""}
     </div>
     <button class="btn btn-sm" data-av-action="nota-emitir">Abrir a nota</button>
-    ${o.nota_url ? `<a class="btn btn-sm" href="${_waEscaparHtml(o.nota_url)}" target="_blank" rel="noopener">Ver nota</a>` : ""}
+    ${o.nota_url ? `<button class="btn btn-sm" data-av-action="nota-pdf">Ver nota</button>` : ""}
     ${st === "processando" || st === "emitida" ? `<button class="btn btn-sm" data-av-action="nota-atualizar">Atualizar</button>` : ""}
     ${_avBoletoRailHtml(o)}`;
 }
@@ -15323,6 +15323,7 @@ async function _avAcao(acao, opts = {}) {
   if (acao === "enviar-email") { _avAbrirEnvioEmail(); return; }
   if (acao === "nota-emitir") { _avAbrirNota(); return; }
   if (acao === "cobrado-marcar" || acao === "cobrado-desfazer") { _avCobradoFora(sel, acao === "cobrado-marcar"); return; }
+  if (acao === "nota-pdf") { if (_avSelecionado?.id && typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(_avSelecionado.id, null); return; }
   if (acao === "nota-atualizar") { _avAtualizarNota(); return; }
   if (acao === "boleto-gerar") { _avGerarBoletos(); return; }
 

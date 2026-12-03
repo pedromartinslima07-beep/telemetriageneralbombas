@@ -90,6 +90,10 @@ async function enviarMensagem(telefone, texto, phoneNumberId = null) {
   return _postar({ messaging_product: "whatsapp", to: telefone, type: "text", text: { body: texto } }, phoneNumberId);
 }
 
+async function enviarInterativo(telefone, interactive, phoneNumberId = null) {
+  return _postar({ messaging_product: "whatsapp", to: telefone, type: "interactive", interactive }, phoneNumberId);
+}
+
 // Mensagem por MODELO aprovado na Meta. ⚠️ É o único jeito de falar com quem
 // não mandou mensagem ao número nas últimas 24h: texto livre fora dessa janela
 // a Meta recusa (erro 131047). `parametros` preenchem {{1}}, {{2}}… do corpo,
@@ -148,4 +152,4 @@ async function checarStatusConexao() {
   }
 }
 
-module.exports = { enviarMensagem, enviarTemplate, checarStatusConexao, numeroPadrao, graph, GRAPH_VERSAO, _credenciais };
+module.exports = { enviarMensagem, enviarInterativo, enviarTemplate, checarStatusConexao, numeroPadrao, graph, GRAPH_VERSAO, _credenciais };

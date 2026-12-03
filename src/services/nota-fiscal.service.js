@@ -1204,6 +1204,33 @@ async function linkBoleto(orcId, omieTitulo) {
   return { link: b.cLinkBoleto };
 }
 
+// O PDF da nota, lido na hora do clique (03/12/2026). O `cPdf` do ObterNfe é
+// um atalho click.omie.com que redireciona para o cdn.omie.com.br com
+// assinatura da AWS de 24 h (Expires = agora + 86400, medido em 03/12). Até
+// aqui o sistema gravava esse atalho em `nota_url` e servia direto: no dia
+// seguinte o botão "DANFE (PDF)" caía na tela "Você não tem permissão para
+// acessar essa URL" do Omie. Cada ObterNfe gera um atalho novo.
+//
+// `nota_url` da NF-e passa a guardar o `cLinkPortal` (a página pública da
+// nota, que o próprio Omie manda ao cliente) — é o que vai no e-mail de
+// cobrança. A NFS-e não muda: o `cUrlNfse` é o link da prefeitura.
+async function linkPdf(orcId) {
+  const { orc } = await _carregar(orcId);
+  if (orc.nota_tipo !== "nfe") {
+    if (!orc.nota_url) throw new NotaErro(404, "Esta nota ainda não tem link.");
+    return { link: orc.nota_url };
+  }
+  if (!orc.omie_nf_codigo) throw new NotaErro(404, "A DANFE ainda não saiu — use o Atualizar.");
+  const docs = await omie.documentosNfe(Number(orc.omie_nf_codigo));
+  const link = docs.cPdf || docs.cLinkPortal || null;
+  if (!link) throw new NotaErro(404, "O Omie não devolveu o PDF desta nota.");
+  if (docs.cLinkPortal && docs.cLinkPortal !== orc.nota_url) {
+    await pool.query(`UPDATE orcamentos SET nota_url = $2 WHERE id = $1`, [orc.id, docs.cLinkPortal])
+      .catch(e => console.error(`[nota] orcamento=${orc.id} não regravou o link do portal: ${e.message}`));
+  }
+  return { link };
+}
+
 // Data e hora do Omie ("30/11/2026", "16:25:40") → ISO com o fuso de São
 // Paulo (o Omie responde no horário de Brasília). null se faltar ou não casar.
 function _quandoOmie(data, hora) {
@@ -1242,7 +1269,8 @@ async function _lerDanfe(orc) {
   if (nfCodigo) {
     try {
       const docs = await omie.documentosNfe(Number(nfCodigo));
-      url = docs.cPdf || docs.cLinkPortal || null;
+      // O portal, não o cPdf: o cPdf vence em 24 h (ver linkPdf).
+      url = docs.cLinkPortal || null;
       if (String(docs.cCodStatus) === "0" && numero) status = "emitida";
     } catch (e) {
       // Sem os documentos ainda: a nota existe mas a SEFAZ não devolveu. Fica
@@ -1277,6 +1305,7 @@ module.exports = {
   atualizar,
   gerarBoletos,
   linkBoleto,
+  linkPdf,
   BANCOS,
   _conferir,
   _separarEndereco,

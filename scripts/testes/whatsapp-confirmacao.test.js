@@ -17,6 +17,11 @@
 // Meta: os caminhos testados não chamam a IA, e sem WHATSAPP_ACCESS_TOKEN o
 // envio só avisa no log.
 require("dotenv").config();
+// A chave local pode existir agora: este ensaio continua sem IA/Meta reais.
+process.env.OPENAI_API_KEY = "";
+const metaFalsa = require("../../src/services/evolution.service");
+metaFalsa.enviarMensagem = async () => ({ ok: true, http: 200 });
+metaFalsa.enviarInterativo = async () => ({ ok: true, http: 200 });
 
 // E-mail de escalação FALSO aqui (03/12/2026): nada sai para a caixa da equipe.
 const emailsEscalacao = [];

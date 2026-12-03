@@ -198,7 +198,7 @@ function _nfpRender() {
       <button class="btn btnAccent" type="button" data-nfp="emitir"${podeEmitir ? "" : " disabled"}>${_nfpOcupado === "emitindo" ? "Emitindo…" : (st === "erro" ? "Tentar de novo" : rotEmitir)}</button>`;
   } else {
     acoes = `
-      ${n.nota_url ? `<a class="btn" href="${_nfpEsc(n.nota_url)}" target="_blank" rel="noopener">${nfe ? "DANFE (PDF)" : "Ver a NFS-e"}</a>` : ""}
+      ${n.nota_url || (nfe && st === "emitida") ? `<button class="btn" type="button" data-nfp="pdf">${nfe ? "DANFE (PDF)" : "Ver a NFS-e"}</button>` : ""}
       ${st === "processando" || st === "emitida" ? `<button class="btn" type="button" data-nfp="atualizar">Atualizar</button>` : ""}`;
   }
 
@@ -920,6 +920,23 @@ async function _nfpGerarBoletos() {
   await _nfpCarregar();
 }
 
+// O PDF da nota do orçamento. O link do Omie vence em 24 h (ver linkPdf em
+// nota-fiscal.service.js), então o servidor o pede ao Omie a cada clique. A
+// janela abre já no clique (senão o bloqueador de pop-up segura) e recebe o
+// endereço quando o servidor responde. Usado também pelo Financeiro e pelo
+// trilho do orçamento (admin.js).
+async function _nfpAbrirPdf(orcId, el) {
+  const w = window.open("", "_blank");
+  if (el) el.disabled = true;
+  try {
+    const r = await fetch(`/admin/orcamentos/avulsos/${orcId}/nota/link`, { headers: authHeaders() });
+    const j = await lerRespostaJson(r, "PDF da nota");
+    if (!r.ok) throw new Error(j.error || "Não consegui o PDF da nota");
+    if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
+  } catch (e) { if (w) w.close(); alert(e.message); }
+  finally { if (el) el.disabled = false; }
+}
+
 async function _nfpAbrirBoleto(titulo, el) {
   const w = window.open("", "_blank");
   if (el) el.disabled = true;
@@ -1075,6 +1092,7 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (a === "excluir") _nfpExcluirDireta();
       else if (a === "novo-cancelar") { _nfpNovo = null; _nfpRender(); }
       else if (a === "atualizar") _nfpAtualizar();
+      else if (a === "pdf") _nfpAbrirPdf(_nfpId, el);
       else if (a === "boletos") _nfpGerarBoletos();
       else if (a === "impostos") _nfpConferir();
       else if (a === "catalogo") _nfpCatalogo(el);

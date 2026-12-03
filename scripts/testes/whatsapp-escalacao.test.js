@@ -106,8 +106,8 @@ const escala = () => ({ choices: [{ finish_reason: "tool_calls", message: { role
     let cs = await conversas();
     const cid = cs[0]?.id;
     ok("a IA escalou (aguardando atendente)", cs.length === 1 && cs[0].aguardando_atendente === true);
-    ok("a despedida da IA é enviada ao cliente", enviados.at(-1)?.texto === "Vou passar você para um atendente agora.");
-    ok("a despedida fica gravada na conversa", (await msgs(cid)).at(-1)?.conteudo === "Vou passar você para um atendente agora.");
+    ok("a despedida confirmada pelo servidor é enviada ao cliente", /encaminhar você para um de nossos atendentes/.test(enviados.at(-1)?.texto || ""));
+    ok("a despedida fica gravada na conversa", (await msgs(cid)).at(-1)?.conteudo === enviados.at(-1)?.texto);
 
     // 2. O cliente responde depois da escalação: mesma conversa, IA quieta.
     f = clienteFalso(() => texto("NÃO DEVIA RESPONDER"));

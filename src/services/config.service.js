@@ -22,7 +22,7 @@ async function _garantirCache() {
 // Whitelist das chaves editáveis e seus tipos (validação do PATCH)
 const CHAVES = {
   "ia.enabled":                  { tipo: "boolean" },
-  "ia.modelo":                   { tipo: "enum", opcoes: ["gpt-4o-mini", "gpt-4o"] },
+  "ia.modelo":                   { tipo: "enum", opcoes: ["gpt-4o-mini", "gpt-4o", "gpt-6-luna"] },
   "ia.system_prompt":            { tipo: "string", maxLen: 16000 },
   "alertas.email_destinatario":  { tipo: "string", maxLen: 500 }, // múltiplos emails separados por vírgula
   "jobs.offline_intervalo_min":  { tipo: "int", min: 1, max: 60 },

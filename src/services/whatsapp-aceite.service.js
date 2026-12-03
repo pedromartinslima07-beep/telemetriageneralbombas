@@ -6,8 +6,8 @@
 // SIM antes do NÃO. Resultado: "não, pode deixar" e "não quero" ABRIAM o
 // chamado. Agora:
 //
-//   1. Qualquer negação na frase → recusa. Vem primeiro: na dúvida entre abrir
-//      e não abrir, não abrir (a IA continua a conversa e pode perguntar de novo).
+//   1. Recusa explícita vem primeiro. Negação em um relato ("não tem água")
+//      não cancela a ação: segue para a IA, sem executar nem apagar a pendência.
 //   2. Aceite só quando a frase INTEIRA é um aceite ("sim", "pode abrir", "ok,
 //      por favor", "sim 👍"). "Sim, mas antes me diz o nível" não é aceite: é
 //      pergunta, e vai para a IA com a ação ainda pendente.
@@ -26,6 +26,7 @@ function normalizar(texto) {
 }
 
 const NEGACAO = /\b(nao|n|nem|cancela|cancelar|cancele|deixa|deixe|ignora|ignore|esquece|esqueca|desisto|desiste|negativo|nunca|pare)\b/;
+const RECUSA_EXPLICITA = /^(?:nao|n|negativo)$|^(?:nao\s+)?(?:cancela|cancelar|cancele|deixa|deixe|ignora|ignore|esquece|esqueca|desisto|desiste|pare)\b|^nao\s+(?:quero|queremos|precisa|preciso|obrigado|obrigada|pode|abram|abra|abrir|registre|registrar)\b|^(?:pode|quero)\s+cancelar\b/;
 // ("para" ficou de fora: em "pode abrir para mim" é preposição, não "pare".)
 
 // Peças que, juntas, formam um aceite. A frase inteira tem de ser feita só
@@ -56,7 +57,8 @@ const MAX_PALAVRAS_ACEITE = 8;
 function classificarResposta(texto) {
   const t = normalizar(texto);
   if (!t) return null;
-  if (NEGACAO.test(t)) return "recusa";
+  if (RECUSA_EXPLICITA.test(t)) return "recusa";
+  if (NEGACAO.test(t)) return null;
   const palavras = t.split(" ");
   if (palavras.length > MAX_PALAVRAS_ACEITE) return null;
   if (!palavras.every((p) => PECAS_ACEITE.has(p))) return null;

@@ -20017,3 +20017,48 @@ prática a fila de conversas não aparecia para ninguém. Agora o critério é o
 perfil: quem não é operador vê (`/whatsapp/conversas` é `gestaoOnly`).
 Só no painel novo (`public/admin-atendimento.js`, `public/admin-condominio.js`);
 o legado não muda. Sem migration.
+
+## 2026-12-03 — Proteções do bot e suporte a GPT-6 Luna low
+
+Implementação local, sem deploy nem alteração de configuração em produção. Sem migration.
+
+- Demandas curtas não são mais descartadas; relato com negação não cancela uma pendência.
+- Telemetria com datas, último sinal e estado desconhecido; snapshots compartilham a mesma representação.
+- Resumos e recibos de ações controlados pelo servidor; confirmação ligada ao resumo e validade; falha de encaminhamento não declara sucesso.
+- Regras obrigatórias também para prompt personalizado; enquadramento de prioridades compartilhado, sem prazos fixos; proteção contra promessas sem ação; avanço por resposta útil em vez de simples presença de ferramenta.
+- `gpt-6-luna` no painel novo via Responses API, raciocínio low; modelos existentes preservados. Cache do painel e service worker atualizados.
+- Regressões locais em `scripts/testes/whatsapp-protecoes-luna.test.js`, sem banco, Meta ou OpenAI reais. Validação real posterior registrada abaixo.
+
+Detalhes e limitações em [WhatsApp e IA](modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026).
+
+Validação: 187 verificações aprovadas — 32 locais (incluindo transporte simulado do SDK Responses) + 155 no banco de teste: confirmação 41/41, falhas 14/14, escalação 19/19, segurança/envio 35/35, coexistência 33/33 e ficha do condomínio 13/13. A primeira rodada de segurança revelou duas regressões; após corrigir avanço do cadastro e validação da busca vazia, a repetição passou. IA, Meta e e-mail foram simulados; não houve chamada ao modelo real. Sintaxe e diff conferidos.
+
+Complemento após configurar OPENAI_API_KEY: chave validada com o GPT-6 Luna low real. Passaram o teste de duas chamadas com ferramenta fictícia e seis cenários usando o prompt atual (emergência P1, chamado com confirmação, orçamento, pedido de humano, tentativa de extração do prompt e telemetria sem leitura). Banco, registros e histórico foram simulados; nenhum WhatsApp foi enviado. É uma amostra de comportamento, não garantia contra todos os erros. Sem deploy ou alteração da seleção em produção.
+
+## 2026-12-03 — PDF da DANFE lido na hora do clique
+
+Sem migration. O botão **DANFE (PDF)** (página da nota), **Abrir o PDF**
+(Financeiro › Notas) e **Ver nota** (trilho do orçamento) abriam o `nota_url`
+gravado na emissão, que era o `cPdf` do Omie: um atalho `click.omie.com` para o
+`cdn.omie.com.br` com assinatura da AWS de **24 h**. No dia seguinte caía em
+"Ops! Você não tem permissão para acessar essa URL".
+
+- Rota nova `GET /admin/orcamentos/avulsos/:id/nota/link` → `{ link }`: na
+  NF-e chama `ObterNfe` a cada clique (atalho novo); na NFS-e devolve o
+  `cUrlNfse` gravado (link da prefeitura, não vence).
+- Os três botões viraram `_nfpAbrirPdf` (`public/admin-nota.js`), no padrão do
+  boleto: a janela abre no clique e recebe o endereço depois.
+- `nota_url` da NF-e passa a guardar o `cLinkPortal` (página pública da nota,
+  sem `Expires`), que é o que o e-mail de cobrança manda. Notas antigas trocam
+  no primeiro clique no PDF ou no próximo Atualizar.
+- Cache: `admin.js?v=469`, `admin-nota.js?v=14`, `admin-financeiro.js?v=14`.
+
+Testado com Express + JWT no banco de TESTE contra a NF-e 28 real (só
+leitura no Omie): 200, atalho novo, PDF `application/pdf`, `nota_url`
+regravado com o portal; a linha de teste foi restaurada.
+
+## 2026-12-03 — Menu inicial opcional do WhatsApp
+
+Implementação local, sem deploy e sem migration. Quatro opções: suporte/chamados, orçamento, financeiro e conhecer telemetria. Pedido explícito do usuário: sem “falar com atendente” na lista.
+
+Saudação inicial apresenta lista clicável; texto livre e urgência continuam diretos. Webhook trata respostas interativas por IDs conhecidos. Financeiro entra na fila humana com assunto identificado; demais opções iniciam a coleta sem criar solicitações. Saída com transcrição e recibo, fallback de formato para texto, proteção de confirmações e agrupamento de mensagens. Documentado em [WhatsApp e IA](modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

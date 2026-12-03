@@ -558,7 +558,16 @@ Client-107 "NF não cadastrada para o pedido", que é **processando**, não erro
 Com a nota: número em `ide.nNF`, `ide.dCan` preenchido = cancelada,
 `ide.cDeneg S` = denegada (erro). O PDF vem de `ObterNfe`
 (`/produtos/dfedocs/`, campo `cPdf`), e `cCodStatus "0"` ("Documentos
-gerados com sucesso") é o que marca **emitida**. O código da NF fica em
+gerados com sucesso") é o que marca **emitida**.
+
+⚠️ **O `cPdf` vence em 24 h.** É um atalho `click.omie.com` que redireciona
+para o `cdn.omie.com.br` com assinatura da AWS (`Expires` = agora + 86400,
+medido em 03/12/2026). Até 03/12 o sistema gravava esse atalho e o botão
+**DANFE (PDF)** caía, no dia seguinte, na tela "Você não tem permissão para
+acessar essa URL". Agora `nota_url` guarda o `cLinkPortal` (página pública,
+sem prazo na URL — é o que vai no e-mail de cobrança) e o PDF é pedido de novo
+a cada clique por `GET …/nota/link` (`linkPdf` em
+`src/services/nota-fiscal.service.js`). **Não servir `cPdf` gravado.** O código da NF fica em
 `orcamentos.omie_nf_codigo`. Lido em 18/11/2026 contra o pedido 879 → NF 794.
 
 ⚠️ **`FaturarOS` mora em `/servicos/osp/`, não em `/servicos/os/`.** Quem

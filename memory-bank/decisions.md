@@ -1918,3 +1918,18 @@ número, situação, PDF, boletos e histórico na mesma página.
   uma linha de 390 a 420, pedido de 10/09). Cinco itens + botão + conta não
   cabem em 390 sem trocar palavra por ícone, que a calibragem de 28/08 proíbe.
   Aprovado pelo Pedro no mesmo dia, vendo a tela: "Está bom assim".
+
+## Proteções do bot e Luna low (03/12/2026)
+
+- A seleção de modelo continua sendo do usuário pelo painel. Luna usa Responses porque function calling em low exige esse protocolo; GPT-4o/mini continuam compatíveis. Não alterar automaticamente o modelo salvo nem o prompt personalizado.
+- Regras obrigatórias são acrescentadas pelo servidor, inclusive com prompt personalizado, para não depender de restaurar o roteiro no painel. Recibos e resumos são do servidor; nenhuma nova chamada ao modelo pode apagar ou inventar uma ação já tentada.
+- O aceite tem referência ao resumo, com validade no JSON existente, sem migration. Compatibilidade preservada para pendências antigas.
+- O Petzu inspira fontes, escopo e execução verificável; suas regras de reservas, preços e marcadores textuais não são transferidas para triagem predial.
+- Trabalho nesta sessão é local; produção não foi consultada nem alterada. Ver [fluxo](../docs/modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026).
+
+## Menu do WhatsApp (03/12/2026)
+
+- O menu é opcional e serve para identificar o assunto. Surge na saudação inicial ou por pedido expresso; uma demanda já descrita segue ao atendimento sem pedir que escolha opção.
+- Exatamente quatro opções. O usuário pediu explicitamente retirar “falar com atendente” da lista. Isso não revoga atendimento humano pedido por texto nem encaminhamentos necessários.
+- Financeiro usa a fila humana existente, com assunto no histórico e no aviso, sem inventar integração de boleto ou saldo.
+- Usar lista nativa e reconhecer IDs do servidor; transcrição em texto permite compatibilidade com a central atual, sem schema novo. Números são opções somente no contexto do menu; confirmar e avaliar mantêm seus fluxos próprios. Ver [menu inicial](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

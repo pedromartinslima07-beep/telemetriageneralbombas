@@ -46,10 +46,7 @@ A IA **não responde** se:
 - `aguardando_avaliacao = true` → captura a nota 1–4 e encerra.
 - Sessão expirada (> `whatsapp.sessao_timeout_horas`, default 8h) → abre nova
   conversa, IA recomeça do zero.
-- Mensagem de **uma palavra só** ("ok", "obrigado") — exceto saudação ("oi",
-  "olá") — **e** fora de uma confirmação pendente. ⚠️ Esse filtro roda DEPOIS
-  da confirmação: até 24/11/2026 rodava antes, e "Sim" sozinho, a resposta mais
-  comum a "Posso abrir o chamado?", era descartado sem resposta.
+- Encerramento conhecido ("ok", "obrigado") fora de confirmação pendente. Demandas de uma palavra como "urgente" e "socorro" recebem atendimento; ver as proteções de 03/12 abaixo.
 
 A IA recebe as **20 últimas** mensagens da conversa, em ordem. Até 24/11/2026
 eram as 20 primeiras (`ORDER BY ASC LIMIT 20`): da 21ª em diante ela respondia
@@ -69,7 +66,7 @@ falhou`).
 
 ## Função da IA (`ia.service.js`)
 
-OpenAI `gpt-4o-mini` com **function calling**. Tools disponíveis (entre outras):
+OpenAI com **function calling**: `gpt-4o-mini`/`gpt-4o` ou `gpt-6-luna` com raciocínio low (Responses API). Tools disponíveis (entre outras):
 - `buscar_telemetria(condominio_id)`
 - `abrir_chamado({ titulo, descricao, prioridade(p1-p4), categoria })`
 - `buscar_chamados_abertos(condominio_id)`
@@ -387,3 +384,35 @@ antigo em `public/legado/` não ganha a tela), só admin master. Código em
 
 Código migrado de Evolution API para **Meta Business API** — pronto, **pendente
 configuração** das credenciais Meta. Ver [`../../memory-bank/active-work.md`](../../memory-bank/active-work.md).
+
+## Proteções do atendimento e GPT-6 Luna low (03/12/2026)
+
+Implementado localmente; sem deploy ou mudança da configuração de produção nesta rodada. Sem migration.
+
+- O painel novo oferece `gpt-6-luna`. Selecioná-lo usa Responses API com `reasoning.effort: low`, teto de 3.000 tokens de saída (inclui raciocínio), `store: false`, ferramentas sequenciais e preservação dos itens de raciocínio cifrados entre chamadas. GPT-4o/mini permanecem em Chat Completions; a seleção salva não muda automaticamente. Adaptador: `src/services/ia-modelo.service.js`. Conforme [modelo](https://developers.openai.com/api/docs/models/gpt-6-luna) e [function calling](https://developers.openai.com/api/docs/guides/function-calling). As ferramentas assistivas de resumir/sugerir e a análise de alertas mantêm seus modelos anteriores.
+- Mensagens de uma palavra são atendidas, inclusive “socorro”, “urgente”, “vazamento” e “sim” fora de confirmação. Só encerramentos conhecidos (ok, obrigado, valeu, tchau e 👍) podem ser ignorados fora de uma pendência e quando não há demanda anterior ainda sem resposta no agrupamento.
+- Telemetria traz data da leitura, último sinal e sinal recente conforme `OFFLINE_MINUTES`. Sem leitura, bomba é desconhecida; sem sinal recente, não se garante a situação atual. O último sinal pode ser recente mesmo quando a leitura gravada é antiga por ausência de mudança. A mesma representação entra nos snapshots dos chamados.
+- Regras obrigatórias de acesso, fontes, segurança técnica, escopo e execução acompanham inclusive prompts personalizados. Dados de cadastro e operação são serializados como JSON. O roteiro padrão usa o enquadramento de `prioridade.service.js`, sem duplicar prazos de SLA.
+- A ferramenta prepara o resumo de P2–P4 ou orçamento antes de qualquer pedido de aceite. O servidor escreve a pergunta e a confirmação; o modelo não precisa de uma chamada extra depois da escrita. P1 continua imediato. Falha de operação não vira sucesso nem progresso. IDs do servidor continuam prevalecendo, e argumentos são validados antes de executar.
+- Novas pendências incluem `resumo` e `criada_em` no JSON existente. O aceite deve responder ao último resumo enviado com sucesso; após 2 h ou pergunta intermediária, o resumo é reapresentado. Pendências antigas sem esses campos seguem o fluxo anterior. “Não tem água” é relato e não cancela a pendência; recusa explícita continua cancelando. Falha ao executar o aceite recebe aviso explícito; chamado já existente recebe seu protocolo.
+- Promessa de consultar a equipe sem ferramenta, alegação de registro sem execução ou pedido de confirmação sem preparar ação são substituídos por encaminhamento efetivo; se ele falhar, o cliente recebe falha explícita e o telefone de urgência. Só a execução bem-sucedida marca `escalou`.
+- O anti-loop usa falhas e repetição da última resposta, sem contar automaticamente toda pergunta de coleta como falta de avanço. É uma heurística; não prova resolução. Respostas interrompidas são recusadas nos dois protocolos.
+
+Testes locais sem serviços externos: `node --test scripts/testes/whatsapp-protecoes-luna.test.js`. As suítes anteriores com banco são executadas separadamente no banco de teste. Na rodada inicial não havia chave local; a validação real posterior está registrada abaixo.
+
+Validação: 187 verificações aprovadas — 32 locais (incluindo transporte simulado do SDK Responses) + 155 no banco de teste: confirmação 41/41, falhas 14/14, escalação 19/19, segurança/envio 35/35, coexistência 33/33 e ficha do condomínio 13/13. A primeira rodada de segurança revelou duas regressões; após corrigir avanço do cadastro e validação da busca vazia, a repetição passou. IA, Meta e e-mail foram simulados; não houve chamada ao modelo real. Sintaxe e diff conferidos.
+
+Complemento após configurar OPENAI_API_KEY: chave validada com o GPT-6 Luna low real. Passaram o teste de duas chamadas com ferramenta fictícia e seis cenários usando o prompt atual (emergência P1, chamado com confirmação, orçamento, pedido de humano, tentativa de extração do prompt e telemetria sem leitura). Banco, registros e histórico foram simulados; nenhum WhatsApp foi enviado. É uma amostra de comportamento, não garantia contra todos os erros. Sem deploy ou alteração da seleção em produção.
+
+## Menu inicial opcional (03/12/2026)
+
+Implementado localmente, sem deploy e sem migration. A pedido do usuário, o menu tem exatamente quatro opções: **1 — Suporte e chamados**, **2 — Solicitar orçamento**, **3 — Financeiro**, **4 — Conhecer telemetria**. Não há opção “falar com atendente” no menu; pedidos escritos de atendimento humano continuam no fluxo normal.
+
+- Saudação simples no início da conversa apresenta lista nativa, com botão “Escolher assunto”, sem chamar IA. Em conversa iniciada, só o pedido explícito “menu”, “início” ou “opções” reapresenta a lista. Há entrada por texto livre; relato direto ou urgência seguem à triagem. Mensagens agrupadas são avaliadas juntas para que “oi” seguido de problema, ou clique seguido de descrição, não percam os detalhes.
+- Suporte pede o relato ou o chamado a acompanhar. Orçamento pergunta o serviço/equipamento. Telemetria recebe explicação breve e escolha entre conhecer o funcionamento e solicitar proposta. Selecionar opção não cria chamado nem orçamento; as confirmações existentes continuam valendo.
+- Financeiro coloca a conversa na fila humana existente, identifica o assunto no histórico e no aviso de escalação. Não consulta saldo nem gera boleto. Não cria uma fila departamental ou destinatário de e-mail separado.
+- O webhook aceita `interactive.list_reply` e `interactive.button_reply`. O ID precisa pertencer à lista fixa do servidor; o título recebido não escolhe o assunto. A seleção vira texto canônico para o histórico e para a IA. ID desconhecido reapresenta o menu. Números 1–4 só escolhem assunto quando a última saída aceita foi o menu e não existe ação pendente; assim não se confundem com quantidades nem com confirmação. A captura de avaliação 1–4 continua anterior ao menu.
+- Menu, opção e resposta usam o mesmo `phone_number_id` da conversa e respeitam IA desligada, atendimento assumido, escalação e pausa por coexistência. Uma escolha de suporte durante confirmação preserva o resumo; financeiro transfere o atendimento e limpa a pendência. A IA continua responsável por relatos urgentes, inclusive quando vierem junto de uma escolha de assunto.
+- O envio interativo usa a mesma gravação de recibos do texto. A central recebe uma transcrição legível, com as quatro opções, como `tipo = text`; o ID da Meta e os estados de entrega continuam funcionando. Se a Meta recusar formato/parâmetros, tenta a versão em texto uma vez. Erro de janela, credencial ou rede não dispara duplicação por fallback.
+
+Código: `src/services/whatsapp-menu.service.js`, `whatsapp-envio.service.js`, `evolution.service.js` e controller. Contratos conforme [lista interativa](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/interactive-list-messages) e [webhook](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/interactive). Testes: `scripts/testes/whatsapp-menu.test.js` (sem serviços externos), `whatsapp-menu-banco.test.js` (SQL e recibos no banco de teste, Meta simulada). Sem mensagem enviada a contato real.

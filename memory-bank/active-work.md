@@ -4260,3 +4260,15 @@ Portfólio e app criados na interface da Meta; adesão independente; empresa **E
 ### Meta — páginas no ar em 24/11/2026
 
 Commit `8f212a8` publicado, páginas de privacidade/exclusão HTTP 200 e links salvos na Meta. Destinatário de teste confirmado. Consentimento final restrito à Test Messaging Account aguarda autorização; sem token ou mensagem enviados até este registro. [Estado e próximos passos](../docs/modulos/meta-tech-provider.md).
+
+## 03/12/2026 — Proteções do atendimento e GPT-6 Luna low
+
+Implementação local a pedido do usuário após comparar o prompt da General com o Petzu. O usuário fará a seleção do modelo. Sem deploy e sem acesso/mudança de produção. Sem migration. Código e regressões em [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#proteções-do-atendimento-e-gpt-6-luna-low-03122026). Falta publicação; chave e ensaios reais validados no complemento abaixo. Manter o fluxo comercial distinto da emergência P1; não importar os marcadores textuais do Petzu para o function calling da General.
+
+Validação: 187 verificações aprovadas — 32 locais (incluindo transporte simulado do SDK Responses) + 155 no banco de teste: confirmação 41/41, falhas 14/14, escalação 19/19, segurança/envio 35/35, coexistência 33/33 e ficha do condomínio 13/13. A primeira rodada de segurança revelou duas regressões; após corrigir avanço do cadastro e validação da busca vazia, a repetição passou. IA, Meta e e-mail foram simulados; não houve chamada ao modelo real. Sintaxe e diff conferidos.
+
+Complemento após configurar OPENAI_API_KEY: chave validada com o GPT-6 Luna low real. Passaram o teste de duas chamadas com ferramenta fictícia e seis cenários usando o prompt atual (emergência P1, chamado com confirmação, orçamento, pedido de humano, tentativa de extração do prompt e telemetria sem leitura). Banco, registros e histórico foram simulados; nenhum WhatsApp foi enviado. É uma amostra de comportamento, não garantia contra todos os erros. Sem deploy ou alteração da seleção em produção.
+
+## 03/12/2026 — Menu inicial com quatro opções
+
+Implementação local a pedido do usuário: suporte/chamados, orçamento, financeiro e conhecer telemetria. O usuário retirou expressamente a opção de “falar com atendente” do menu. Texto livre permanece; menu não bloqueia urgência nem cria chamado ao clicar. Financeiro encaminha à fila humana existente. Sem migration, deploy ou envio a contato real. Testes e detalhes em [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#menu-inicial-opcional-03122026).

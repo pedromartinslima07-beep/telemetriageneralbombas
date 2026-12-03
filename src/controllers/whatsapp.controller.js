@@ -1,9 +1,10 @@
 const crypto = require("crypto");
 const { pool } = require("../db");
-const { processarComIA, _executarCriarOrcamento } = require("../services/ia.service");
+const { processarComIA, _executarCriarOrcamento, _buscarTelemetria, _resumirTelemetria } = require("../services/ia.service");
 const { getConfigInt } = require("../services/config.service");
 const { registrarCriacao } = require("../services/chamado-historico.service");
 const { enviarEGravar, registrarStatus, MSG_FORA_DA_JANELA } = require("../services/whatsapp-envio.service");
+const { lerInterativa, tratarMenu } = require("../services/whatsapp-menu.service");
 
 // Sim / não à ação pendente: regra em whatsapp-aceite.service.js (aceite
 // inequívoco, recusa primeiro). As duas regex soltas que moravam aqui abriam
@@ -12,6 +13,7 @@ const { classificarResposta } = require("../services/whatsapp-aceite.service");
 
 // O que o cliente lê quando a IA falha (tempo esgotado, erro, resposta vazia).
 const MSG_FALHA_IA = "Desculpe, tive um problema para responder agora. Pode repetir sua mensagem em instantes? Se for urgente, ligue para (11) 2038-8679.";
+const MSG_FALHA_ACAO = "Não consegui confirmar o registro agora. Tente novamente; se for urgente, ligue para (11) 2038-8679.";
 
 // Despedida quando a conversa passa para um atendente (anti-loop, ou a IA
 // escalou sem escrever nada).
@@ -21,8 +23,9 @@ const MSG_ESCALACAO = "Vou encaminhar você para um de nossos atendentes para qu
 // o cliente que mandava áudio ficava sem resposta nenhuma.
 const MSG_SO_TEXTO = "Recebi sua mensagem, mas por aqui ainda só consigo ler texto. Pode escrever o que precisa? Se preferir, peça para falar com um atendente.";
 
-// Uma palavra só que ainda assim pede resposta: a saudação que abre conversa.
-const _RE_SAUDACAO = /^(oi+|ol[aá]|opa|e\s?a[ií]|al[oô]|hello|hi)\W*$/i;
+// Só agradecimentos/encerramentos conhecidos podem ficar sem resposta.
+// Uma palavra também pode ser uma demanda urgente: "socorro", "vazamento".
+const _RE_ENCERRAMENTO = /^(?:ok|obrigad[oa]|valeu|tchau|👍)[.!\s]*$/i;
 
 // ─── Fila por conversa + agrupar mensagens seguidas (03/12/2026) ────────────
 // O webhook dispara cada mensagem em paralelo. Três mensagens rápidas ("oi" /
@@ -103,27 +106,17 @@ async function _executarAcaoPendente(conversaId, pendente, telefone, pnid = null
         [conversaId]
       );
       console.log(`[whatsapp] duplicata bloqueada: chamado ${dup.rows[0].id} já existe para conversa ${conversaId}`);
+      await enviarEGravar(conversaId, telefone, `Já existe um chamado aberto nesta conversa. Número: CH-${String(dup.rows[0].id).padStart(4, "0")}.`, pnid);
       return;
     }
 
     let descricaoFinal = descricao;
     if (condominio_id) {
       try {
-        const tel = await pool.query(
-          `SELECT r.nome, l.nivel_pct, l.bomba_ligada
-             FROM reservatorios r
-             LEFT JOIN LATERAL (
-               SELECT nivel_pct, bomba_ligada FROM leituras
-                WHERE device_id = r.device_id ORDER BY criado_em DESC LIMIT 1
-             ) l ON true
-            WHERE r.condominio_id = $1`,
-          [condominio_id]
-        );
-        if (tel.rows.length) {
-          const linhas = tel.rows.map(t =>
-            `• ${t.nome}: ${t.nivel_pct != null ? t.nivel_pct + "%" : "N/D"} | Bomba: ${t.bomba_ligada ? "LIGADA" : "DESLIGADA"}`
-          );
-          descricaoFinal += `\n\n📊 Telemetria no momento da abertura:\n${linhas.join("\n")}`;
+        const tel = await _buscarTelemetria({ condominio_id });
+        if (tel.length) {
+          const linhas = tel.map(t => `• ${_resumirTelemetria(t)}`);
+          descricaoFinal += `\n\n📊 Últimas leituras disponíveis na abertura:\n${linhas.join("\n")}`;
         }
       } catch (_) {}
     }
@@ -204,11 +197,12 @@ function _extrairEventos(payload) {
       const pnid = value.metadata?.phone_number_id ? String(value.metadata.phone_number_id) : null;
       if (change.field === "messages") {
         for (const msg of value.messages || []) {
+          const interativa = lerInterativa(msg);
           mensagens.push({
             telefone:      msg.from,
             messageId:     msg.id,
-            tipo:          msg.type,                        // text | image | audio | document | video
-            conteudo:      msg.text?.body || msg[msg.type]?.caption || null,
+            tipo:          interativa?.tipo || msg.type,    // seleções válidas viram texto canônico
+            conteudo:      interativa?.conteudo || msg.text?.body || msg[msg.type]?.caption || null,
             nomeContato:   value.contacts?.[0]?.profile?.name || null,
             phoneNumberId: pnid,
           });
@@ -535,7 +529,27 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
     if (convData.estado_conversa === "aguardando_confirmacao" && convData.pendente_acao) {
       const respostaCliente = classificarResposta(conteudo);
       if (respostaCliente === "aceite") {
-        await _executarAcaoPendente(conversaId, convData.pendente_acao, telefone, pnid);
+        const p = convData.pendente_acao;
+        // Confirmação fica ligada ao último resumo realmente enviado. Após
+        // duas horas, ou uma pergunta intermediária, reapresenta para aceite.
+        if (p.resumo) {
+          const ultima = await pool.query(
+            `SELECT conteudo, status_envio FROM mensagens_whatsapp
+              WHERE conversa_id = $1 AND direcao = 'saida' ORDER BY id DESC LIMIT 1`, [conversaId]);
+          if (Date.now() - p.criada_em > 2 * 60 * 60 * 1000
+              || ultima.rows[0]?.conteudo !== p.resumo || ultima.rows[0]?.status_envio === "falhou") {
+            const renovada = { ...p, criada_em: Date.now() };
+            await pool.query(`UPDATE conversas_whatsapp SET pendente_acao = $1 WHERE id = $2`, [JSON.stringify(renovada), conversaId]);
+            await enviarEGravar(conversaId, telefone, p.resumo, pnid);
+            return;
+          }
+        }
+        try {
+          await _executarAcaoPendente(conversaId, convData.pendente_acao, telefone, pnid);
+        } catch (err) {
+          console.error(`[whatsapp] confirmação falhou na conversa ${conversaId}:`, err.message);
+          await enviarEGravar(conversaId, telefone, MSG_FALHA_ACAO, pnid);
+        }
         return;
       }
       if (respostaCliente === "recusa") {
@@ -551,10 +565,17 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
       // Cliente mandou outra coisa — deixa a IA responder mantendo o estado
     }
 
-    // Uma palavra só ("ok", "obrigado", "👍") fora de uma confirmação não chama
-    // a IA: é o fim de conversa que não pede resposta. A saudação sim.
+    // Não descarta demandas curtas nem respostas que podem completar a triagem.
     const _txt = conteudo.trim();
-    if (_txt.split(/\s+/).length < 2 && !_RE_SAUDACAO.test(_txt)) return;
+    if (_RE_ENCERRAMENTO.test(_txt)) {
+      // "Socorro" + "obrigado" no mesmo agrupamento ainda precisa de resposta.
+      const anteriores = await pool.query(
+        `SELECT conteudo FROM mensagens_whatsapp
+          WHERE conversa_id = $1 AND direcao = 'entrada' AND id < $2
+            AND id > COALESCE((SELECT MAX(id) FROM mensagens_whatsapp WHERE conversa_id = $1 AND direcao = 'saida'), 0)
+          ORDER BY id DESC LIMIT 20`, [conversaId, mensagemId]);
+      if (!anteriores.rows.some(m => m.conteudo?.trim() && !_RE_ENCERRAMENTO.test(m.conteudo.trim()))) return;
+    }
 
     // Agrupa: se o cliente ainda está digitando, a próxima mensagem responde.
     await _esperarAgrupar();
@@ -563,6 +584,19 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
       return;
     }
     if (await _iaCalada(conversaId)) return;
+
+    try {
+      if (await tratarMenu({ conversaId, mensagemId, telefone, pnid, conteudo,
+        pendente: convData.pendente_acao,
+        avisarEscalacao: motivo => _avisarEscalacao(conversaId, motivo),
+        iaCalada: () => _iaCalada(conversaId),
+        chegouOutra: () => _chegouOutra(conversaId, mensagemId),
+      })) return;
+    } catch (err) {
+      console.error(`[whatsapp] menu falhou na conversa ${conversaId}:`, err.message);
+      await enviarEGravar(conversaId, telefone, MSG_FALHA_ACAO, pnid);
+      return;
+    }
 
     // Busca histórico + contexto do contato
     const [historicoRes, clienteRes] = await Promise.all([
@@ -608,6 +642,7 @@ async function _responder({ conversaId, mensagemId, clienteId, telefone, pnid, t
         contato_observacoes:       ctx.observacoes ?? null,
         condominio_informado_id:   ctx.condominio_informado_id ?? null,
         condominio_informado_nome: ctx.condominio_informado_nome ?? null,
+        acao_pendente:             convData.pendente_acao ?? null,
         historico:                 historicoRes.rows,
       });
     } catch (err) {
