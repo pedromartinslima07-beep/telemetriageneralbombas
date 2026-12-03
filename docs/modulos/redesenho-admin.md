@@ -2989,6 +2989,17 @@ backend (45 % e 20 %) ficam desenhadas dentro de cada reservatório.
 desempata pelo nome (`/cisterna|inferior/i`). Sem isso a cisterna do DEMO
 Aurora aparecia depois das caixas.
 
+⚠️ **Duas ou mais caixas superiores (torres) = ramais, não corrente.** A
+primeira versão punha uma bomba antes de cada caixa, enfileiradas, e o
+desenho dizia que a Torre A enchia a Torre B (o Pedro pegou no Jardim
+Botânico). Desde 03/12 (`sinoticoRamal`): um cano só sai de baixo, as bombas
+ficam lado a lado (a da caixa mais longe à esquerda), cada uma sobe para uma
+altura própria e o ramal passa **por cima** das caixas mais perto até descer
+na sua. A caixa mais perto continua entrando pelo lado, como no prédio de uma
+caixa só (que não mudou). O desenho não liga caixa a caixa nem diz de qual
+reservatório de baixo sai a água: o sistema não guarda essa ligação. A água
+corre só no ramal da bomba ligada (e no tronco, se alguma estiver).
+
 **O prédio que pede atenção** vem primeiro e aberto na largura toda:
 - cabeçalho com o selo (que **pisca até alguém cuidar**: alerta assumido ou
   chamado aberto), Abrir chamado / Ver CH-NNNN, Assumir, Histórico e PDF;

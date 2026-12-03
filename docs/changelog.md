@@ -20105,3 +20105,12 @@ uma dica), o gráfico e os alertas; os normais ficam compactos.
 - Maquete aprovada: `public/_monitoramento-preview.html` (só em `/dev/`).
 
 Detalhes em [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
+
+## 2026-12-03 — Monitoramento: torres em ramais, não em corrente
+
+Sem migration. Prédio com duas ou mais caixas superiores desenhava as bombas
+enfileiradas, e o cano saía da Torre A para a Torre B, como se uma enchesse a
+outra. Agora sai um cano só de baixo, uma bomba por caixa lado a lado, e cada
+ramal passa por cima das caixas mais perto até descer na sua. Prédio com uma
+caixa só não muda. `admin-monitoramento.js?v=12`, `admin.css?v=446`. Detalhes
+em [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).

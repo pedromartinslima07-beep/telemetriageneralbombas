@@ -230,6 +230,8 @@
   // dela (a caixa). Prédio sem cisterna cadastrada: o cano vem da rua.
   function sinotico(p, grande, estranhaId) {
     const ord = [...p.res].sort((a, b) => ordemSin(a) - ordemSin(b));
+    const sups = ord.filter(ehSuperior);
+    if (sups.length >= 2) return sinoticoRamal(p, grande, estranhaId, ord, sups);
     let html = "";
     ord.forEach((r, i) => {
       // Cada aparelho mede a bomba que enche o próprio reservatório; ela é
@@ -240,10 +242,49 @@
     });
     return `<div class="mn-sin${p.res.length > 2 ? " is-largo" : ""}">${html}</div>`;
   }
-  function cano(r, estranha) {
+  // Duas ou mais caixas superiores (torres): cada uma tem a própria bomba e o
+  // próprio recalque, lado a lado. Um cano só sai da casa de máquinas, cada
+  // bomba sobe para uma altura e o ramal passa POR CIMA das caixas mais perto
+  // até descer na sua. Não se liga caixa a caixa (uma torre não enche a outra)
+  // e não se diz de qual reservatório de baixo vem a água: o sistema não sabe.
+  function sinoticoRamal(p, grande, estranhaId, ord, sups) {
+    const n = sups.length;
+    const temBomba = r => r.bomba != null || r.offline;
+    const xB = j => 100 * (n - j - 0.5) / n;          // bomba da caixa j (0 = a mais perto)
+    const yR = j => (j === 0 ? 7 : -12 * j);           // altura do ramal da caixa j
+    const ligada = r => r.bomba === true && r.id !== estranhaId;
+    // j = -1 é o tronco comum: corre água se qualquer bomba está ligada.
+    const on = j => ((j < 0 ? sups.some(ligada) : ligada(sups[j])) ? " is-on" : "");
+    const linha = (d, j) => `<path d="${d}"/><path class="mn-fluxo${on(j)}" d="${d}"/>`;
+    let html = "";
+    ord.filter(r => !ehSuperior(r)).forEach((r, i) => {
+      if (i > 0) html += `<span class="mn-cano is-vazio"></span>`;
+      html += tanque(r, p, grande);
+    });
+    let tubo = linha(`M0,82 H${xB(0)}`, -1), bombas = "";
+    sups.forEach((r, j) => {
+      tubo += linha(`M${xB(j)},82 V${yR(j)} H100`, j);
+      if (!temBomba(r)) return;
+      const k = cano(r, r.id === estranhaId, true);
+      bombas += `<span class="mn-bomba-ramal ${k.cls}" style="left:${xB(j)}%" title="Bomba de ${esc(r.nome || r.device_id)}">
+        <span class="mn-bomba ${k.cls}">${ico(r.bomba == null ? "circle-help" : "fan")}</span>
+        <span class="mn-bomba-txt">${k.txt}</span></span>`;
+    });
+    html += `<span class="mn-cano is-multi" style="--n:${n}">
+      <svg class="mn-tubo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${tubo}</svg>${bombas}</span>`;
+    sups.forEach((r, i) => {
+      let d = "";
+      for (let j = i + 1; j < n; j++) d += linha(`M0,${yR(j)} H100`, j);
+      if (i > 0) d += linha(`M0,${yR(i)} H50 V0`, i);
+      html += `<span class="mn-ramal"><svg class="mn-tubo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${d}</svg>${tanque(r, p, grande)}</span>`;
+    });
+    return `<div class="mn-sin is-ramal${p.res.length > 2 ? " is-largo" : ""}" style="--ramais:${n}">${html}</div>`;
+  }
+  function cano(r, estranha, soPartes) {
     const b = r.bomba;
     const cls = b == null ? "is-mudo" : estranha ? "is-estranha" : b ? "is-on" : "";
     const txt = b == null ? "sem leitura" : estranha ? `bomba ${b ? "ligada" : "desligada"}<br>${b ? "e não enche" : "e não liga"}` : `bomba ${b ? "ligada" : "desligada"}`;
+    if (soPartes) return { cls, txt };
     const d = "M0,82 H50 V7 H100";
     return `<span class="mn-cano ${cls}">
       <svg class="mn-tubo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/><path class="mn-fluxo" d="${d}"/></svg>
