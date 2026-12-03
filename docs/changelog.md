@@ -20007,3 +20007,13 @@ Ver [WhatsApp e IA](modulos/whatsapp-ia.md#dados-do-condomínio-envio-conferido-
   janeiro com o AMARAL FURLAN e "Contrato 2026/00005 suspenso no Omie".
 
 Ver [Integração Omie](modulos/omie-integracao.md).
+
+## 2026-12-03 — Atendimento: a fila de Conversas do WhatsApp voltou a aparecer
+
+A troca "Chamados | Conversas" do Atendimento (e as conversas na ficha do
+condomínio) só apareciam se o item antigo `whatsapp` do menu estivesse
+visível — e ele nasce escondido de propósito desde 31/07 (`c825f66`). Na
+prática a fila de conversas não aparecia para ninguém. Agora o critério é o
+perfil: quem não é operador vê (`/whatsapp/conversas` é `gestaoOnly`).
+Só no painel novo (`public/admin-atendimento.js`, `public/admin-condominio.js`);
+o legado não muda. Sem migration.

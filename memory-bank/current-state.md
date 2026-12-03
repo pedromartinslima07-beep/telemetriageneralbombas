@@ -95,6 +95,12 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### Atendimento: fila de Conversas do WhatsApp visível de novo (03/12/2026, sem migration, só painel novo)
+
+A troca "Chamados | Conversas" dependia do item `whatsapp` do menu antigo, que
+é escondido de propósito; agora depende só do perfil (operador não vê). Ver
+[Changelog](../docs/changelog.md).
+
 ### ⚠️ WhatsApp: dados do condomínio, envio conferido, fila e escalação (03/12/2026, migration 118 em produção, no ar)
 
 A IA não entrega dado de prédio sem vínculo confirmado (vincular pela IA só

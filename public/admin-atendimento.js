@@ -50,10 +50,11 @@
   const aberto = ch => typeof _chEmAberto === "function" ? _chEmAberto(ch.status) : !["fechado", "cancelado"].includes(ch.status);
   const preventiva = ch => ch.plano_manutencao_id != null;
   const foraPrazo = ch => aberto(ch) && typeof _chamadoSlaEstourado === "function" && _chamadoSlaEstourado(ch);
-  const waLigada = () => {
-    const it = document.querySelector('.nav-antiga .nav-item[data-section="whatsapp"]');
-    return !!it && it.style.display !== "none";
-  };
+  // ⚠️ NÃO LER O ITEM "whatsapp" DO MENU ANTIGO (03/12/2026). Ele nasce com
+  // display:none de propósito desde 31/07 (c825f66, só tirou do menu), então
+  // perguntar a ele escondia a troca "Chamados | Conversas" para todo mundo.
+  // Quem não vê conversa é só o operador (/whatsapp/conversas é gestaoOnly).
+  const waLigada = () => typeof _isOperador === "undefined" || !_isOperador;
   function conversaDoChamado(ch) {
     if (!ch?.cliente_telefone) return null;
     const t = soDig(ch.cliente_telefone);

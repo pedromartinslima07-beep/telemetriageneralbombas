@@ -243,9 +243,10 @@ function _cfCondo() {
   return (Array.isArray(_condominios) ? _condominios : []).find(c => Number(c.id) === _cfCondoId) || null;
 }
 
+// Mesmo critério do Atendimento (admin-atendimento.js, waLigada): o item
+// "whatsapp" do menu antigo é escondido de propósito, não serve de sinal.
 function _cfTemWhatsapp() {
-  const nav = document.querySelector('.nav-item[data-section="whatsapp"]');
-  return !!nav && nav.style.display !== "none";
+  return _cfGestao();
 }
 
 async function _cfEsperarCadastro() {
