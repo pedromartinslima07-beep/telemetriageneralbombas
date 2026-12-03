@@ -232,7 +232,9 @@ antigo em `public/legado/` não ganha a tela), só admin master. Código em
   `FB.login` nunca volta, sem erro nenhum.
 - **Na Meta:** o domínio do painel precisa estar em Login do Facebook para
   Empresas › Configurações › "Domínios permitidos para o SDK do JavaScript",
-  com "Login com o SDK do JavaScript" ligado.
+  com "Login com o SDK do JavaScript" ligado. ✅ Feito em 03/12/2026:
+  "Entrar com o SDK do JavaScript" **Sim** e `https://telemetria.generalbombas.com/`
+  na lista (estavam desligado e vazia).
 
 
 ## Tabelas envolvidas

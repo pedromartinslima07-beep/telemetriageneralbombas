@@ -90,8 +90,9 @@ Conversa amarrada ao número da empresa; token por número cifrado
 (`WHATSAPP_TOKENS_CHAVE`); eco do celular cala a IA; conectar/desconectar em
 `/whatsapp/contas` (admin master); ronda `whatsapp-sync.job.js`; Graph v27.0.
 Tela "Números do WhatsApp" (Configurações › Integrações, só painel novo) feita
-em 03/12/2026; `config_id` `1608098127750200`. Falta `WHATSAPP_CADASTRO_CONFIG`
-no Railway, o merge na main e a conexão do número em coexistência. Ver
+em 03/12/2026; `config_id` `1608098127750200`. `WHATSAPP_CADASTRO_CONFIG` no
+Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
+conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
 ### ⚠️ Menu fixo no cliente e no operador (01/12/2026, sem migration, só front)
