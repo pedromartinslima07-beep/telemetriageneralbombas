@@ -108,14 +108,15 @@ mais** — o `cliente.js` foi reescrito e não usa mais nenhum token do admin.
 ## A estrutura
 
 ```
-<header class="barra">        a MESMA barra da landing: .marca (logo) · .conta
+<header class="barra">        menu fixo: .marca · .barra-nav (Meu prédio · Orçamentos) · .barra-eu · Sair
 <main class="folha">
   <section class="resposta">  ← a primeira tela inteira
     .eng                        engrenagem marinho sobre marinho, sangra p/ margem
     .placa                      o INSTRUMENTO (mesma peça da landing)
       .placa-topo                 cabeçalho: o nome do prédio, + sulco gravado
       .placa-cel (texto)          .frase · .apoio · .linha-atend · .ajuda · .desde
-      .placa-cel (prova)          .prova (tubo + leituras) · .resto — vira .oferta no semtel
+      .placa-cel (prova)          .prova (tubo + .mostrador) — vira .oferta no semtel
+      .outros                     faixa do pé: os outros reservatórios em texto + "Ver todos"
   <section class="historia">  ← o que aconteceu
     .dia-bloco                  trilho de datas (numeral grande, sticky) + .ev
     .relatorio                  o PDF
@@ -168,6 +169,29 @@ o chamado tinha sido aberto e não davam objeto nenhum para tocar.
   Emendado numa frase corrida, porém, o título fazia a caixa quebrar em 3–4
   linhas no celular e gastava 127px em cima do botão — daí as duas linhas.
 
+### O que a síndica lê quando o sistema abre o chamado (02/12/2026)
+
+Revisado seguindo o fluxo inteiro na demonstração (caixa descendo → alerta →
+chamado → painel):
+
+- **O título `[AUTO]` nunca aparece cru.** `tituloParaCliente()` traduz "[AUTO]
+  NÍVEL MUITO BAIXO detectado no dispositivo JB-TORRE-A" para "Nível muito
+  baixo — Caixa Superior Torre A" (também "Nível baixo", "Pode estar
+  extravasando", "Sensor sem resposta"), na linha de atendimento, no histórico
+  e na ficha do chamado. Título que não casa passa como veio.
+- **Chamado aberto pelo sistema diz que a equipe já sabe:** a linha de
+  atendimento é "Abrimos um chamado e a equipe já foi avisada" (e na ficha,
+  "Aberto pelo sistema — a equipe já foi avisada"), no lugar de "aguardando
+  atendimento", que soava como fila. Com técnico designado, "Fulano está
+  atendendo".
+- ⚠️ **O apoio do baixo é "Abaixo de 45% abrimos um chamado e nossa equipe
+  atende."** A frase anterior ("a bomba costuma repor sozinha, e acompanhamos
+  de perto") foi **recusada pelo Pedro** em 02/12: dava a entender que a
+  General espera para ver se resolve sozinho. Caixa baixa = chamado aberto e
+  atendimento — não reescrever no sentido de "acompanhar".
+- Quando o chamado escala de P3 para P2, `abrirChamadoAuto` troca também o
+  título, senão o painel dizia "Nível baixo" com a caixa a 8%.
+
 ### ⚠️ No celular a AÇÃO sobe
 
 Empilhada, a coluna de texto é uma pilha, e tudo que vem antes empurra a única
@@ -207,9 +231,9 @@ sobrevive no aparelho prioritário.
 
 Abaixo de **820px** o tubo vira uma barra de **100% × 132px** — os mesmos
 valores do `landing.css`, onde o tratamento existe desde 14/08 (lá o ponto é
-760px, aqui é 820, que é onde este painel vira celular). As leituras saem da
-coluna ao lado e viram **fileira embaixo** (`repeat(auto-fit, minmax(126px,
-1fr))`, o `.instr-leituras` de lá). Em pé e estreita, a peça desperdiçava a
+760px, aqui é 820, que é onde este painel vira celular). O mostrador sai do
+lado do tubo e vai para **baixo** dele (número a 3,4rem), e a faixa dos outros
+vira lista vertical. Em pé e estreita, a peça desperdiçava a
 largura da tela e gastava altura que o painel não tem no celular.
 
 ⚠️ **Deitada, todo eixo do desenho troca**, e cada regra tem par no
@@ -230,22 +254,58 @@ A faixa de **821–1000px** (placa empilhada, tubo ainda em pé) ficou como
 estava — é banda estreita: o iPad retrato tem 768 e cai no deitado, o paisagem
 tem 1024 e cai nas duas colunas.
 
-### A prova são TRÊS colunas, no máximo
+### A prova é UM reservatório; os outros são texto (02/12/2026)
 
-Tenha o prédio 3 ou 30 reservatórios. Onze tubos lado a lado **voltam a ser um
+Tenha o prédio 3 ou 30 reservatórios. N tubos lado a lado **voltam a ser um
 gráfico de barras** — o vício que derrubou a v1 —, e o síndico não audita onze
-números: ele quer saber se algum é problema.
+números: ele quer saber se algum é problema. Até 02/12 a prova eram até três
+tubos; agora é **um** — o pior (`ORDEM_PIOR`, o mesmo da frase) — desenhado
+grande (`.tubo` 112×330) ao lado do **mostrador**:
 
-- Se algum está **fora do normal**, a prova são **esses**, e só eles.
-- Se está tudo normal, aparecem os **três mais baixos** — os únicos que podem
-  virar problema.
-- O resto vira uma frase honesta com a faixa real ("Mais 8 reservatórios, todos
-  entre 77% e 93% — ver todos"), que abre a ficha com a lista completa.
-- Na ficha a leitura é **barra horizontal, não tubo**: ali não é prova, é
-  inventário, e inventário se varre de cima para baixo.
+- o número enorme (`.grande`, mono, `clamp(3.4rem, 6.4vw, 5.2rem)`);
+- uma frase de **ritmo** ("Caiu 6 pontos na última hora. **Dura cerca de
+  6 h** no ritmo de agora." / "Subindo, a bomba está enchendo. **Cheia em
+  cerca de 10 min**." / "Estável na última hora.") — ver abaixo;
+- a linha da bomba, **só quando a bomba reportou** (nunca inventar
+  "desligada");
+- no mudo o mostrador mede **tempo**: "Sem resposta há 3 h".
 
-⚠️ `.colunas` é `justify-content:center` — com um tubo só ele ficava órfão,
-encostado na esquerda de uma célula larga.
+Os outros vão para a **faixa `.outros`** no pé da placa (`grid-column: 1/-1`,
+sulco gravado como o do topo): nome e % de até **3** (`MAX_OUTROS`), do pior
+para o melhor, cada um botão que abre a ficha dele; "enchendo" quando a bomba
+está ligada e subindo; o resto vira "mais N, entre X% e Y%"; e "Ver todos"
+abre a ficha com a lista completa. Na ficha a leitura continua **barra
+horizontal, não tubo**: ali é inventário.
+
+⚠️ Os % dos outros **não ganham cor de marca**: o amarelo aparece uma vez por
+tela, e é o do número grande. Baixo/crítico só tingem o valor.
+
+### O ritmo (`src/services/ritmo.service.js`)
+
+`GET /cliente/status` devolve `reservatorios[].ritmo` = `{tendencia:
+'sobe'|'desce'|'estavel', delta_pts, subida_recente_pts, autonomia_min,
+cheia_em_min}` ou `null` (offline, ou sem leitura suficiente). A rota busca
+24 h de leituras dos online numa query só e a função pura faz a conta.
+
+**A virada (02/12/2026):** a tendência olha a última hora inteira, então a
+caixa que caiu de 70% a 8% e acabou de voltar a 20% com a bomba ligada ainda
+dava "Caiu 62 pontos". `subida_recente_pts` = última leitura − o **mínimo**
+dos últimos 10 min; com tendência "desce", bomba ligada e ≥ 3 pontos de
+subida, o painel diz **"Voltou a subir: a bomba está enchendo."** (e não
+estima autonomia).
+
+⚠️ **Número de autonomia errado é pior que nenhum** — o síndico lê "dura
+cerca de 14 h" como promessa. Cada regra é um motivo para **não** mostrar:
+
+| | Regra |
+|---|---|
+| tendência | última hora; ≥ 45 min de cobertura e ≥ 3 pontos; \|Δ\| < 3 = estável |
+| autonomia | só caindo, bomba **nunca** ligada na janela, nenhum salto > 4 pts entre vizinhas (reposição no meio), regressão ≤ −1 pt/h, resultado ≤ 48 h |
+| cheia em | só subindo **com a bomba ligada agora**, rodada atual com ≥ 3 pontos em ≥ 10 min; "cheia" = o máximo das 24 h (onde a boia corta), não 100%; ≥ 5 pts de folga; ≤ 6 h |
+
+Na dúvida o campo volta `null` e o painel cala. Testes:
+`node scripts/testes/ritmo.test.js` (regra pura + a rota real no condomínio
+de demonstração do banco de teste).
 
 ### O desenho do reservatório: cilindro no desktop, coluna no celular
 
@@ -267,8 +327,9 @@ ou vermelho é muito mais visível que o fio de 2px da coluna chata.
   análise.
 - **No baixo a água é azul; no crítico, vinho.** Abaixo de 45% mudam o
   **número**, a **palavra** e a **crista** — não a substância: água amarela
-  era imagem estranha, e abaixo de 45% a bomba costuma repor sozinha, então
-  pintar a lâmina transformaria rotina em alarme. Abaixo de 20% a lâmina
+  era imagem estranha, e entre 20% e 45% já existe chamado aberto e a equipe
+  atendendo, então pintar a lâmina somaria alarme a um caso que já está em
+  mãos. Abaixo de 20% a lâmina
   escurece para `#7a1e2c → #4a1220`, os mesmos dois valores do `.coluna-agua`
   da landing.
   ⚠️ **Isto reverte a regra "a água é sempre azul"**, que valeu de 14/08 a
@@ -339,7 +400,34 @@ ou vermelho é muito mais visível que o fio de 2px da coluna chata.
   ⚠️ **Sem numeração 01/02/03**: os três itens são paralelos, não uma
   sequência, e em âmbar seriam o segundo amarelo da tela.
 
+### Menu fixo: a mesma barra no painel e nos orçamentos (01/12/2026)
+
+Relato do Pedro: o menu mudava a cada clique. No painel a barra era
+"Orçamentos · nome · Sair"; na tela de orçamentos sobrava só "Meu prédio" —
+**sem nome e sem como sair do sistema**.
+
+Agora `cliente.html` e `cliente-orcamentos.html` têm o mesmo `<header>`:
+
+| Peça | Como ficou |
+|---|---|
+| `.marca` | Sempre `<a href="/cliente/painel">`. `<picture>`: no celular (≤760px) vira o símbolo `logo-marca.png`, para os dois links caberem escritos |
+| `.barra-nav` | `Meu prédio · Orçamentos`, texto com o sublinhado âmbar da landing. A tela atual leva `aria-current="page"` (sublinhado aceso) em vez de sair do menu. O selo `#orcSelo` mora no link de Orçamentos (`.nav-orc`) e só acende com orçamento `enviado` |
+| `.barra-eu` | Duas linhas — nome (`#nomeSindico`) e prédio (`#nomePredioBarra`) —, separadas do menu por um fio. Numa linha só, na cor e tamanho dos links, o nome lia como mais um link. Segue sendo **texto**. Some no celular |
+| `#btnSair` | Nasce `hidden` (nos orçamentos dá para chegar sem sessão, pelo link do e-mail). O `cliente.js` o mostra na carga; o `cliente-orcamentos.js` (`pintarBarra()`) mostra nome e Sair só com token, e o `pedirEntrada()` esconde de novo |
+
+⚠️ **`display:flex` vence o `[hidden]`** — `.barra-eu[hidden], .conta-sair[hidden]
+{display:none}` no `cliente.css` é obrigatório, mesma armadilha do `.conta-selo`.
+
+⚠️ **Mexeu na barra de uma das duas páginas, mexa na outra.**
+
+Medido no navegador: 1900px e, no celular, 390 e 320px — a 320 marca (20–70),
+"Meu prédio" (84–156), "Orçamentos" (172–252) e Sair (266–314), sem estourar a
+página.
+
 ### A ficha "Sua conta" deixou de existir (25/08/2026)
+
+> A barra descrita nesta seção foi substituída pelo
+> [menu fixo](#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026).
 
 A barra do topo tem hoje **três coisas**: a marca, o ícone de Orçamentos (com o
 selo de pendência) e, à direita, o **nome de quem está logado** seguido do
@@ -753,6 +841,19 @@ offline há 3h), com os alertas correspondentes abertos. É idempotente, recusa
 rodar em produção e pode ser rodado quantas vezes precisar — inclusive porque
 o `offline.job` derruba os "online" depois de `OFFLINE_MINUTES` (default 10)
 com o servidor no ar. Detalhe em [`../changelog.md`](../changelog.md).
+
+---
+
+## Como chegamos no instrumento grande (02/12/2026)
+
+Estudo [`../comps/prova-reservatorios.html`](../comps/prova-reservatorios.html),
+pedido pelo Pedro depois de mostrar o painel a uma síndica. A primeira rodada
+(tubo de hoje + tendência + traço de 24 h + lista dos outros) foi **recusada
+pelo visual**: empilhava informação contra a tese. A segunda pôs o mesmo
+conteúdo em três formas — o tanque que conta o dia, o prédio em corte e o
+**instrumento grande** — e o Pedro escolheu a 3, que é o que está no código
+(seção acima). O prédio em corte continua possível, mas exige campo de posição
+no cadastro.
 
 ---
 

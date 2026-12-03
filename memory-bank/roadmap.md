@@ -41,6 +41,13 @@ aliases:
 
 ## Em andamento / pendente
 
+- ✅ **Hoje revisado** (27/11/2026, no ar em `e146220`). Uma linha por problema
+  (água por prédio com o chamado [AUTO] dentro), grupos pelo tempo de verdade
+  (Parado há mais de 30 dias), Equipe hoje no lugar de Em campo + Agenda, sem
+  redesenho a cada 7 s, barra de baixo do celular com Monitoramento e
+  Atendimento. Ver
+  [`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md#a-tela-hoje).
+
 - ✅ **O escritório e o painel do turno** (20/11/2026, código). Hoje na
   agenda no trilho do turno, "Pedido do escritório" (selo) e "Precisa do
   escritório" (volta ao Hoje do admin). Migration 098: ✅ produção (20/11/2026). Ver
@@ -1028,6 +1035,9 @@ o "porquê" em [`decisions.md`](decisions.md).
 | 7 | Contrato e chamado como páginas próprias (`#/contratos/<id>`, `#/chamados/<id>`); a lista de Chamados mantém o painel | ✅ 19/11 (mesma branch) |
 | 8 | Ronda de UX (19/11): cartões cortados em Painel/Telemetria/Mapa, Condomínios e Relatórios fora do molde, selos em caixa alta, faixa na borda, botão duplicado em Orçamentos, data da Preventivas, botão repetido em Equipamentos, espera da Agenda | ✅ 19/11 — itens 1, 2 e 4 a 9 feitos; o 3 (Relatórios) adiado: vai virar um dashboard, a planejar. Ver a seção "Ronda de UX" em [`redesenho-admin.md`](../docs/modulos/redesenho-admin.md) |
 | 9 | Redesenho estrutural (19/11): maquete de todas as telas aprovada; **etapa 1 no código: casca nova + Hoje + Ctrl+K** | 🟡 etapa 1 (casca + Hoje) ✅ etapa 2 (Monitoramento) ✅, etapa 3 (Atendimento) ✅ e etapa 4 (Agenda, quadro de despacho com arrastar e soltar) ✅ e etapa 5 (Financeiro) ✅ 19/11 — migration 093 no teste, falta em produção; etapa 6 (molde de lista + O.S.) ✅ 20/11; etapa 7 (Orçamentos numa lista só, rotas paginadas) ✅ 20/11; etapa 8 (Condomínios no molde + página do prédio em 3 colunas, com nota livre, aviso aos síndicos e tira dos 12 meses — migration 095) ✅ 20/11; etapa 9 (Preventivas no molde) ✅ 20/11; etapa 10 (Equipamentos no molde) ✅ 20/11; etapa 11 (Colaboradores no molde) ✅ 20/11; etapa 12 (Configurações com o menu à esquerda) ✅ 20/11 — todas as telas no código; limpeza dos blocos antigos escondidos das seis telas do molde ✅ 20/11; Relatórios virou dashboard ✅ 20/11 (mês contra o anterior, quatro áreas, sem exportar: [relatorios-dashboard.md](../docs/modulos/relatorios-dashboard.md)); falta o teste com o operador. Ver [`redesenho-admin.md`](../docs/modulos/redesenho-admin.md) |
+| 10 | Padronização (26/11): um voltar só nas seis páginas de registro (`.pg-voltar`, diz para onde leva, origem no `history.state`); CSS das páginas de chamado e contrato e da lista de Notas, apagado por engano em 20/11, de volta | ✅ 26/11 (main, sem push). Ver a seção "O voltar das páginas de registro" em [`redesenho-admin.md`](../docs/modulos/redesenho-admin.md#o-voltar-das-páginas-de-registro-26112026) |
+| 11 | Orçamento e nota com estrutura nova (26/11): item numa linha, salvar sozinho, ação da vez no topo; a nota no meio com "Para emitir" | ✅ 26/11 (main, sem push), maquete `/dev/_documentos-preview.html` aprovada. Ver [`redesenho-admin.md`](../docs/modulos/redesenho-admin.md#orçamento-e-nota-a-estrutura-nova-26112026) |
+| 12 | Orçamento: hierarquia (27/11) — três níveis de leitura, aviso de envio sem e-mail abaixo do total | ✅ 27/11 (no ar). Ver a seção "Orçamento: hierarquia" em [`redesenho-admin.md`](../docs/modulos/redesenho-admin.md#orçamento-hierarquia-27112026) |
 
 ---
 
@@ -1061,6 +1071,151 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] A antecedência do `/meu-roteiro` não passa do mês atual ✅ (código e teste)
 - [ ] Escala de dezembro: o José Glebson não responde por nenhuma zona; sem
   escala, o roteiro dele fica vazio em 01/12
+
+## O.S. do app sem perda de dado (26/11/2026)
+
+- [x] Corrente aceita vírgula ✅ (código e teste)
+- [x] Auto-save com um PATCH por vez, sem vazar entre O.S. ✅ (código e teste)
+- [x] Conferência da assinatura salva antes de finalizar ✅ (código e teste)
+- [x] APK com essas correções gerado (26/11) — substituído pelo 1.1 abaixo
+- [ ] Depois de umas semanas com o APK novo, refazer a auditoria (correntes
+  com valor, assinaturas fracas). Ver
+  [app-mobile.md](../docs/modulos/app-mobile.md#preenchi-certo-e-gravou-só-uma-parte-26112026)
+
+## App do técnico com estrutura nova — versão 1.1 (26/11/2026)
+
+- [x] Maquete aprovada (`/dev/_maquete-app.html`) ✅
+- [x] Abas Hoje · Mês · Histórico · Conta; chamado pelo problema; O.S. em
+  quatro etapas ✅ (código e teste no banco de teste)
+- [ ] Push (o backend novo vai junto; APK antigo ignora os campos novos)
+- [ ] Gerar o APK 1.1 e instalar nos celulares
+- [ ] Corrente por bomba e equipamentos do prédio dentro da O.S. — pede
+  mudança no modelo de dado (`correntes`, `itens_verificados`)
+- [ ] Escritório ver a versão do app de cada técnico (gravar no backend)
+- Ver [app-mobile.md](../docs/modulos/app-mobile.md#a-estrutura-nova-do-app-26112026)
+
+## Orçamentos solicitados na tela do operador (30/11/2026)
+
+- [x] Aba Solicitados (Pedir orçamento + Para aprofundar) e o número na barra do Turno ✅
+- [x] Admin: "Mandar ao operador para aprofundar" no pedido do técnico; resposta no painel e no trilho ✅
+- [x] Migration 116 em teste ✅ · teste de rotas 21/21 ✅ · telas conferidas no navegador ✅
+- [x] Migration 116 em produção (30/11/2026, antes do push; colunas e CHECK conferidos) ✅
+- [x] Push (30/11/2026, acbd3c0) ✅
+- [ ] Depois de usar: o pedido do operador avisar o admin (hoje só aparece na lista como rascunho "via operador")
+- Ver [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116)
+
+## Devolver a O.S. ao técnico para corrigir (30/11/2026)
+
+- [x] Devolver com motivo na ficha (admin novo e legado), "Corrigir a O.S." no
+  app, envio travado enquanto aberta ✅ (teste no banco de teste)
+- [x] Migration 115 em teste ✅
+- [x] Migration 115 em produção (30/11/2026, antes do push) ✅
+- [x] Push (30/11/2026) ✅
+- [x] APK 1.2 com o "Corrigir a O.S." gerado (30/11/2026, versionCode 3) ✅
+- [x] APK 1.3 gerado (30/11/2026, versionCode 4): leva também a 2ª tentativa do "Failed to fetch" ✅
+- [ ] Instalar o APK 1.3 nos celulares (substitui o 1.2; até lá, `/app/` pela web)
+- [ ] Depois de usar: decidir se a porta abre também fotos e resultado
+- Ver [ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115)
+
+## Orçamento de limpeza com robô aspirador (26/11/2026)
+
+- [x] Método da limpeza (Manual | Robô aspirador) no orçamento de limpeza e
+  no combo com dedetização; cláusulas próprias no PDF ✅ (teste)
+- [x] Migration 108 em produção (26/11/2026) e push ✅
+- [ ] Conferir o texto das cláusulas com quem faz o serviço (robô limpa
+  paredes? laudo leva fotos/vídeo?)
+- Ver [ordens-servico.md](../docs/modulos/ordens-servico.md)
+
+## Contrato do Omie ligado à preventiva (27/11/2026)
+
+- [x] Qual preventiva cada contrato paga (automático pelo prédio, escolha à
+  mão, "não é de preventiva") ✅ (teste)
+- [x] Avisos no lote: nota em dobro, sem preventiva, escolher, sem prédio; e
+  "Preventivas sem contrato no Omie" ✅ (teste)
+- [x] "Baixar a lista do mês" no lote, no lugar da planilha "NF PREV" ✅ (teste)
+- [x] O que a visita cobre (12 sistemas) no admin, no operador e no app ✅
+  (teste; o app só com APK novo)
+- [x] Migrations 109 e 110 em produção (27/11/2026) e push ✅
+- [x] Escopo gravado em produção pelo script (27/11/2026): 72 preventivas;
+  falta só a do Habitat Bradesco (contrato novo, sem nota ainda) ✅
+- [x] Limpeza de 27/11/2026 em produção, com o Pedro: desativadas as
+  preventivas 27 (Ilha Maui), 77 (Bradesco Alphabuilding, chamado #432
+  cancelado) e 82 (Terra Nostra IV), cujos contratos acabaram; setores
+  comercial e studios do Bem Moema ligados ao cadastro #7 (o #149 ficou sem
+  uso); preventiva nº 91 criada para a Maison Residencial (#125). Lote de
+  dezembro: nenhuma preventiva sem contrato, só o aviso JF × RPS ✅
+- [x] ~~Segunda preventiva do Air Club e do Atua~~ — descartado pelo Pedro
+  (27/11/2026): um prédio, uma visita, uma preventiva com o escopo de todos os
+  contratos. Os dois já estão assim
+- [x] For You Moema, Nex One Vila Nova e Edge com uma preventiva cada
+  (27/11/2026, produção): ficaram a nº 3, a nº 9 e a nº 79; os contratos do
+  outro setor foram ligados ao prédio delas; desativadas a nº 2, a nº 8 e a
+  nº 80. 71 preventivas ativas
+- [x] Chamado #429 (Edge The Choice, novembro, aberto e sem técnico) da
+  preventiva nº 80, desativada: o Pedro decidiu deixar aberto (27/11/2026)
+- [ ] No Omie (Pedro): encerrar o 2024/00099 (Bradesco JF), Iconyc ×2 e Praça
+  144 ×2; conferir a NF 4425 de outubro
+- [ ] Depois: checklist da O.S. do app por sistema
+- Ver [omie-integracao.md](../docs/modulos/omie-integracao.md)
+
+## Atendimento: o chamado na língua da fila (27/11/2026)
+
+- [x] Maquete aprovada pelo Pedro (`/dev/_atendimento-preview.html`) ✅
+- [x] Detalhe do chamado próprio do palco (`gbAtChDetalhe`), com as mesmas
+  ações e ids de antes ✅ (teste)
+- [x] Fila: sem a frase repetida, visões de consulta no "Mais", ícone de canal
+  só quando informa, só o P1 preenchido ✅ (teste)
+- [x] Histórico do chamado com nome no lugar de `#id` ✅ (teste)
+- [ ] Commit e push (o Pedro decide); sem migration
+- [x] Gravando no banco de teste: resolver, reabrir, cancelar, trocar técnico,
+  marcar e retirar do turno ✅; aba do WhatsApp com conversa simulada ✅
+- [x] Histórico que só atualizava no F5 e "Resolvido" em chamado reaberto,
+  achados nesse teste, corrigidos ✅
+- [ ] Perfil operador; conversa real do WhatsApp
+- [x] O chat do WhatsApp no mesmo desenho (27/11/2026) ✅ (teste, conversa
+  simulada); corrigida a caixa de escrever em conversa encerrada
+- [ ] Coluna de informações da conversa abaixo de 1180 px (hoje some: vincular
+  e IA só no computador)
+- Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md)
+
+## Orçamento: visibilidade (27/11/2026)
+
+- [x] Validade vencida avisa, envio leva ao campo do e-mail, Peça | Serviço na
+  linha, ficha técnica inteira, menos fios ✅ (teste)
+- [ ] Commit e push (o Pedro decide); sem migration
+- Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md)
+
+## Financeiro pelo caminho do dinheiro (30/11/2026)
+
+- [x] Crítica da tela e maquete aprovada (`/dev/_financeiro-preview.html`) ✅
+- [x] Cinco abas (Visão geral · Faturar · Notas · A receber · A pagar) e o mês ✅ (teste)
+- [x] Lote dos contratos como página, com rodapé grudado ✅ (teste; tirar e devolver gravando)
+- [x] Notas de contrato na lista de notas; títulos a vencer no A receber ✅ (teste)
+- [x] Commit e push na main (`f3aef97`, 30/11/2026); sem migration
+- [ ] Ver com títulos reais em produção e a primeira leva faturada pelo sistema
+  (`OMIE_EMISSAO=1`): a confirmação "Sim, faturar" no rodapé não foi vista
+- [x] Ocultar do lote e Encerrar no Omie; dobro chega desmarcado ✅ (teste, Omie simulado; migration 112)
+- [x] 112 em produção (30/11/2026, antes do push) ✅
+- [x] Primeiro "Encerrar no Omie" de verdade ✅ 02/12/2026 (foi o RPS 2026/00020, conferido no Omie)
+- [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
+- [x] Nota sem orçamento em uma página: prédio e itens na própria nota, nada gravado até salvar, rascunho em Notas → Rascunhos ✅ 02/12/2026 (teste 26/26 e tela; sem migration)
+- [ ] Primeira nota real emitida pela página nova; decidir os NT-000354/355 (hoje em Rascunhos)
+- [x] Editar os itens só na nota (descrição, serviços, qtd, unitário) ✅ (teste 14/14 e tela; sem migration)
+- [ ] Primeira nota real emitida com itens editados, conferindo a OS no Omie
+- [x] Encerrar o RPS 2026/00020 (o Joaquim Floriano volta a ser cobrado direto pelo 2024/00099) ✅ 02/12/2026, pelo "Encerrar no Omie" (primeira chamada real, conferida)
+- [x] Primeiro lote real ✅ 02/12/2026 (78 contratos, R$ 58.175,16); a nota volta pelo contrato e mês, não pela OS (corrigido no dia)
+- [x] Aprovado "cobrado pelo Omie" sai da fila de sem nota (migration 117, prod 02/12) + 48 antigos marcados em lote ✅
+- [ ] Vencimento das notas do lote configurável (hoje vem da regra de cada contrato no Omie; dá para alterar pelo AlterarContrato)
+- Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)
+
+## Painel do cliente: instrumento grande (02/12/2026)
+
+- [x] Estudo visual em [prova-reservatorios.html](../docs/comps/prova-reservatorios.html); escolhida a direção 3 ✅
+- [x] O pior reservatório grande + número enorme + ritmo ("dura cerca de", "cheia em"); outros em texto no pé ✅ (teste 16/16 e tela no demo, 1440 e 375)
+- [x] Commit e push (`7ea0595`, 02/12/2026); sem migration
+- [ ] Ver a autonomia aparecer num prédio real (as regras são conservadoras: na dúvida cala)
+- [x] Demonstração: esvaziar reservatório pelo admin (chamado ao vivo, sem e-mail) + 3 orçamentos DEMO- ✅ 02/12/2026
+- Ver [painel-cliente.md](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026)
 
 ## Backlog futuro (ideias não-MVP já mapeadas)
 
@@ -1107,7 +1262,7 @@ sozinho). Estoque fora. Ver [omie-integracao.md](../docs/modulos/omie-integracao
 | 1 | Contratos do Omie ligados ao prédio pelo CNPJ, fila dos sem prédio, aviso de vigência vencida | ✅ 20/11 no código (migration 096: rodar em produção antes do push) |
 | 2 | Faturamento do dia 1: o lote do mês, conferido e confirmado pelo Pedro (nunca sozinho), dia configurável, travas contra nota em dobro | ✅ 20/11 no código (migration 097; `OMIE_EMISSAO=1` no Railway; primeira emissão real com um contrato só) |
 | 3 | Contas a receber: atrasados no Hoje e no prédio, marcar pago à mão, conferir pelo arquivo do banco, segunda via | 🟡 **Cobrança no Financeiro ✅ 23/11 no código** (aba "Em atraso": só os títulos das notas do sistema, contato, boleto, marcar pago só no sistema; ✅ migration 099 em produção 23/11). Falta: atrasados no Hoje e na página do prédio, segunda via por e-mail. Conferência pelo arquivo do banco deixada de lado: o Bradesco tem o retorno importado no Omie (23/11) · 🟡 **Avisos de cobrança por e-mail ✅ 23/11 no código** (antes, no dia, 1ª e 2ª cobrança, com aprovação; ✅ migration 102 em produção 23/11; `COBRANCA_EMAIL=1`; ver [cobranca-avisos.md](../docs/modulos/cobranca-avisos.md)) |
-| 4 | Contas a pagar na Agenda | 🟡 **Guias de tributos → contas a pagar ✅ 23/11 no código** (Financeiro → "Guias": o PDF do Onvio é lido, conferido e lançado no Omie com o PDF anexado; ✅ migration 100 em produção 23/11; `OMIE_EMISSAO=1`; ver [guias-tributos.md](../docs/modulos/guias-tributos.md)). 🟡 24/11: a mesma tela para **qualquer conta com código de barras** (boleto, água, luz, telefone), com regra pelo emissor (✅ 107 em produção). Falta: a primeira guia real acompanhada, os vencimentos a pagar na Agenda, a API do Onvio (download das guias e solicitações de RH: acesso pedido por e-mail, não confirmado) |
+| 4 | Contas a pagar na Agenda | 🟡 **Guias de tributos → contas a pagar ✅ 23/11 no código** (Financeiro → "Guias": o PDF do Onvio é lido, conferido e lançado no Omie com o PDF anexado; ✅ migration 100 em produção 23/11; `OMIE_EMISSAO=1`; ver [guias-tributos.md](../docs/modulos/guias-tributos.md)). 🟡 24/11: a mesma tela para **qualquer conta com código de barras** (boleto, água, luz, telefone), com regra pelo emissor (✅ 107 em produção). ✅ 30/11: primeiras guias reais lançadas (o anexo precisou do MD5 do base64) e **"Registrar pagamento"** dá a baixa no Omie (migration 114). Falta: a primeira guia real acompanhada, os vencimentos a pagar na Agenda, a API do Onvio (download das guias e solicitações de RH: acesso pedido por e-mail, não confirmado) |
 | 5 | Cadastro conferido com o Omie | 📋 |
 | 6 | Caixa e extrato (para o dashboard de Relatórios) | 📋 |
 
@@ -1118,6 +1273,7 @@ Pedido do Pedro em 18/11/2026. Ver [agenda.md](../docs/modulos/agenda.md).
 | Fase | O quê | Status |
 |---|---|---|
 | A | Agenda no painel: compromissos à mão com repetição, retornos de O.S., contratos, preventivas, faturamento dos contratos do Omie (só leitura, só admin) | ✅ 18/11 (✅ 092 em produção e na main, 20/11/2026) |
+| A2 | Concluir (círculo de feito, a O.S. marca a visita sozinha, atrasados), cartão do item, "só esta / esta e as próximas / todas", criar rápido, Semana/Mês/Lista no molde do Quadro; **agenda do turno** para o operador (só visitas e chamados) | 🟡 27/11 no código, testado no banco de teste (49/49 e na tela). ✅ 111 em produção e no ar 27/11 (`a7e2fbe`). Falta: olhar com agenda real |
 | B | Dia e técnico marcados na preventiva e no chamado; técnico vê a semana no app | 📋 falta decidir se o técnico vê |
 | C | Contas a pagar e a receber do Omie | 📋 |
 | D | Emitir as notas das preventivas | ❌ descartada: o Omie já fatura os contratos (seria nota em dobro) |
@@ -1162,7 +1318,7 @@ pelo eco) na seção "Coexistência" da
 ### Fase 2 — Depende da Meta / do usuário ⏳
 
 - [ ] **Cartão** no WhatsApp Manager (usuário) — sem ele só o cliente inicia conversa. **Não** é pré-requisito da aprovação (no Petzu entrou um mês depois); serve para o aviso de sensor e modelos.
-- [ ] **Análise da WABA** e **verificação da empresa** saírem (em análise desde 24/11).
+- [x] **Verificação da empresa** — rejeitada em 01/12 e 02/12 (portfólio sem dados; depois o documento de identidade), ✅ **Verificada em 02/12/2026** (conferido em 03/12). Número da WABA segue Pendente: falta registro, e vai ser refeito em coexistência (sem `/register`).
 - [ ] Registrar o número com PIN, ligar "Assinar webhooks" da WABA, pôr `WHATSAPP_PHONE_NUMBER_ID=1447746398428187` no Railway, `hello_world` para o destinatário de teste — e conferir se o 130497 some.
 
 ### Fase 3 — Código: vários clientes (enquanto a Meta analisa) 📋

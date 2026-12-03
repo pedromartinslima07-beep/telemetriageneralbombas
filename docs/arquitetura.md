@@ -120,6 +120,7 @@ App mobile (Capacitor) ──JWT──fetch───────────┤
 | `leituras-cleanup.job.js` | Retenção de leituras | `leituras.retencao_dias`, `_dry_run` |
 | `alertas-cleanup.job.js` | Retenção de alertas resolvidos | `alertas.retencao_dias`, `_dry_run` |
 | `conversas-cleanup.job.js` | Retenção de conversas fechadas | `conversas.retencao_dias`, `_dry_run` |
+| `demo.job.js` | 1 leitura/min no condomínio de demonstração ([doc](modulos/condominio-demonstracao.md)) | `demo.condominio_id` (0 = desligado) |
 
 > ⚠️ **O reagendamento também precisa de try/catch.** O `tick()` de cada job é
 > protegido, mas ele chama `scheduleProximo()` de dentro do `finally` — já fora
@@ -143,7 +144,7 @@ cache em memória de 30s. Chaves atuais:
 `gps.retencao_horas`, `gps.frequencia_segundos`, `leituras.retencao_dias`,
 `leituras.cleanup_dry_run`, `alertas.retencao_dias`, `alertas.cleanup_dry_run`,
 `conversas.retencao_dias`, `conversas.cleanup_dry_run`,
-`planos.geracao_enabled`, `whatsapp.sessao_timeout_horas`.
+`planos.geracao_enabled`, `whatsapp.sessao_timeout_horas`, `demo.condominio_id`.
 
 > Ao adicionar config dinâmica nova, registrar em `CHAVES` com tipo + limites.
 

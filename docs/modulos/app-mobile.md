@@ -777,6 +777,192 @@ fica na tela e ele tenta de novo; não existe fila offline para isso.
 tudo isto só chega ao técnico com APK novo. Até lá, o backend segura o
 estrago — o `PATCH` grava quadro vazio como NULL e o `/finalizar` recusa.
 
+## "Preenchi certo e gravou só uma parte" (26/11/2026)
+
+Queixa do Pedro: técnico preenche e a O.S. chega incompleta; assinatura vem
+como um risco ou só a primeira letra. A auditoria em produção (277 O.S.
+finalizadas) achou **três defeitos do app** e confirmou que parte é
+comportamento (o mesmo cliente assina com um risco em O.S. diferentes).
+
+**1. Corrente com vírgula sumia.** O campo era `type="number"`. No Android, o
+"8,5" do teclado brasileiro aparece na tela, mas o `value` lido é `""` e a
+corrente ia como `null`. Em produção, **121 de 124 O.S. com tipo marcado
+(mono/tri) estavam com todos os valores vazios**; as 3 que sobraram eram
+inteiros ou com ponto (`2.2`, `10`, `11`). Agora o campo é texto com
+`inputmode="decimal"`, `bindCorrentes` troca vírgula por ponto, e valor que não
+é número fica marcado em vermelho (`.is-invalido`) em vez de sumir calado.
+
+**2. Envio antigo passava por cima do novo.** O auto-save mandava um PATCH a
+cada pausa de 600 ms sem esperar o anterior terminar. Dois envios no ar podem
+chegar ao servidor fora de ordem, e um envio velho que falhasse por rede
+**depois** de o novo ter passado voltava para a fila e subia por cima dele.
+Como o quadro grava a cada traço que passa na trava de tinta, o primeiro envio
+costuma levar **só a primeira letra** (reproduzido no teste: o "M" sozinho já
+foi gravado). Agora:
+
+- **Um PATCH por vez** (`OS.envio` + laço de espera em `_osEnviarPatchPendente`).
+  Quem chega com um envio no ar espera, e a ordem de chegada passa a ser a
+  ordem em que o técnico mexeu.
+- `api()` aceita `timeoutMs`; o PATCH da O.S. usa 30 s. Sem o corte, uma
+  conexão pendurada no subsolo travaria a fila inteira.
+- O rascunho em disco leva **o envio em voo por baixo do pendente**: antes ele
+  era regravado só com o pendente, e o campo que estava subindo sumia do
+  aparelho.
+- **Nada de uma O.S. atravessa para outra.** Sair da tela tira o pendente da
+  memória na hora (`_osEnviarAoSair`), e `abrirFormularioOS` zera
+  `OS.pendingPatch`. Antes, depois de finalizar sem sinal, o pendente ficava na
+  memória e ia no primeiro PATCH da O.S. seguinte. Envio que termina com a O.S.
+  já fora da tela só desconta do disco o que foi confirmado
+  (`_osDescontarConfirmado`).
+
+**3. Toque cancelado não gravava o traço.** `touchcancel` (palma encostando,
+gesto de borda) não fechava o traço: ele ficava desenhado na tela e fora da
+assinatura salva. Agora fecha, e o `finalizarOS` ainda chama
+`_osGravarQuadroSePendente` (mesmas travas do `end()`) antes de descarregar a
+fila.
+
+### Conferência da assinatura antes de finalizar
+
+Depois da pré-validação, `_osConfirmarFinalizacao` abre um bottom sheet com a
+**assinatura salva** (a mesma imagem que vai para o PDF, não o quadro), o nome
+e o tipo de quem recebeu, e pergunta se está boa:
+
+- **"Está boa, finalizar O.S."** segue o fluxo de sempre.
+- **"Assinar de novo"** leva à seção e abre a tela cheia **vazia**
+  (`abrirAssinaturaFullscreen({ limpo: true })`). Confirmar substitui a antiga;
+  Cancelar a mantém.
+- Tocar fora fecha sem finalizar.
+- Sem sinal e sem a imagem na memória, o sheet avisa que não dá para mostrar e
+  deixa finalizar mesmo assim.
+
+Testado no banco de teste (OS-2026-0057): correntes 8,5 / 12,3 / 10
+digitadas no campo → `[8.5, 12.3, 10]` no banco; com atraso de 1,5 s por PATCH,
+nunca houve dois envios no ar; com o primeiro envio falhando por rede no meio
+da digitação, a observação gravada foi a completa; e a conferência, o "Assinar
+de novo" e a finalização funcionaram. ⚠️ **Exige APK novo**, e o que já foi
+gravado errado não volta.
+
+## A estrutura nova do app (26/11/2026)
+
+Revisão de UX do app inteiro, pedida pelo Pedro "igual fizemos com o novo
+painel": análise tela a tela, maquete (`public/_maquete-app.html`, em
+`/dev/_maquete-app.html`) e aprovação antes do código. O visual (Chapa) não
+mudou; mudou **onde cada coisa mora**. Versão do app: **1.1** (`APP_VERSAO` no
+`app.js` + `versionName`/`versionCode` do `build.gradle`, sempre juntos).
+
+### Os defeitos que vieram junto
+
+- **A faixa de localização cobria o cabeçalho** de todas as telas (no detalhe
+  sumiam o nome do prédio e a seta de voltar). Ela continua `fixed`, mas a
+  altura dela vira `--gps-aviso-h` (`_gpsAjustarEspaco`), que desce a tela e o
+  cabeçalho grudado.
+- **Quatro mensagens diferentes sobre o GPS** (faixa "negada", cabeçalho "GPS
+  ativo", lista "sem GPS", Conta "Ativo — enviando posição"). Agora há um
+  `gpsEstado()` só, lido pelo cabeçalho, pela Conta e pelo aviso de ordenação
+  (que some quando a faixa está na tela). O erro vem antes do "ativo":
+  `GPS.active` só diz que o rastreio foi pedido.
+- **Botão vazio enquanto carrega.** O spinner do `app.css` mora no `::after`, que
+  o `tecnico.css` usa para o efeito de toque. `setBtnLoading(btn, true, texto)`
+  agora troca o rótulo por um texto ("Pegando a localização…", "Abrindo a
+  O.S.…"), e na volta só restaura se ninguém escreveu o rótulo da fase seguinte.
+
+### Abas: Hoje · Mês · Histórico · Conta
+
+- As abas de cima (Hoje · Próximos · Histórico) saíram. **"Próximos" repetia os
+  abertos de Hoje** (estava marcado como provisório no código). Hoje e
+  Histórico são a mesma tela (`tecnico-chamados`) com `TC.tab` diferente, e o
+  menu de baixo marca a aba certa.
+- **Hoje**: "Bom dia, Carlos" + data · localização. O chamado em atendimento (ou
+  a caminho) vira o destaque amarelo (`chamadoEmCurso`/`renderTecnicoEmCurso`)
+  e "Continuar a O.S." abre a O.S. direto. A fila mostra **o problema e o
+  prazo** (`prazoDoChamado`: `criado_em + sla_ttr_min`) no lugar do endereço e
+  do "há 121d".
+- **Histórico**: por dia (Hoje, Ontem, data), com o número e o resultado da
+  O.S., e busca por prédio/número. Sem ordenação por distância.
+- **Mês** (era Roteiro): o placar de quatro números virou "14 de 22 prédios
+  feitos" + barra, e a lista vem em **Atrasados · A fazer · Feitos**. Os cartões
+  e as ações do roteiro (Iniciar, Ver chamado) são os mesmos. "Feitos" vem do
+  `feitos_mes` do backend. Prédio com chamado do mês aberto mostra "este mês"
+  (antes mostrava a data do ciclo seguinte, porque o job já rolou a
+  `proxima_em`).
+- **Conta**: localização, expediente ("8h às 18h") e **versão do app**; trocar
+  senha entra recolhido.
+
+### O chamado
+
+Ordem nova: **o problema** (título, descrição, prioridade, prazo), **quem
+procurar e onde** (`condominio_responsavel` + telefone formatado; endereço →
+Maps), **o que já se sabe do prédio** (`ultima_visita` do backend e as bombas
+etiquetadas de `/equipamentos`, carregadas depois da tela). O logo saiu do
+cabeçalho, e o nome do prédio quebra em duas linhas em vez de cortar. Botões:
+"Estou a caminho" → "Cheguei, iniciar atendimento" → "Preencher a O.S.";
+"Devolver para a fila".
+
+### A O.S. em quatro etapas
+
+**Chegada** (fotos de antes) → **Serviço** (tipos, bomba, equipamentos,
+correntes, peças, observação) → **Resultado** (resolução com a frase de cada
+opção, orçamento, fotos de depois) → **Entrega** (resumo + quem recebeu +
+assinatura). Barra de etapas no topo (toque leva à etapa), problema do chamado
+fixo (menos na Entrega), cronômetro no canto do cabeçalho.
+
+⚠️ **As seções são as mesmas, com os mesmos ids e binds.** `renderOSSections`
+monta tudo como antes e `_osMontarEtapas` só move os nós para dentro das
+etapas — auto-save, rascunho, fila de fotos e assinatura não mudaram.
+
+⚠️ **A foto é uma seção só em duas etapas.** O widget usa ids fixos; o nó muda
+de etapa com o técnico (`osIrParaEtapa`) e o tipo da próxima foto segue a
+etapa (`OS.fotoTipo`: antes/depois). `_osRerenderFotos` respeita isso.
+
+⚠️ **Nada trava a navegação.** "Conferir e finalizar" não fica mais desligado:
+o toque cai no `_osPrimeiroPendente`, e `_osIrParaSecao` leva à etapa do que
+falta. A O.S. reaberta começa na primeira etapa sem o essencial
+(`_osEtapaInicial`).
+
+**O que ficou de fora da maquete, de propósito:** a corrente medida dentro da
+bomba marcada e a lista de equipamentos "deste prédio" na O.S. Os dois pedem
+mudar o modelo de dado (`correntes` é um objeto só por O.S.; `itens_verificados`
+são tipos genéricos, não as bombas etiquetadas). A seção de correntes e a lista
+genérica continuam, agora dentro da etapa Serviço. O escritório ver a versão de
+cada celular também ficou para depois (precisa gravar a versão no backend).
+
+Testado no banco de teste: as quatro abas, o detalhe com contato e última
+visita, a O.S. pelas quatro etapas até finalizar (OS-2026-0058), o "conferir"
+com tipo faltando levando à etapa Serviço, e as três rotas por HTTP.
+⚠️ **Exige APK novo.**
+
+## "Corrigir a O.S." — a devolução do escritório (30/11/2026)
+
+O escritório devolve uma O.S. finalizada com um motivo (migration 115). O
+chamado fechado volta para a aba Hoje com o selo "Corrigir a O.S.", e o botão
+do detalhe abre uma folha com o motivo e a descrição atual para reescrever
+(`abrirCorrigirOS` em `app.js`). Mesmo desenho da nova assinatura: precisa de
+sinal, e grava só as observações. ⚠️ **Exige APK novo**; até lá o técnico usa
+o `/app/` pela web. Fluxo completo em
+[ordens-servico.md](ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+## "Failed to fetch" na primeira vez e o login de 7 dias (30/11/2026)
+
+Dois incômodos do técnico, consertados juntos:
+
+- **Caía da conta toda semana.** O JWT do técnico passou a valer 365 dias, no
+  servidor, sem APK novo. Ver
+  [autenticacao.md](autenticacao.md#o-técnico-não-cai-da-conta-30112026).
+- **"Failed to fetch" na primeira vez** que abria a aba Mês (e às vezes no
+  login), e na segunda funcionava. O servidor e o proxy da Railway respondem
+  certo, mesmo com a conexão parada (conferido de fora em 30/11). O padrão é o
+  da WebView reaproveitando uma conexão que a rede móvel já derrubou em
+  silêncio: a requisição nem sai do celular. Duas defesas:
+  - **App (`api()` em `app/public/app.js`):** uma segunda tentativa, 400 ms
+    depois, só para falha de rede (`TypeError`) e só em `GET` e no
+    `POST /auth/login`. Gravação não repete: um POST que chegou e perdeu só a
+    resposta não pode ir duas vezes. O `verify-otp` também fica de fora (o
+    código já estaria queimado). O corte por `timeoutMs` (abort) não repete.
+    **Só com APK novo** — entrou no **APK 1.3** (30/11/2026, versionCode 4).
+  - **Servidor (`server.js`):** `keepAliveTimeout` 75 s e `headersTimeout`
+    80 s. O padrão do Node (5 s) abre uma corrida com o proxy, cujo erro volta
+    sem CORS e, no app, vira "Failed to fetch". Vale no deploy.
+
 ## A tela de fim de O.S. (01/09/2026)
 
 `mostrarOSSucesso()` (`app/public/app.js`) troca o conteúdo de `#osSections`

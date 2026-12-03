@@ -69,8 +69,49 @@ async function lerRespostaJson(resp, contexto) {
 function _ocultarLoader() {
   const el = document.getElementById("appLoader");
   if (!el) return;
+  // ⚠️ NÃO ANTES DE A CASCA ESTAR MONTADA (30/11/2026). O /admin/me pode
+  // responder enquanto os outros scripts com defer ainda baixam, e o menu novo
+  // (admin-nav.js) só é montado no DOMContentLoaded. Tirar o carregamento antes
+  // mostrava a casca pela metade por um instante a cada F5. O setTimeout deixa
+  // os ouvintes do DOMContentLoaded (o do admin-nav.js) rodarem primeiro.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(_ocultarLoader, 0), { once: true });
+    return;
+  }
+  // ⚠️ NEM ANTES DE A TELA DE ABERTURA TER OS DADOS (30/11/2026). Com a casca
+  // pronta, o Hoje ainda abria em esqueleto ("Boa noite, Painel", fila cinza,
+  // menu sem os números) e se rearrumava 1-2 s depois, já à vista. Agora o
+  // carregamento espera a tela ativa não ter mais nada "aria-busy" nem
+  // "Carregando…". Teto de _LOADER_TETO_MS contado do início da página: rede
+  // lenta ou endpoint travado não prendem ninguém na logo.
+  if (_telaAbrindo() && performance.now() < _LOADER_TETO_MS) {
+    setTimeout(_ocultarLoader, 80);
+    return;
+  }
   el.classList.add("fade-out");
   setTimeout(() => el.remove(), 260);
+}
+const _LOADER_TETO_MS = 7000;
+// A tela que vai aparecer ainda está buscando o que mostra?
+function _telaAbrindo() {
+  const sec = document.querySelector(".section.is-active");
+  if (!sec) return true; // nenhuma tela escolhida ainda (o admin-nav.js escolhe)
+  // F5 numa página (#/orcamentos/58, #/os/12…): ela só é aberta quando os
+  // dados chegam, e até lá a seção ativa é o Hoje do HTML, vazio — a logo saía
+  // e a tela ficava em branco. Espera a seção que o endereço pede.
+  const rota = typeof _rotaLer === "function" ? _rotaLer() : null;
+  // Só as páginas: as telas de lista abrem na hora, e o admin-nav.js pode
+  // trocar uma delas por outra do grupo (#/condominios cai em outra seção).
+  if (rota && (rota.secao === "condominio" || /-detalhe$/.test(rota.secao))
+      && sec.dataset.section !== rota.secao
+      && document.querySelector(`.section[data-section="${rota.secao}"]`)
+      && (typeof _rotaPermitida !== "function" || _rotaPermitida(rota.secao))) return true;
+  if (!sec.innerText.trim()) return true; // seção ainda sem nada desenhado
+  if (sec.querySelector('[aria-busy="true"]')) return true;
+  for (const e of sec.querySelectorAll(".mc-empty, .cfg-empty, td, span")) {
+    if (e.children.length === 0 && e.offsetParent !== null && /^Carregando/.test(e.textContent.trim())) return true;
+  }
+  return false;
 }
 // Fallback: garante que o loader some mesmo se o fetch travar
 const _loaderTimeout = setTimeout(_ocultarLoader, 4000);
@@ -130,7 +171,7 @@ const _sectionTitles = {
   monitoramento:    "Monitoramento",
   atendimento:      "Atendimento",
   financeiro:       "Financeiro",
-  "os-detalhe":     "Ordem de Serviço",
+  "os-detalhe":     "Ordem de serviço",
   "orcamento-detalhe": "Orçamento",
   "nota-detalhe":      "Nota fiscal",
   "contrato-detalhe":  "Contrato",
@@ -143,7 +184,7 @@ const _sectionTitles = {
   alertas:          "Alertas",
   whatsapp:         "Atendimento",
   chamados:         "Chamados",
-  "ordens-servico": "Ordens de Serviço",
+  "ordens-servico": "Ordens de serviço",
   orcamentos:       "Orçamentos",
   contratos:        "Contratos",
   cadastros:        "Condomínios",
@@ -155,12 +196,137 @@ const _sectionTitles = {
   condominio:       "Condomínio",
 };
 
+// ===== O "VOLTAR" DAS PÁGINAS DE REGISTRO (26/11/2026) =====
+//
+// Chamado, O.S., orçamento, nota, contrato e condomínio tinham seis voltares
+// diferentes: "← Voltar" em botão com borda (chamado, orçamento, contrato),
+// "Voltar" no FIM da fila de ações à direita (O.S.), trilha "Condomínios ›
+// nome" (condomínio) e trilha com três níveis (nota). Agora é um componente
+// só, .pg-voltar, sempre na primeira linha da página, acima da caixa, à
+// esquerda, e dizendo PARA ONDE leva: "← Hoje", "← Residencial Ipê",
+// "← Orçamentos".
+//
+// De onde a pessoa veio mora no history.state da entrada da página
+// ({ pgDe: "<título da tela de origem>" }), gravado por quem abre a página
+// com pushState. Por isso sobrevive a F5 e ao voltar/avançar do navegador,
+// o que as flags _xEmpurrouHistorico não fazem. Sem pgDe (link colado,
+// primeira tela da aba), o voltar leva à lista e diz o nome dela.
+//
+// ⚠️ replaceState dentro da mesma página (abas do condomínio, orçamento novo
+// que ganha número) tem de passar history.state adiante, não null — senão o
+// voltar esquece a origem.
+function _pgOrigemAtual() {
+  const sec = document.querySelector(".section.is-active")?.dataset.section;
+  const doRegistro = {
+    "os-detalhe":        () => document.getElementById("osModalTitle")?.textContent,
+    "orcamento-detalhe": () => document.getElementById("avModalTitulo")?.textContent,
+    "chamado-detalhe":   () => document.querySelector("#chPagina .ch-det-id")?.textContent,
+  }[sec];
+  const t = (doRegistro?.() || document.getElementById("topbarTitleDesktop")?.textContent || "").trim();
+  return t.length > 60 ? t.slice(0, 59) + "…" : t;
+}
+
+function _pgEstado(de) { return { pgDe: typeof de === "string" ? de : "" }; }
+
+function _pgVeioDeDentro() {
+  const s = history.state;
+  return !!s && typeof s.pgDe === "string";
+}
+
+const _PG_SETA = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>`;
+
+function _pgRotulo(padrao) {
+  return (_pgVeioDeDentro() && history.state.pgDe) || padrao || "Voltar";
+}
+
+// qual: os | av | ctr | ch | nf | cf (ver o clique logo abaixo).
+function _pgVoltarHtml(qual, padrao) {
+  const r = _pgRotulo(padrao);
+  return `<button type="button" class="pg-voltar" data-pg-voltar="${qual}" data-pg-padrao="${_waEscaparHtml(padrao || "")}" title="Voltar para ${_waEscaparHtml(r)}">${_PG_SETA}<span>${_waEscaparHtml(r)}</span></button>`;
+}
+
+// O.S., orçamento e contrato são caixas de modal movidas para a página: o
+// botão é criado uma vez e só o rótulo muda a cada abertura.
+function _pgVoltarFixo(pag, qual, padrao) {
+  if (!pag) return;
+  let b = pag.querySelector(":scope > .pg-voltar");
+  if (!b) {
+    pag.insertAdjacentHTML("afterbegin", _pgVoltarHtml(qual, padrao));
+    b = pag.firstElementChild;
+  }
+  _pgVoltarSincronizar(b);
+}
+
+function _pgVoltarSincronizar(b) {
+  const r = _pgRotulo(b.dataset.pgPadrao);
+  b.querySelector("span").textContent = r;
+  b.title = `Voltar para ${r}`;
+}
+
+// Página que não abriu (registro apagado, endereço errado, falha na rede):
+// a mesma caixa em todas, abaixo do .pg-voltar. Antes cada uma tinha a sua
+// (frase cinza solta, texto vermelho, "Erro:" centralizado).
+function _pgVazioHtml(titulo, texto, erro) {
+  return `<div class="pg-vazio${erro ? " is-erro" : ""}" role="${erro ? "alert" : "status"}"><b>${_waEscaparHtml(titulo)}</b>${texto ? `<p>${_waEscaparHtml(texto)}</p>` : ""}</div>`;
+}
+
+// ── O ESBOÇO DE CARREGAMENTO DAS PÁGINAS (26/11/2026) ──────────────────────
+// Pedido do Pedro: "a forma q algumas paginas abre qnd n tem coisa carregadas
+// ainda me incomodam". Chamado e nota abriam em branco com um "Carregando…"
+// solto, a O.S. com o texto no meio e o "Editar" já clicável, o orçamento com
+// o total em R$ 0,00. Agora a estrutura aparece na hora (voltar, caixa,
+// cabeçalho com o que já se sabe, linha do tempo) e o que falta é um esboço
+// no formato final, com a mesma animação das listas e do Hoje.
+// O contêiner .esq-cx só aparece depois de 150 ms (CSS): carregamento rápido
+// vai direto ao conteúdo, sem piscar o esboço.
+function _esq(larg, alt, cls) {
+  return `<i class="esq${cls ? " " + cls : ""}" style="width:${larg};height:${alt}px" aria-hidden="true"></i>`;
+}
+function _esqTempo(n) {
+  return `<ol class="os-tempo av-tempo esq-tempo" style="--n:${n}" aria-hidden="true">${Array.from({ length: n }, () =>
+    `<li>${_esq("62%", 12)}${_esq("40%", 10, "esq-mt")}</li>`).join("")}</ol>`;
+}
+function _esqBloco(linhas = 3) {
+  const larg = ["92%", "78%", "64%", "84%", "55%"];
+  return `<div class="esq-bloco" aria-hidden="true">${_esq("34%", 13)}${Array.from({ length: linhas }, (_, i) => _esq(larg[i % larg.length], 11, "esq-mt")).join("")}</div>`;
+}
+
+function _pgVoltarOuIr(semOrigem) {
+  if (_pgVeioDeDentro()) { history.back(); return; }
+  semOrigem();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pg-voltar]");
+  if (!b) return;
+  const acao = {
+    os:  () => fecharOSModal(),
+    av:  () => _avTentarFechar(),
+    ctr: () => _ctrFecharModal(),
+    ch:  () => _chFecharPagina(),
+    cf:  () => _pgVoltarOuIr(() => showSection("cadastros")),
+    nf:  () => _pgVoltarOuIr(() => { location.hash = `#/orcamentos/${typeof _nfpId !== "undefined" ? _nfpId : ""}`; }),
+    nfn: () => { if (typeof _nfnSair === "function") _nfnSair(); },
+  }[b.dataset.pgVoltar];
+  if (acao) { e.preventDefault(); acao(); }
+});
+
+// A NOTA SEM ORÇAMENTO MORA NO FINANCEIRO (30/11/2026, migration 113). Ela
+// usa a página do orçamento (os itens) e a da nota, mas o menu acende
+// Financeiro, a barra diz "Nota" e o endereço é #/financeiro/notas/<id>.
+// Quem abre uma das duas páginas marca aqui ANTES do showSection.
+let _gbNotaAberta = null; // id do registro (origem 'nota') aberto agora, ou null
+function _gbEhNotaAberta(secao) {
+  return !!_gbNotaAberta && (secao === "orcamento-detalhe" || secao === "nota-detalhe");
+}
+
 function showSection(name) {
   document.querySelectorAll(".section").forEach(s => s.classList.remove("is-active"));
   document.querySelector(`.section[data-section="${name}"]`)?.classList.add("is-active");
   document.querySelectorAll(".nav-item[data-section]").forEach(n => n.classList.remove("active"));
   document.querySelector(`.nav-item[data-section="${name}"]`)?.classList.add("active");
-  const title = _sectionTitles[name] || name;
+  const title = _gbEhNotaAberta(name) ? (name === "nota-detalhe" ? "Nota fiscal" : "Nota sem orçamento")
+    : (_sectionTitles[name] || name);
   const t1 = document.getElementById("topbarTitle");        // mobile
   const t2 = document.getElementById("topbarTitleDesktop"); // desktop
   if (t1) t1.textContent = title;
@@ -4334,6 +4500,11 @@ function _chRenderStars(nota, size = "md") {
 
 // Histórico de mudanças (Fase backlog #3 — auditoria)
 // Cache por chamadoId: { items: [], loaded: bool, loading: bool }
+// ⚠️ TODA AÇÃO QUE GRAVA NO CHAMADO APAGA A ENTRADA DELE (27/11/2026). Só as
+// marcas do turno apagavam; resolver, reabrir, cancelar e trocar técnico ou
+// prédio gravavam no historico_chamados e a tela seguia mostrando a cópia
+// antiga até o F5. Ação nova que grava: `_chHistCache.delete(id)` antes do
+// carregarTudo.
 const _chHistCache = new Map();
 
 function _chFmtCampo(campo) {
@@ -4356,7 +4527,14 @@ function _chFmtValor(campo, valor) {
   if (campo === "status")     return `<span class="ch-st ch-st-${valor}">${_chStNome[valor] || valor}</span>`;
   if (campo === "prioridade") return `<span class="ch-prio ch-prio-${valor}">${_chPrioNome[valor] || valor}</span>`;
   if (campo === "categoria")  return `<span class="ch-cat-badge">${_chCatNome[valor] || valor}</span>`;
-  if (campo === "responsavel_id" || campo === "tecnico_id" || campo === "condominio_id") return `#${_waEscaparHtml(valor)}`;
+  // ⚠️ NOME, NÃO NÚMERO (27/11/2026). O histórico grava o id e a linha saía
+  // "Técnico: #1 → #2", que ninguém lê. O nome vem das listas que o painel já
+  // carrega; o "#N" fica só para quem não está mais nelas (técnico apagado).
+  if (campo === "responsavel_id" || campo === "tecnico_id" || campo === "condominio_id") {
+    const lista = campo === "tecnico_id" ? _tecnicosData : campo === "condominio_id" ? _condominios : _usuariosData;
+    const achou = (Array.isArray(lista) ? lista : []).find(x => String(x.id) === String(valor));
+    return achou?.nome ? `<b>${_waEscaparHtml(achou.nome)}</b>` : `#${_waEscaparHtml(valor)}`;
+  }
   return _waEscaparHtml(String(valor));
 }
 
@@ -4502,7 +4680,7 @@ function _chRenderEscritorio(ch) {
       <div class="ch-esc-campo" hidden>
         <textarea class="input" rows="2" maxlength="300" placeholder="O que o turno precisa saber? Ex.: cliente reclamou, ir hoje"></textarea>
         <div class="ch-esc-acoes">
-          <button type="button" class="btn btn-sm" data-ch-esc="cancelar" data-ch-id="${ch.id}">Voltar</button>
+          <button type="button" class="btn btn-sm" data-ch-esc="cancelar" data-ch-id="${ch.id}">Cancelar</button>
           <button type="button" class="btn btn-sm btnAccent" data-ch-esc="marcar" data-ch-id="${ch.id}">Marcar</button>
         </div>
         <small class="ch-esc-nota">Aparece como selo no item e na ficha do painel do turno. Não muda a ordem da fila, que é pelo prazo.</small>
@@ -4579,6 +4757,17 @@ function renderChDetalhe(ch) {
     return;
   }
 
+  // ⚠️ NO PALCO DO ATENDIMENTO, O DESENHO É OUTRO (27/11/2026): o desta tela
+  // (`gbAtChDetalhe`, em admin-atendimento.js), na língua da fila. As ações,
+  // os ids de linha e o histórico são os mesmos daqui; só muda o desenho. A
+  // tela Chamados e a página do chamado seguem com o de baixo.
+  if (!naPagina && col.closest(".at-palco") && typeof window.gbAtChDetalhe === "function") {
+    col.innerHTML = window.gbAtChDetalhe(ch);
+    window.lucide?.createIcons?.({ root: col });
+    _chCarregarHistorico(ch.id);
+    return;
+  }
+
   // Telemetria snapshot do condomínio
   let telHtml = "";
   if (ch.condominio_id) {
@@ -4643,9 +4832,11 @@ function renderChDetalhe(ch) {
   // logo abaixo (aberto, a caminho, chegou, resolvido), e só depois as
   // informações. As datas que viraram etapa da linha do tempo saíram da
   // lista de "Informações": continuam na tela, uma vez só.
+  // ⚠️ Reabrir não apaga o `fechado_em` no banco (27/11/2026): sem a checagem
+  // do status, um chamado reaberto aparecia com "Resolvido" feito.
   const fim = cancelado
     ? { rot: "Cancelado", em: ch.cancelado_em }
-    : { rot: "Resolvido", em: ch.fechado_em };
+    : { rot: "Resolvido", em: fechado ? ch.fechado_em : null };
   const etapas = [
     { rot: "Aberto", em: ch.criado_em },
     { rot: "Técnico a caminho", em: ch.tecnico_a_caminho_em },
@@ -4691,7 +4882,7 @@ function renderChDetalhe(ch) {
                  ${_waEscaparHtml(ch.condominio_nome)}
                  <button class="btn btn-sm viewer-only-hide" data-action="vincular-ch-condo" data-ch-id="${ch.id}">Trocar</button>
                </span>`
-            : `<button class="btn btn-sm btnAccent viewer-only-hide" data-action="vincular-ch-condo" data-ch-id="${ch.id}">Vincular condomínio</button>`}
+            : `<button class="btn btn-sm viewer-only-hide" data-action="vincular-ch-condo" data-ch-id="${ch.id}">Vincular condomínio</button>`}
         </div>
         ${ch.responsavel_nome ? `<div class="ch-met-row"><span class="ch-met-lbl">Responsável</span><span>${_waEscaparHtml(ch.responsavel_nome)}</span></div>` : ""}
         ${ch.cliente_nome ? `<div class="ch-met-row"><span class="ch-met-lbl">Cliente (WhatsApp)</span><span>${_waEscaparHtml(ch.cliente_nome)}${ch.cliente_telefone ? " · "+_waEscaparHtml(ch.cliente_telefone) : ""}</span></div>` : ""}
@@ -4713,9 +4904,8 @@ function renderChDetalhe(ch) {
   const subHtml = `${condoHtml}${ch.categoria ? ` · ${_chCatNome[ch.categoria]||ch.categoria}` : ""}`;
 
   if (naPagina) {
-    col.innerHTML = `<div class="ch-detail ch-pag">
+    col.innerHTML = `${_pgVoltarHtml("ch", _sectionTitles.chamados)}<div class="ch-detail ch-pag">
       <div class="ch-pag-head">
-        <button type="button" class="btn btn-sm ch-voltar" data-ch-voltar>← Voltar</button>
         <div class="ch-pag-tit">
           <div class="ch-det-head"><span class="ch-det-id">${id4}</span>${selos}</div>
           <h2 class="ch-det-title">${_waEscaparHtml(ch.titulo || "Sem título")}</h2>
@@ -4798,6 +4988,7 @@ function _chNaPagina() {
 
 async function _chAbrirPagina(id, { daRota = false } = {}) {
   if (!id) return;
+  const de = _pgOrigemAtual();
   _chSelecionadoId = id;
   _chPaginaId = id;
   const painel = document.getElementById("chDetailCol");
@@ -4809,20 +5000,29 @@ async function _chAbrirPagina(id, { daRota = false } = {}) {
   }
   const destino = `#/chamados/${id}`;
   if (daRota) _chEmpurrouHistorico = false;
-  else if (location.hash !== destino) { history.pushState(null, "", destino); _chEmpurrouHistorico = true; }
+  else if (location.hash !== destino) { history.pushState(_pgEstado(de), "", destino); _chEmpurrouHistorico = true; }
 
   const pag = document.getElementById("chPagina");
   let ch = (_chamadosData || []).find(c => c.id === id);
   if (!ch) {
-    if (pag) pag.innerHTML = `<div class="mc-empty" style="padding:32px;text-align:center;">Carregando…</div>`;
+    if (pag) pag.innerHTML = `${_pgVoltarHtml("ch", _sectionTitles.chamados)}
+      <div class="ch-detail ch-pag esq-cx" aria-busy="true" aria-label="Carregando o chamado">
+        <div class="ch-pag-head"><div class="ch-pag-tit">
+          <div class="ch-det-head"><span class="ch-det-id">CH-${String(id).padStart(4, "0")}</span></div>
+          ${_esq("52%", 20)}${_esq("30%", 12, "esq-mt")}
+        </div></div>
+        <div class="ch-pag-tempo">${_esqTempo(4)}</div>
+        <div class="os-colunas ch-pag-corpo">
+          <div class="os-col-trabalho">${_esqBloco(3)}${_esqBloco(2)}</div>
+          <div class="os-col-lado">${_esqBloco(3)}</div>
+        </div>
+      </div>`;
     try { await carregarChamados(); } catch (_) { /* cai no "não encontrado" */ }
     if (_chPaginaId !== id) return;
     ch = (_chamadosData || []).find(c => c.id === id);
   }
   if (!ch) {
-    if (pag) pag.innerHTML = `<div class="ch-pag ch-pag-vazio">
-      <button type="button" class="btn btn-sm ch-voltar" data-ch-voltar>← Voltar</button>
-      <p>Chamado CH-${String(id).padStart(4, "0")} não encontrado.</p></div>`;
+    if (pag) pag.innerHTML = `${_pgVoltarHtml("ch", _sectionTitles.chamados)}${_pgVazioHtml(`Chamado CH-${String(id).padStart(4, "0")} não encontrado`, "Ele pode ter sido apagado, ou o endereço está errado.")}`;
     return;
   }
   renderChDetalhe(ch);
@@ -4838,7 +5038,7 @@ async function _chAbrirPagina(id, { daRota = false } = {}) {
 
 function _chFecharPagina() {
   if (!_chNaPagina()) return;
-  if (_chEmpurrouHistorico) { _chEmpurrouHistorico = false; history.back(); return; }
+  if (_chEmpurrouHistorico || _pgVeioDeDentro()) { _chEmpurrouHistorico = false; history.back(); return; }
   showSection("chamados");
 }
 
@@ -5410,7 +5610,7 @@ function _ctrAbrirModal({ condoId, contratoId }) {
 function _ctrFecharModal() {
   _ctrEditando = null;
   if (!_ctrNaPagina()) return;
-  if (_ctrEmpurrouHistorico) { _ctrEmpurrouHistorico = false; history.back(); return; }
+  if (_ctrEmpurrouHistorico || _pgVeioDeDentro()) { _ctrEmpurrouHistorico = false; history.back(); return; }
   showSection("contratos");
 }
 
@@ -5438,24 +5638,20 @@ function _ctrNaPagina() {
 function _ctrMontarPagina() {
   const pag = document.getElementById("ctrPagina");
   if (!pag) return;
-  [["ctrBox", "ctrBtnFechar"], ["ctrViewerBox", "ctrViewerBtnFechar"]].forEach(([idBox, idFechar]) => {
+  // O "Fechar" do canto de cada caixa sai de cena (CSS .ctr-box.is-pagina):
+  // quem volta é o .pg-voltar acima da caixa, o mesmo das outras páginas.
+  // Até 26/11/2026 ele era movido para o cabeçalho como "← Voltar".
+  ["ctrBox", "ctrViewerBox"].forEach((idBox) => {
     const box = document.getElementById(idBox);
     if (!box || box.parentElement === pag) return;
     pag.appendChild(box);
     box.classList.add("is-pagina");
     box.style.maxWidth = "";
-    // O "Fechar" do canto vira o "← Voltar" do começo do cabeçalho.
-    const fechar = document.getElementById(idFechar);
-    const head = box.querySelector(".modalHead");
-    if (fechar && head) {
-      fechar.textContent = "← Voltar";
-      fechar.classList.add("ctr-voltar");
-      head.insertBefore(fechar, head.firstChild);
-    }
   });
 }
 
 function _ctrIrParaPagina(modo, id) {
+  const de = _pgOrigemAtual();
   _ctrMontarPagina();
   _ctrModoPagina = modo;
   _ctrIdPagina = id || null;
@@ -5469,10 +5665,13 @@ function _ctrIrParaPagina(modo, id) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
   }
   const destino = `#/contratos/${id || "novo"}`;
-  if (_ctrAbrindoPelaRota) { _ctrEmpurrouHistorico = false; return; }
-  if (location.hash === destino) return;
-  if (location.hash.startsWith("#/contratos/")) history.replaceState(null, "", destino);
-  else { history.pushState(null, "", destino); _ctrEmpurrouHistorico = true; }
+  const pag = document.getElementById("ctrPagina");
+  if (_ctrAbrindoPelaRota) { _ctrEmpurrouHistorico = false; _pgVoltarFixo(pag, "ctr", _sectionTitles.contratos); return; }
+  if (location.hash !== destino) {
+    if (location.hash.startsWith("#/contratos/")) history.replaceState(history.state, "", destino);
+    else { history.pushState(_pgEstado(de), "", destino); _ctrEmpurrouHistorico = true; }
+  }
+  _pgVoltarFixo(pag, "ctr", _sectionTitles.contratos);
 }
 
 // Chegou pelo endereço (F5, voltar/avançar, link colado): o endereço só tem
@@ -6415,8 +6614,10 @@ async function _waSelecionar(id) {
     if (cvLocal) cvLocal.unread_count = 0;
     _waRenderLista();
     atualizarBadgesWhatsapp();
+    // ⚠️ Respeita a conversa encerrada (27/11/2026): o _waRenderChat esconde a
+    // caixa, e este "flex" fixo a mostrava de novo logo depois.
     const inp = document.getElementById("waChatInput");
-    if (inp) inp.style.display = "flex";
+    if (inp) inp.style.display = conv.status === "fechada" ? "none" : "flex";
   } catch (e) {
     if (chatBody) chatBody.innerHTML = `<div class="wa-chat-empty"><p style="color:var(--danger);">Erro ao carregar conversa: ${_waEscaparHtml(e.message)}</p></div>`;
   }
@@ -6468,7 +6669,13 @@ function _waRenderConteudo(m) {
 
 function _waRenderChat(conv) {
   const head = document.getElementById("waChatHead");
-  if (head) {
+  // ⚠️ NO PALCO DO ATENDIMENTO O CABEÇALHO É OUTRO (27/11/2026): o desenho
+  // daquela tela (`gbAtWaCabecalho`, admin-atendimento.js), com os mesmos
+  // data-wa-action. A tela WhatsApp segue com o de baixo.
+  if (head && head.closest(".at-palco") && typeof window.gbAtWaCabecalho === "function") {
+    head.innerHTML = window.gbAtWaCabecalho(conv);
+    window.lucide?.createIcons?.({ root: head });
+  } else if (head) {
     const fechada = conv.status === "fechada";
     const assumida = !!conv.assumida_por_id;
 
@@ -6576,6 +6783,13 @@ function _waRenderInfo(conv) {
   const historico = (Array.isArray(_chamadosData) ? _chamadosData : [])
     .filter(ch => ch.condominio_id === conv.condominio_id)
     .slice(0, 5);
+
+  // No palco do Atendimento, o desenho daquela tela (ver _waRenderChat).
+  if (wrap.closest(".at-palco") && typeof window.gbAtWaInfo === "function") {
+    wrap.innerHTML = window.gbAtWaInfo(conv, condo, historico);
+    window.lucide?.createIcons?.({ root: wrap });
+    return;
+  }
 
   const histHtml = historico.length
     ? historico.map(ch => {
@@ -7018,6 +7232,7 @@ async function fecharChamadoAction(id) {
     body: JSON.stringify({ status: "fechado" }),
   });
   if (!r.ok) { alert("Erro ao fechar chamado"); return; }
+  _chHistCache.delete(id); // a mudança entrou no histórico: buscar de novo
   await carregarTudo();
 }
 
@@ -7077,6 +7292,7 @@ async function confirmarCancelarChamado() {
       return;
     }
     fecharModalCancelarChamado();
+    _chHistCache.delete(id);
     await carregarTudo();
   } finally {
     btn.disabled = false;
@@ -7099,6 +7315,7 @@ async function reabrirChamadoAction(id) {
     body: JSON.stringify({ status: "aberto" }),
   });
   if (!r.ok) { alert("Erro ao reabrir chamado"); return; }
+  _chHistCache.delete(id);
   await carregarTudo();
 }
 
@@ -9453,6 +9670,8 @@ function _cfgMostrarTab(tab) {
     _cfgCarregado[tab] = true;
     conf.carregar();
   }
+  // A demonstração relê toda vez que a aba abre (o % anda o tempo todo).
+  if (tab === "operacional") _cfgCarregarDemo();
 }
 
 // Decodifica id do usuário do JWT (pra marcar "Você" e bloquear auto-remoção)
@@ -9695,6 +9914,99 @@ async function _cfgSalvarOperacional() {
     "gps.retencao_horas":              document.getElementById("cfgGpsRetencaoHoras")?.value || "24",
   };
   await _cfgEnviarConfigs(payload, "cfgOperMsg", "Configurações operacionais salvas");
+}
+
+// ── Condomínio de demonstração (02/12/2026) ─────────────────────────────────
+// Só aparece com demo.condominio_id ligado. Enquanto a aba Operacional está
+// aberta, relê a cada 10 s para o % andar junto com o celular da síndica.
+const _DEMO_ROTULO = { normal: "Normal", baixo: "Baixo", vazio: "Sem água", extravasando: "Extravasando" };
+let _demoTimer = null;
+
+function _cfgRenderDemo(d) {
+  const card = document.getElementById("cfgDemoCard");
+  if (!card) return;
+  if (!d || !d.ativo) { card.hidden = true; return; }
+  card.hidden = false;
+  document.getElementById("cfgDemoNome").textContent = d.condominio?.nome || "";
+  document.getElementById("cfgDemoLista").innerHTML = (d.reservatorios || []).map(r => {
+    const pct = r.nivel_pct == null ? null : Number(r.nivel_pct);
+    const cls = pct == null ? "" : pct < 20 ? "critico" : pct < 45 ? "baixo" : "";
+    const sub = _demoSituacao(r, pct);
+    return `<div class="demo-res">
+      <div class="demo-res-nome">${escapeHtml(r.nome)}<small class="${sub.tom}">${sub.txt}</small></div>
+      <div class="demo-res-pct ${cls}">${pct == null ? "—" : pct + "%"}</div>
+      <div class="demo-seg" role="group" aria-label="Cenário de ${escapeHtml(r.nome)}">
+        ${(r.modos || ["normal", "baixo", "vazio"]).map(m =>
+          `<button type="button" data-demo-dev="${escapeHtml(r.device_id)}" data-modo="${m}" class="${r.modo === m ? "is-on" : ""}" aria-pressed="${r.modo === m}">${_DEMO_ROTULO[m] || m}</button>`
+        ).join("")}
+      </div>
+    </div>`;
+  }).join("");
+  const ch = d.chamados || [];
+  const stTxt = { aberto: "aguardando atendimento", em_atendimento: "em atendimento" };
+  document.getElementById("cfgDemoChamados").textContent = ch.length
+    ? `Chamado aberto: ${ch.map(c => `nº ${c.id} (${String(c.prioridade || "").toUpperCase()}, ${stTxt[c.status] || c.status})`).join(", ")}. ` +
+      "A síndica vê no painel dela. Pôr em atendimento com um técnico mostra \"Fulano está atendendo\"; feche pela tela de Atendimento quando terminar."
+    : "Nenhum chamado aberto no condomínio.";
+}
+
+// O que está acontecendo e o que vem a seguir, em uma linha por reservatório
+// — para o Pedro saber, no meio da reunião, quanto falta para o chamado abrir.
+function _demoSituacao(r, pct) {
+  const a = r.alerta;
+  if (a === "extravasamento") return { tom: "aviso", txt: "Alerta de extravasamento aberto — a síndica já vê no painel" };
+  if (a === "nivel_muito_baixo") return { tom: "aviso", txt: r.modo === "normal" ? "Enchendo de volta — o alerta fecha sozinho" : "Alerta urgente aberto (abaixo de 20%) — a síndica já vê" };
+  if (a === "nivel_baixo") return { tom: "aviso", txt: r.modo === "normal" ? "Enchendo de volta — o alerta fecha sozinho" : "Alerta aberto (abaixo de 45%) — a síndica já vê" };
+  if (r.modo === "extravasando") {
+    if (pct != null && pct >= 94) {
+      const seg = r.extravasor_bomba_desde ? Math.round((Date.now() - new Date(r.extravasor_bomba_desde)) / 1000) : 0;
+      const falta = Math.max(0, 60 - seg); // a demonstração abre com 1 min no ladrão (DEMO_EXTRAVASOR_BOMBA_MIN)
+      return { tom: "", txt: falta > 0 ? `No ladrão com a bomba ligada — o alerta abre em ~${falta} s` : "No ladrão — o alerta abre na próxima leitura" };
+    }
+    return { tom: "", txt: "Boia travada: subindo até o ladrão (95%)" };
+  }
+  if (r.modo === "vazio" || r.modo === "baixo") {
+    return { tom: "", txt: pct != null && pct >= 45 ? "Descendo — o chamado abre abaixo de 45%" : `Descendo até ${r.modo === "vazio" ? "3%" : "30%"}` };
+  }
+  return { tom: "", txt: r.bomba ? "Normal · bomba ligada" : "Normal" };
+}
+
+async function _cfgCarregarDemo() {
+  clearTimeout(_demoTimer);
+  try {
+    const r = await fetch("/admin/demo", { headers: authHeaders() });
+    if (!r.ok) throw new Error(r.status);
+    _cfgRenderDemo(await r.json());
+  } catch (e) {
+    console.error("[cfg] demo:", e);
+  }
+  const card = document.getElementById("cfgDemoCard");
+  if (card && !card.hidden && card.offsetParent !== null) _demoTimer = setTimeout(_cfgCarregarDemo, 10000);
+}
+
+async function _cfgMudarCenarioDemo(device_id, modo) {
+  // Acende o botão na hora: o servidor ainda grava a primeira leitura antes
+  // de responder (alguns segundos), e sem isto o clique parecia não pegar.
+  document.querySelectorAll(`[data-demo-dev="${CSS.escape(device_id)}"]`).forEach(b => {
+    const on = b.dataset.modo === modo;
+    b.classList.toggle("is-on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  _cfgMostrarMsg("cfgDemoMsg", "Aplicando…", "");
+  try {
+    const r = await fetch("/admin/demo/cenario", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id, modo }),
+    });
+    const d = await r.json();
+    if (!r.ok) return _cfgMostrarMsg("cfgDemoMsg", d.error || "Erro ao mudar", "err");
+    _cfgRenderDemo(d);
+    _cfgMostrarMsg("cfgDemoMsg", "Aplicado. O painel da síndica atualiza em até 10 segundos.", "ok");
+    _cfgCarregarDemo();
+  } catch (e) {
+    _cfgMostrarMsg("cfgDemoMsg", "Erro de conexão", "err");
+  }
 }
 
 // ── SLA configurável (Fase 8B) ────────────────────────────────────────────────
@@ -10517,6 +10829,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const slaSave = e.target.closest("[data-sla-save]")?.dataset.slaSave;
     if (slaSave) return _slaSalvarLinha(slaSave);
 
+    const demoBtn = e.target.closest("[data-demo-dev]");
+    if (demoBtn) return _cfgMudarCenarioDemo(demoBtn.dataset.demoDev, demoBtn.dataset.modo);
+
     const btn = e.target.closest("[data-cfg-action]");
     if (!btn) return;
     const action = btn.dataset.cfgAction;
@@ -11103,6 +11418,7 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify({ condominio_id: condoId }),
       }).then(r => {
         if (!r.ok) { alert("Erro ao vincular condomínio"); return; }
+        _chHistCache.delete(chId);
         carregarTudo();
       });
       return;
@@ -11142,7 +11458,7 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "PATCH",
         headers: { ...authHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ tecnico_id: tecId ? Number(tecId) : null })
-      }).then(r => { if (!r.ok) r.json().then(e => alert(e.error)); else carregarTudo(); });
+      }).then(r => { if (!r.ok) r.json().then(e => alert(e.error)); else { _chHistCache.delete(chId); carregarTudo(); } });
       return;
     }
 
@@ -11552,6 +11868,7 @@ function _osMontarPagina() {
 
 async function abrirOSDetalhe(id, { daRota = false } = {}) {
   if (!id) return;
+  const de = _pgOrigemAtual();
   _osBindEventos(); // a ficha pode abrir sem a lista nunca ter sido aberta
   const jaNaPagina = document.querySelector('.section[data-section="os-detalhe"].is-active');
   _osSelecionadaId = id;
@@ -11572,13 +11889,21 @@ async function abrirOSDetalhe(id, { daRota = false } = {}) {
   const destino = `#/os/${id}`;
   if (daRota) _osEmpurrouHistorico = false; // chegou pelo endereço (F5, voltar, link)
   else if (location.hash !== destino) {
-    history.pushState(null, "", destino);
+    history.pushState(_pgEstado(de), "", destino);
     _osEmpurrouHistorico = true;
   }
+  _pgVoltarFixo(document.getElementById("osPagina"), "os", _sectionTitles["ordens-servico"]);
 
-  body.innerHTML = `<div class="mc-empty" style="padding:32px;text-align:center;">Carregando…</div>`;
-  if (sub) sub.textContent = "Carregando…";
-  if (tit) tit.textContent = "Ordem de Serviço";
+  // Esboço (26/11/2026): o número vem da lista, se ela já foi aberta; os
+  // botões do cabeçalho ficam desligados até os dados chegarem.
+  const daLista = (_osData || []).find(x => x.id === id);
+  body.innerHTML = `<div class="os-view-body esq-cx" aria-busy="true" aria-label="Carregando a O.S.">
+      ${_esqTempo(4)}
+      <div class="os-colunas esq-colunas"><div class="os-col-trabalho">${_esqBloco(3)}${_esqBloco(4)}</div><div class="os-col-lado">${_esqBloco(4)}</div></div>
+    </div>`;
+  if (sub) sub.innerHTML = _esq("260px", 12);
+  if (tit) tit.textContent = daLista?.numero || "Ordem de serviço";
+  document.getElementById("osFicha")?.classList.add("is-carregando");
   _osAtualizarBotoesHeader();
 
   try {
@@ -11588,9 +11913,11 @@ async function abrirOSDetalhe(id, { daRota = false } = {}) {
       throw new Error(e.error || ("HTTP " + r.status));
     }
     _osSelecionada = await r.json();
+    document.getElementById("osFicha")?.classList.remove("is-carregando");
     _osRenderModal();
   } catch (err) {
-    body.innerHTML = `<div class="mc-empty" style="padding:32px;text-align:center;color:var(--danger);">Erro: ${_waEscaparHtml(err.message)}</div>`;
+    document.getElementById("osFicha")?.classList.remove("is-carregando");
+    body.innerHTML = _pgVazioHtml("Não consegui abrir a O.S.", err.message, true);
   }
 }
 
@@ -11603,7 +11930,7 @@ function fecharOSModal() {
   _osModoEdicao = false;
   _osEdits = null;
   if (!document.querySelector('.section[data-section="os-detalhe"].is-active')) return;
-  if (_osEmpurrouHistorico) { _osEmpurrouHistorico = false; history.back(); return; }
+  if (_osEmpurrouHistorico || _pgVeioDeDentro()) { _osEmpurrouHistorico = false; history.back(); return; }
   showSection("ordens-servico");
 }
 
@@ -11630,7 +11957,9 @@ function _osAtualizarBotoesHeader() {
     // onde mandar o cliente). Rascunho não sai daqui.
     const podeDocumento = Boolean(_osSelecionada && _osSelecionada.finalizada_em);
     btnPdf.style.display = podeDocumento ? "inline-flex" : "none";
-    if (btnEmail) btnEmail.style.display = podeDocumento ? "inline-flex" : "none";
+    // Devolvida ao técnico (115): o backend recusa o envio; aqui nem oferece.
+    const devolvida = Boolean(_osSelecionada && _osSelecionada.correcao_pedida_em);
+    if (btnEmail) btnEmail.style.display = podeDocumento && !devolvida ? "inline-flex" : "none";
   }
 }
 
@@ -11825,8 +12154,30 @@ function _osRenderView(os) {
     os.chamado_id ? linha("Chamado", `<button type="button" class="os-link" data-os-ficha-chamado="${os.chamado_id}">#${os.chamado_id}, abrir</button>`) : "",
   ].join("");
 
+  // DEVOLVER AO TÉCNICO PARA CORRIGIR (115, 30/11/2026). A O.S. finalizada
+  // sem a descrição do que foi feito não pode ir ao cliente; daqui o
+  // escritório devolve com o motivo, e o chamado volta para a aba Hoje do
+  // técnico com "Corrigir a O.S.". Ele reescreve só as observações; o resto o
+  // admin corrige pelo Editar. Enquanto está aberta, o envio fica travado.
+  let devolucao = "";
+  if (os.finalizada_em && os.correcao_pedida_em) {
+    devolucao = `
+      <div class="os-aviso os-devolvida">
+        <strong>Devolvida ao técnico em ${_osFmtData(os.correcao_pedida_em)}</strong>
+        ${os.correcao_motivo ? `<span>O que pedimos: ${_waEscaparHtml(os.correcao_motivo)}</span>` : ""}
+        <span>Ela não vai ao cliente até ele corrigir no app.</span>
+        ${assinGestao ? `<div class="os-assin-aviso"><button class="btn btn-sm" type="button" id="osBtnCancelarDevolucao">Cancelar devolução</button></div>` : ""}
+      </div>`;
+  } else if (os.finalizada_em && assinGestao) {
+    devolucao = `
+      <div class="os-assin-aviso os-devolver" id="osDevolverSlot">
+        <button class="btn btn-sm" type="button" id="osBtnDevolver">Devolver ao técnico para corrigir</button>
+        ${os.correcao_feita_em ? `<span class="os-muted">Corrigida pelo técnico em ${_osFmtData(os.correcao_feita_em)}.</span>` : ""}
+      </div>`;
+  }
+
   const aviso = os.finalizada_em
-    ? ""
+    ? devolucao
     : `<div class="os-aviso">
         <strong>O técnico ainda não finalizou esta O.S.</strong>
         <span>${os.chegada_em ? `Ele chegou ao prédio em ${_osFmtData(os.chegada_em)}.` : "Ele ainda não registrou a chegada."} O documento só pode ser enviado ao cliente depois de finalizado no app.</span>
@@ -11949,6 +12300,59 @@ async function _osPedidoAssinatura(id, pedir) {
   }
 }
 
+// Devolver ao técnico (115): troca o botão pelo campo do motivo, na própria
+// ficha. O motivo é o que o técnico lê no app, então vai em voz alta.
+function _osAbrirDevolver(id) {
+  const slot = document.getElementById("osDevolverSlot");
+  if (!slot) return;
+  slot.outerHTML = `
+    <div class="os-aviso os-devolver-form" id="osDevolverForm">
+      <strong>O que o técnico precisa corrigir?</strong>
+      <span>Ele lê isto no app e só consegue reescrever a descrição do que foi feito. Peças, tipos e horários você corrige pelo Editar.</span>
+      <textarea class="input" id="osDevolverMotivo" rows="3" maxlength="500">Escreva o que foi feito no serviço (observações).</textarea>
+      <span class="os-assin-alerta" id="osDevolverErro" hidden></span>
+      <div class="os-assin-aviso">
+        <button class="btn btn-sm btnAccent" type="button" id="osDevolverConfirmar">Devolver</button>
+        <button class="btn btn-sm" type="button" id="osDevolverCancelar">Cancelar</button>
+      </div>
+    </div>`;
+  const ta = document.getElementById("osDevolverMotivo");
+  ta.focus();
+  ta.select();
+  document.getElementById("osDevolverCancelar").addEventListener("click", () => _osRenderModal());
+  document.getElementById("osDevolverConfirmar").addEventListener("click", async (e) => {
+    const motivo = ta.value.trim();
+    const erro = document.getElementById("osDevolverErro");
+    if (motivo.length < 5) {
+      erro.textContent = "Escreva o que o técnico precisa corrigir.";
+      erro.hidden = false;
+      return;
+    }
+    e.currentTarget.disabled = true;
+    const ok = await _osDevolucao(id, motivo);
+    if (!ok) e.currentTarget.disabled = false;
+  });
+}
+
+// motivo = texto → devolve; motivo = null → cancela a devolução.
+async function _osDevolucao(id, motivo) {
+  try {
+    const r = await fetch(`/ordens-servico/${id}/devolver`, {
+      method: motivo ? "POST" : "DELETE",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: motivo ? JSON.stringify({ motivo }) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+    if (_osSelecionadaId === id) await abrirOSDetalhe(id);
+    return true;
+  } catch (err) {
+    console.error("[os] devolução:", err);
+    alert("Não foi possível " + (motivo ? "devolver" : "cancelar a devolução") + ": " + err.message);
+    return false;
+  }
+}
+
 function _osBindViewEventos() {
   if (_osSelecionada?.tem_assinatura && !_osSelecionada.assinatura_b64) {
     _osCarregarAssinatura(_osSelecionada.id);
@@ -11961,6 +12365,11 @@ function _osBindViewEventos() {
   document.getElementById("osBtnCancelarPedidoAssin")?.addEventListener("click", (e) => {
     e.currentTarget.disabled = true;
     _osPedidoAssinatura(osId, false);
+  });
+  document.getElementById("osBtnDevolver")?.addEventListener("click", () => _osAbrirDevolver(osId));
+  document.getElementById("osBtnCancelarDevolucao")?.addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    await _osDevolucao(osId, null);
   });
 
   // Peças da O.S. (fase B): marcar as antigas, abrir o orçamento onde está, e
@@ -12524,6 +12933,12 @@ let _avLinhasPromise = null;    // fetch de linhas em andamento, se houver
 let _avPreencherPadraoAtivo = false; // trava contra chamadas concorrentes (evita duplicar linha)
 let _avBindFeito   = false;
 let _avCondos      = []; // lista de condominios para o select
+// Estrutura nova da página (26/11/2026, maquete /dev/_documentos-preview.html):
+let _avClienteAberto = null;  // id do orçamento com o bloco do cliente aberto ("novo" sem id)
+let _avItemAberto    = null;  // id da linha aberta (ficha, Peça/Serviço, produto do Omie)
+let _avAutoTimer     = null;  // salvar sozinho: espera o fim da digitação
+let _avEdicaoSeq     = 0;     // cada alteração conta; o salvamento só limpa o "sujo" se nada mudou no meio
+let _avSalvando      = null;  // promessa do salvamento em andamento
 
 // ⚠️ TRAZ TODOS, DE PÁGINA EM PÁGINA (20/11/2026). A rota cortava em 300 fixo
 // e os orçamentos mais antigos sumiam da tela como se tivessem sido apagados
@@ -12630,6 +13045,15 @@ function _avTipoBadge(tipo) {
 // Uma resposta do cliente é pendência enquanto ninguém der baixa (078).
 function _avPendente(o) { return Boolean(o?.respondido_em && !o?.resposta_tratada_em); }
 
+// Aprovado que ainda espera nota (02/12/2026, migration 117). A regra antiga
+// era só "aprovado sem nota_status", e com ela todo aprovado de antes da
+// emissão existir (julho a outubro, cobrados à mão pelo Omie) virou pendência.
+// O marcado como "cobrado pelo Omie" sai. Toda tela que conta "aprovado sem
+// nota" usa ESTA função: Financeiro, carteira, ficha do prédio, lista.
+// A nota sem orçamento ainda não emitida (origem 'nota') é RASCUNHO, não
+// pendência (02/12/2026): mora em Financeiro → Notas → Rascunhos.
+function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em && o?.origem !== "nota"; }
+
 // A tela é a lista no molde (admin-orc-lista.js): ela embrulha esta função e
 // redesenha a lista. Quem grava (baixa, envio, salvar na página) continua
 // chamando _avRenderTudo.
@@ -12669,6 +13093,9 @@ function _avMontarPagina() {
 }
 
 function _avIrParaPagina(o) {
+  const de = _pgOrigemAtual();
+  const direta = o.origem === "nota";
+  _gbNotaAberta = direta ? o.id : null;
   _avMontarPagina();
   if (!_avNaPagina()) {
     _rotaAplicando = true;
@@ -12676,11 +13103,21 @@ function _avIrParaPagina(o) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
     window.scrollTo?.(0, 0);
   }
-  const destino = `#/orcamentos/${o.id ?? "novo"}`;
-  if (_avAbrindoPelaRota) { _avEmpurrouHistorico = false; return; }
-  if (location.hash === destino) return;
-  if (location.hash.startsWith("#/orcamentos/")) history.replaceState(null, "", destino);
-  else { history.pushState(null, "", destino); _avEmpurrouHistorico = true; }
+  const destino = direta ? `#/financeiro/notas/${o.id}` : `#/orcamentos/${o.id ?? "novo"}`;
+  const voltarPara = direta ? "Financeiro" : _sectionTitles.orcamentos;
+  const pag = document.getElementById("orcPagina");
+  // O menu e a barra acompanham (a página pode já estar aberta, sem showSection).
+  if (typeof _navSincronizar === "function") _navSincronizar();
+  for (const tid of ["topbarTitle", "topbarTitleDesktop"]) {
+    const t = document.getElementById(tid);
+    if (t) t.textContent = direta ? "Nota sem orçamento" : _sectionTitles["orcamento-detalhe"];
+  }
+  if (_avAbrindoPelaRota) { _avEmpurrouHistorico = false; _pgVoltarFixo(pag, "av", voltarPara); return; }
+  if (location.hash !== destino) {
+    if (location.hash.startsWith("#/orcamentos/") || location.hash.startsWith("#/financeiro/notas/")) history.replaceState(history.state, "", destino);
+    else { history.pushState(_pgEstado(de), "", destino); _avEmpurrouHistorico = true; }
+  }
+  _pgVoltarFixo(pag, "av", voltarPara);
 }
 
 // Chegou pelo endereço (F5, voltar/avançar, link colado).
@@ -12709,12 +13146,12 @@ async function _avAbrirPelaRota(id) {
 function _avPodeSair(destino) {
   if (destino === "orcamento-detalhe") return true;
   if (!_avNaPagina() || !_avSelecionado) return true;
-  if (_avSujo && !confirm("Você tem alterações não salvas neste orçamento. Sair mesmo assim?")) {
-    const aqui = `#/orcamentos/${_avSelecionado.id ?? "novo"}`;
-    if (location.hash !== aqui) history.pushState(null, "", aqui);
-    return false;
-  }
-  _avSujo = false;
+  // Salvar sozinho (26/11/2026): o que ainda esperava o fim da digitação é
+  // gravado agora, e a pessoa sai sem pergunta. O corpo é lido antes de
+  // qualquer await (_avCorpoSalvar), então limpar o estado logo abaixo não
+  // atrapalha o salvamento que já partiu.
+  if (_avSujo) _avSalvarJa();
+  _avItemAberto = null;
   _avSelecionado = null;
   _avEmpurrouHistorico = false;
   const m = document.getElementById("avModal");
@@ -12774,7 +13211,7 @@ function _avFecharModal() {
   // "Voltar" devolve a pessoa de onde ela veio (lista, Solicitados, ficha do
   // condomínio, Início). Quem chegou pelo link cai na lista de orçamentos.
   if (_avNaPagina()) {
-    if (_avEmpurrouHistorico) { _avEmpurrouHistorico = false; history.back(); }
+    if (_avEmpurrouHistorico || _pgVeioDeDentro()) { _avEmpurrouHistorico = false; history.back(); }
     else showSection("orcamentos");
   }
   // ⚠️ A LISTA SE REDESENHA AO FECHAR (09/10/2026). Item adicionado ou
@@ -12799,10 +13236,10 @@ function _avFecharModal() {
 // ela perde ISSO ao sair. O orçamento em si, se já existir, permanece como
 // rascunho, que é um estado legítimo e visível na lista.
 async function _avTentarFechar() {
-  if (_avSujo) {
-    if (!confirm("Você tem alterações não salvas neste orçamento. Sair mesmo assim?")) return;
-  }
+  // Salvar sozinho (26/11/2026): grava o que falta em vez de perguntar.
+  if (_avSujo) await _avSalvarJa();
   _avSujo = false;
+  _avItemAberto = null;
   _avFecharModal();
 }
 
@@ -12821,6 +13258,11 @@ function _avRenderPainel() {
   if (modal.style.display !== "flex") modal.style.display = "flex";
 
   const o = _avSelecionado;
+  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): o mesmo editor de itens,
+  // sem o que é do cliente (envio, PDF, condições, linha do tempo, tipo de
+  // documento). Nasce aprovado; a ação da vez é sempre a nota.
+  const notaDireta = o.origem === "nota";
+  wrap.classList.toggle("av-nota-direta", notaDireta);
   // Render completo reconstrói o formulário a partir do estado — o que
   // estivesse digitado e não salvo já se perdeu aqui, então não há pendência
   // a avisar. (O `_avGarantirRegistro` existe justamente para NÃO passar por
@@ -12851,23 +13293,70 @@ function _avRenderPainel() {
   // (descrição do card, título da seção, nota da zona de itens e aviso da
   // tabela) — a mesma frase repetida vira ruído, não ajuda.
 
+  // O CLIENTE NUMA LINHA (26/11/2026, maquete /dev/_documentos-preview.html
+  // aprovada pelo Pedro). Quase todo orçamento nasce de um chamado ou de uma
+  // O.S., com o prédio já sabido: o bloco Cadastrado/Avulso + condomínio +
+  // O.S. + tipo ocupava o topo do formulário para ser lido, não mexido.
+  // Agora é uma frase no cabeçalho; "trocar" abre o mesmo bloco (os mesmos
+  // ids, que o salvamento lê). Sem cliente ainda, ele já nasce aberto.
+  const condoSel = _avCondos.find(c => String(c.id) === String(o.condominio_id));
+  const clienteNome = avulso ? o.cliente_nome : (condoSel?.nome || o.condominio_nome);
+  const semCliente = !clienteNome;
+  const clienteAberto = semCliente || _avClienteAberto === (o.id ?? "novo");
+  const clienteFrase = [
+    clienteNome ? `<b>${_waEscaparHtml(clienteNome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
+    o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
+    notaDireta ? "" : _waEscaparHtml(tipoLabels[tipoAtivo] || tipoAtivo),
+  ].filter(Boolean).join(" · ");
+
+  // A AÇÃO DA VEZ, no cabeçalho (26/11/2026). A situação deixou de ser um
+  // seletor que se troca à mão: ela anda pelo que se FAZ com o orçamento.
+  // Rascunho → Enviar; enviado → Registrar a resposta; aprovado → a nota.
+  // Corrigir à mão continua possível, escondido no pé do trilho.
+  // ⚠️ #avBtnEmail existe UMA vez: _avAtualizarDestinatario o desliga
+  // quando não há e-mail, e o envio abre pelo data-av-action.
+  const st = o.status || "rascunho";
+  const acaoDaVez = notaDireta
+    ? `<button type="button" class="btn${o.nota_status ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
+    : st === "rascunho"
+    ? `<button type="button" class="btn btnAccent" id="avBtnEmail" data-av-action="enviar-email">Enviar ao cliente</button>`
+    : st === "enviado"
+      ? `<button type="button" class="btn" id="avBtnEmail" data-av-action="enviar-email">Reenviar</button>
+         <div class="av-menu-wrap">
+           <button type="button" class="btn btnAccent" data-av-menu="resposta" aria-haspopup="menu" aria-expanded="false">Registrar resposta</button>
+           <div class="av-menu" data-av-menu-de="resposta" role="menu" hidden>
+             <button type="button" role="menuitem" data-av-resposta="aprovado">Aprovado pelo cliente</button>
+             <button type="button" role="menuitem" data-av-resposta="rejeitado">Recusado pelo cliente</button>
+           </div>
+         </div>`
+      : st === "aprovado"
+        ? `<button type="button" class="btn${o.nota_status || o.cobrado_fora_em ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
+        : "";
+
   wrap.innerHTML = `
     <div class="av-modal-head">
       <div class="av-modal-head-info">
-        <div class="av-modal-head-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-        </div>
-        <div>
-          <div class="av-modal-num" id="avModalTitulo">${_waEscaparHtml(o.numero || "Novo orçamento")}</div>
-          <div class="av-modal-meta">
-            <span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>
-            <span class="av-modal-date">· ${_orcFmtData(o.criado_em)}</span>
+        <!-- O cifrão em caixinha que abria este cabeçalho saiu em 26/11/2026:
+             chamado, O.S. e contrato abrem direto no número e no selo. -->
+        <div class="av-cab-txt">
+          <div class="av-cab-l1">
+            <span class="av-modal-num" id="avModalTitulo">${_waEscaparHtml(o.numero || "Novo orçamento")}</span>
+            ${notaDireta ? `<span class="orc-status-pill orc-status-ok">Nota sem orçamento</span>` : `<span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>`}
+          </div>
+          <div class="av-cab-sub">${clienteFrase}
+            <button type="button" class="av-lk-mudo" data-av-cliente-abrir aria-expanded="${clienteAberto}" aria-controls="avClientePainel">${clienteAberto && !semCliente ? "fechar" : (semCliente ? "escolher" : "trocar")}</button>
           </div>
         </div>
       </div>
-      <button type="button" class="btn btn-sm av-voltar" data-av-action="fechar">← Voltar</button>
+      <div class="av-cab-acoes">
+        <span class="av-salvo" id="avSalvo" aria-live="polite"></span>
+        ${notaDireta ? "" : `<button type="button" class="btn" data-av-action="gerar-pdf">PDF</button>`}
+        ${acaoDaVez}
+      </div>
     </div>
-    ${_avLinhaTempo(o)}
+    ${notaDireta
+      ? `<div class="av-nd-aviso"><b>Nota sem orçamento.</b> Este documento não vai ao cliente. Escolha o condomínio, lance os itens (peça ou serviço) e clique em <b>Preparar a nota</b>.</div>`
+      : _avLinhaTempo(o)}
 
     <div class="av-layout">
       <div class="av-col-form">
@@ -12892,8 +13381,27 @@ function _avRenderPainel() {
              só deixou de ser oculto. -->
         <div class="av-setup">
           <div class="av-setup-col">
-            <div class="ap-section">
-              <div class="ap-section-title">Cliente</div>
+            <div class="ap-section av-cliente-painel" id="avClientePainel"${clienteAberto ? "" : " hidden"}>
+              <div class="ap-section-title">${notaDireta ? "Cliente" : "Cliente e tipo"}</div>
+              <!-- O Tipo morava no trilho; veio para junto do cliente porque
+                   os dois são escolhas feitas uma vez, no começo. O select e
+                   o id são os mesmos. -->
+              <label class="orc-form-label av-tipo-campo av-rail-tipo">Tipo do documento
+                <select id="avInputTipo" class="select">
+                  <option value="pecas" ${tipoAtivo==="pecas"?"selected":""}>Peças / Serviço</option>
+                  <option value="limpeza_reservatorio" ${tipoAtivo==="limpeza_reservatorio"?"selected":""}>Limpeza de reservatório</option>
+                  <option value="dedetizacao" ${tipoAtivo==="dedetizacao"?"selected":""}>Dedetização</option>
+                  <option value="limpeza_dedetizacao" ${tipoAtivo==="limpeza_dedetizacao"?"selected":""}>Limpeza + dedetização</option>
+                </select>
+              </label>
+              <!-- Metodo da limpeza (migration 108). Mesmo servico, outras
+                   clausulas no PDF; so aparece nos tipos com reservatorio. -->
+              <label class="orc-form-label av-tipo-campo av-rail-tipo" id="avMetodoCampo"${_avTemReservatorio(tipoAtivo) ? "" : " hidden"}>Método da limpeza
+                <select id="avInputMetodo" class="select">
+                  <option value="manual" ${o.metodo_reservatorio !== "robo" ? "selected" : ""}>Manual</option>
+                  <option value="robo" ${o.metodo_reservatorio === "robo" ? "selected" : ""}>Robô aspirador</option>
+                </select>
+              </label>
               <div class="av-seg">
                 <button type="button" class="${avulso ? "" : "is-on"}" data-av-cliente="cadastrado">Cadastrado</button>
                 <button type="button" class="${avulso ? "is-on" : ""}" data-av-cliente="avulso">Avulso (pessoa física)</button>
@@ -12907,7 +13415,7 @@ function _avRenderPainel() {
                     ${condoOptions}
                   </select>
                 </label>
-                <label class="orc-form-label">O.S. vinculada
+                <label class="orc-form-label" ${notaDireta ? "hidden" : ""}>O.S. vinculada
                   <select id="avInputOs" class="select">
                     <option value="">Nenhuma</option>
                   </select>
@@ -12934,10 +13442,10 @@ function _avRenderPainel() {
               </div>
             </div>
 
-            <div class="ap-section">
+            <div class="ap-section" data-av-nd-esconde>
               <div class="ap-section-title">Constatação</div>
               <textarea id="avInputConstatacao" class="input" rows="2" maxlength="1000"
-                style="resize:vertical;font-size:12px;padding:8px 10px;min-height:52px;width:100%;"
+                style="resize:vertical;font-size:14px;line-height:1.5;padding:10px 12px;min-height:64px;width:100%;"
                 placeholder="Descreva o serviço ou problema constatado… (sai impresso no PDF, acima da tabela)">${_waEscaparHtml(o.constatacao || '')}</textarea>
             </div>
           </div><!-- /av-setup-col -->
@@ -12948,70 +13456,17 @@ function _avRenderPainel() {
           <div class="ap-section-title" id="avItensTitulo">${tipoAtivo !== "pecas" ? "Valores dos serviços" : "Itens"}</div>
           <div class="av-itens-scroll">
             <div id="avItensWrap">
-              <div style="color:var(--muted);font-size:12px;padding:8px 0;">Carregando…</div>
+              <div class="esq-cx esq-itens" aria-busy="true" aria-label="Carregando os itens">${Array.from({ length: 3 }, () =>
+                `<div class="esq-item">${_esq("18px", 11)}${_esq("58%", 13)}${_esq("54px", 18)}${_esq("70px", 13)}</div>`).join("")}</div>
             </div>
           </div>
         </div>
 
-        <!-- ⚠️ As condições comerciais nascem TODAS preenchidas com o padrão
-             da casa e quase nunca mudam — mas ocupavam uma faixa permanente
-             de cinco campos no pé do formulário, competindo com os itens.
-             Agora vêm fechadas, com o valor atual escrito no resumo: dá para
-             conferir sem abrir, que é o que se faz na maioria das vezes.
-             Elemento details nativo de propósito — abre sem JS, é focável e
-             anunciável por leitor de tela de graça.
-             (Sem crase neste comentário: ver o aviso na faixa de configuração
-             acima — crase dentro de template literal fecha o template.) -->
-        <details class="av-cond">
-          <summary class="av-cond-sum">
-            <span class="ap-section-title">Condições comerciais</span>
-            <span class="av-cond-resumo">${[
-              o.forma_pagamento || "Via boleto bancário",
-              o.prazo_entrega   || "5 dias úteis após aprovação",
-              o.garantia        || "12 meses",
-              validadeVal ? `válido até ${_orcFmtData(o.valido_ate)}` : "sem validade",
-            ].map(_waEscaparHtml).join(" · ")}</span>
-          </summary>
-          <div class="av-cond-grid">
-            <label class="orc-form-label">Forma de pagamento
-              <input id="avInputPagamento" class="input" type="text" maxlength="255"
-                placeholder="Via boleto bancário" value="${_waEscaparHtml(o.forma_pagamento || '')}">
-            </label>
-            <label class="orc-form-label">Prazo de entrega
-              <input id="avInputPrazo" class="input" type="text" maxlength="100"
-                placeholder="5 dias úteis" value="${_waEscaparHtml(o.prazo_entrega || '')}">
-            </label>
-            <!-- Garantia vazia NÃO quer dizer sem garantia: o PDF imprime o
-                 padrão de 12 meses no lugar. Sem garantia é esta caixa: grava
-                 o texto literal como marca, esvazia e trava o campo, e o PDF
-                 tira a garantia do documento. Div, não label: label dentro de
-                 label é HTML inválido. -->
-            <div class="orc-form-label">
-              <span class="av-gar-head">
-                <label for="avInputGarantia">Garantia</label>
-                <label class="av-gar-sem">
-                  <input type="checkbox" id="avSemGarantia" ${_avEhSemGarantia(o.garantia) ? "checked" : ""}>
-                  Sem garantia
-                </label>
-              </span>
-              <input id="avInputGarantia" class="input" type="text" maxlength="100"
-                ${_avEhSemGarantia(o.garantia)
-                  ? 'placeholder="Não sai no PDF" value="" disabled'
-                  : `placeholder="12 meses" value="${_waEscaparHtml(o.garantia || '')}"`}>
-            </div>
-            <label class="orc-form-label">Data do orçamento
-              <input id="avInputDataDoc" class="input" type="date" value="${dataDocVal}">
-            </label>
-            <label class="orc-form-label">Válido até
-              <input id="avInputValidade" class="input" type="date" value="${validadeVal}">
-            </label>
-          </div>
-        </details>
       </div>
 
       <aside class="av-rail">
         <div>
-          <div class="av-total-lbl">Total do orçamento</div>
+          <div class="av-total-lbl">${notaDireta ? "Total da nota" : "Total do orçamento"}</div>
           <!-- O valor manual é editado NO LUGAR do total, e não num campo extra
                que abria embaixo: o número que o operador quer trocar é este, e
                um segundo campo rotulado "Valor total (manual)" deixava dois
@@ -13081,38 +13536,75 @@ function _avRenderPainel() {
              Ele so para de dizer que alguem pediu. -->
         ${o.os_id ? `
         <div>
-          <div class="av-total-lbl">${o.os_orcamento_necessario ? "O que o técnico pediu" : "O.S. vinculada"}</div>
+          <div class="av-rail-h">${o.os_orcamento_necessario ? "O que o técnico pediu" : "O.S. vinculada"}</div>
           ${o.os_orcamento_necessario
             ? (o.orcamento_observacoes
                 ? `<p class="orc-rail-obs">${_waEscaparHtml(o.orcamento_observacoes)}</p>`
                 : `<p class="orc-rail-obs is-vazia">Marcou que precisa de orçamento e não escreveu o quê. Vale ligar para ${_waEscaparHtml(o.os_tecnico_nome || "o técnico")}.</p>`)
             : `<p class="orc-rail-obs is-vazia">Vinculada aqui pelo escritório. O técnico não pediu orçamento nesta O.S.</p>`}
+          ${o.os_orcamento_necessario && o.os_orcamento_revisao_resposta
+            ? `<div class="av-rail-h" style="margin-top:10px">O que o operador apurou</div>
+               <p class="orc-rail-obs">${_waEscaparHtml(o.os_orcamento_revisao_resposta)}</p>`
+            : ""}
+          ${o.os_orcamento_necessario && o.os_orcamento_revisao_pedida_em
+            ? `<p class="orc-rail-obs is-vazia">Mandado ao operador para aprofundar. A resposta aparece aqui.</p>`
+            : ""}
           ${o.os_numero ? `<div class="av-rail-kv"><span>O.S.</span><b>${_waEscaparHtml(o.os_numero)}</b></div>` : ""}
           <div class="av-rail-kv"><span>Técnico</span><b>${_waEscaparHtml(o.os_tecnico_nome || "—")}</b></div>
           ${o.os_chamado_id ? `<div class="av-rail-kv"><span>Chamado</span><b>#${o.os_chamado_id}</b></div>` : ""}
         </div>
         <div class="av-rail-hr"></div>` : ""}
 
-        <div>
-          <div class="av-rail-kv">
-            <span>Situação</span>
-            <b><select id="avInputStatus" class="select" style="width:auto;padding:4px 8px;font-size:11.5px;">
-              <option value="rascunho" ${o.status==="rascunho"?"selected":""}>Rascunho</option>
-              <option value="enviado"  ${o.status==="enviado" ?"selected":""}>Enviado</option>
-              <option value="aprovado" ${o.status==="aprovado"?"selected":""}>Aprovado</option>
-              <option value="rejeitado"${o.status==="rejeitado"?"selected":""}>Rejeitado</option>
-            </select></b>
-          </div>
-          <!-- ⚠️ O EFEITO COLATERAL DITO EM VOZ ALTA (26/08/2026). Marcar
-               "Enviado" aqui é o que faz o orçamento aparecer no painel do
-               síndico (_ORC_VISIVEIS_AO_CLIENTE, no cliente.routes.js) — o
-               seletor registra um fato E abre uma porta, e a porta era muda.
-               Nada mudou no comportamento; o que mudou é a tela avisar.
-               Separar registro de publicação de vez continua em aberto. -->
+        <!-- PARA O CLIENTE (26/11/2026): as condições comerciais saíram do pé
+             do formulário. Ficam lidas aqui, ao lado dos itens, e abrem no
+             mesmo lugar. Os campos e os ids são os mesmos de antes. -->
+        <section class="av-rail-sec" data-av-nd-esconde>
+          <div class="av-rail-h">Para o cliente</div>
+          ${_avValidadeKv(o, validadeVal)}
+          <div class="av-rail-kv"><span>Pagamento</span><b>${_waEscaparHtml(o.forma_pagamento || "Via boleto bancário")}</b></div>
+          <div class="av-rail-kv"><span>Prazo</span><b>${_waEscaparHtml(o.prazo_entrega || "5 dias úteis após aprovação")}</b></div>
+          <div class="av-rail-kv"><span>Garantia</span><b>${_avEhSemGarantia(o.garantia) ? "sem garantia" : _waEscaparHtml(o.garantia || "12 meses")}</b></div>
+          ${_avCondicoesHtml(o, validadeVal, dataDocVal)}
+        </section>
+
+        <!-- ENVIO SÓ QUANDO TEM O QUE DIZER (26/11/2026, pergunta do Pedro:
+             "pra q serve esse bloco"). No rascunho com e-mail ele só apontava
+             para o botão do topo. Fica para o enviado (quando e "visível no
+             painel do cliente") e para a falta de e-mail, que explica o botão
+             apagado. Quem mostra ou esconde é o _avAtualizarDestinatario. -->
+        <section class="av-rail-sec" id="avEnvioSec">
+          <div class="av-rail-h">Envio</div>
+          ${o.enviado_em ? `<p class="av-rail-txt">Enviado em ${_orcFmtData(o.enviado_em)}.</p>` : ""}
           <div class="av-situacao-nota" id="avSituacaoNota"${o.status === "rascunho" ? " hidden" : ""}>
             Visível no painel do cliente.
           </div>
-          <div class="av-rail-kv"><span>Validade</span><b>${validadeVal ? _orcFmtData(o.valido_ate) : "—"}</b></div>
+          <div class="av-envio-to" id="avEnvioDest"></div>
+        </section>
+
+        ${o.respondido_em && (o.cliente_comentario || o.motivo_rejeicao) ? `
+        <div class="av-resposta-cliente">
+          <div class="av-resposta-t">${o.respondido_por_nome ? _waEscaparHtml(o.respondido_por_nome) : "O cliente"} escreveu</div>
+          <p>${_waEscaparHtml(o.cliente_comentario || o.motivo_rejeicao)}</p>
+        </div>` : ""}
+
+        ${o.respondido_em ? `<div id="avBaixaWrap">${_avBaixaHtml(o)}</div>` : ""}
+
+        <!-- NOTA FISCAL PELO OMIE (migration 090). So aparece no aprovado, ou
+             quando ja existe nota — e ai fica mesmo que o status mude, porque
+             a nota existe na prefeitura de qualquer jeito.
+             Desde 26/11/2026 o "Preparar a nota" do aprovado sem nota é a
+             ação da vez, no cabeçalho; aqui fica só a nota que já existe. -->
+        ${o.nota_status ? `
+        <div class="av-envio av-nota" id="avNotaWrap">${_avNotaRailHtml(o)}</div>` : ""}
+
+        <!-- COBRADO PELO OMIE (migration 117): o aprovado sem nota do sistema
+             que foi cobrado à mão no Omie sai da fila de sem nota. -->
+        ${o.id != null && o.status === "aprovado" && !o.nota_status ? `
+        <div id="avCobradoWrap">${_avCobradoHtml(o)}</div>` : ""}
+
+        <section class="av-rail-sec av-rail-meta">
+          <div class="av-rail-h">Histórico</div>
+          <div class="av-rail-kv"><span>Criado em</span><b>${_orcFmtData(o.criado_em)}</b></div>
           <!-- Quem MONTOU o documento. A coluna sempre foi gravada; até
                26/08/2026 ela não aparecia em lugar nenhum da tela, e a pergunta
                "quem fez este orçamento?" só se respondia no banco. Fica acima
@@ -13154,53 +13646,35 @@ function _avRenderPainel() {
               o.chamado_status === "aberto" || o.chamado_status === "em_atendimento"
                 ? "na fila do turno" : "fechado"}</i></b>
           </div>` : ""}
-          <div class="av-rail-kv av-rail-tipo">
-            <span><label for="avInputTipo">Tipo</label></span>
-            <b><select id="avInputTipo" class="select">
-              <option value="pecas" ${tipoAtivo==="pecas"?"selected":""}>Peças / Serviço</option>
-              <option value="limpeza_reservatorio" ${tipoAtivo==="limpeza_reservatorio"?"selected":""}>Limpeza de reservatório</option>
-              <option value="dedetizacao" ${tipoAtivo==="dedetizacao"?"selected":""}>Dedetização</option>
-              <option value="limpeza_dedetizacao" ${tipoAtivo==="limpeza_dedetizacao"?"selected":""}>Limpeza + dedetização</option>
-            </select></b>
-          </div>
-        </div>
-
-        ${o.respondido_em && (o.cliente_comentario || o.motivo_rejeicao) ? `
-        <div class="av-resposta-cliente">
-          <div class="av-resposta-t">${o.respondido_por_nome ? _waEscaparHtml(o.respondido_por_nome) : "O cliente"} escreveu</div>
-          <p>${_waEscaparHtml(o.cliente_comentario || o.motivo_rejeicao)}</p>
-        </div>` : ""}
-
-        ${o.respondido_em ? `<div id="avBaixaWrap">${_avBaixaHtml(o)}</div>` : ""}
-
-        <div class="av-rail-hr"></div>
-
-        <div class="av-rail-acts">
-          <button class="btn btnAccent" data-av-action="salvar">Salvar orçamento</button>
-          <button class="btn av-btn-pdf" data-av-action="gerar-pdf">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Gerar PDF
-          </button>
-        </div>
-
-        <div class="av-envio">
-          <div class="av-envio-t">Enviar ao cliente</div>
-          <div class="av-envio-to" id="avEnvioDest"></div>
-          <button class="btn btn-sm av-btn-email" id="avBtnEmail" data-av-action="enviar-email">
-            Enviar por e-mail
-          </button>
-        </div>
-
-        <!-- NOTA FISCAL PELO OMIE (migration 090). So aparece no aprovado, ou
-             quando ja existe nota — e ai fica mesmo que o status mude, porque
-             a nota existe na prefeitura de qualquer jeito. -->
-        ${o.status === "aprovado" || o.nota_status ? `
-        <div class="av-envio av-nota" id="avNotaWrap">${_avNotaRailHtml(o)}</div>` : ""}
+        </section>
 
         <span class="orc-form-msg" id="avFormMsg"></span>
 
-        <div class="av-rail-danger">
-          <button type="button" data-av-action="deletar">Excluir orçamento</button>
+        <!-- A SITUAÇÃO À MÃO (26/11/2026). O seletor era a primeira coisa do
+             trilho; virou exceção, para corrigir o que as ações do topo não
+             cobrem. O select e o id são os mesmos (o salvamento lê dele). -->
+        <div class="av-situacao-mao" id="avSituacaoMao" hidden>
+          <div class="av-rail-kv">
+            <span>Situação</span>
+            <b><select id="avInputStatus" class="select" style="width:auto;padding:4px 8px;font-size:11.5px;">
+              <option value="rascunho" ${o.status==="rascunho"?"selected":""}>Rascunho</option>
+              <option value="enviado"  ${o.status==="enviado" ?"selected":""}>Enviado</option>
+              <option value="aprovado" ${o.status==="aprovado"?"selected":""}>Aprovado</option>
+              <option value="rejeitado"${o.status==="rejeitado"?"selected":""}>Rejeitado</option>
+            </select></b>
+          </div>
+          <!-- ⚠️ O EFEITO COLATERAL DITO EM VOZ ALTA (26/08/2026). Marcar
+               "Enviado" aqui é o que faz o orçamento aparecer no painel do
+               síndico (_ORC_VISIVEIS_AO_CLIENTE, no cliente.routes.js) — o
+               seletor registra um fato E abre uma porta, e a porta era muda.
+               Nada mudou no comportamento; o que mudou é a tela avisar.
+               Separar registro de publicação de vez continua em aberto. -->
+
+        </div>
+
+        <div class="av-rail-danger av-rail-pe">
+          <button type="button" data-av-situacao-mao>Corrigir situação à mão</button>
+          <button type="button" data-av-action="deletar">${notaDireta ? "Excluir esta nota" : "Excluir orçamento"}</button>
         </div>
       </aside>
     </div>`;
@@ -13293,13 +13767,10 @@ function _avRenderPainel() {
   // limpa em seguida, então digitar ali não deixa nada por salvar — marcar
   // sujo faria o aviso de saída disparar sem ter o que perder, que é o jeito
   // mais rápido de ensinar alguém a ignorar avisos.
-  const _AV_CAMPOS_ITEM_NOVO = new Set(["avNewDesc", "avNewQtd", "avNewVal", "avNewFicha"]);
-  const _avMarcarSujo = (e) => {
-    if (_AV_CAMPOS_ITEM_NOVO.has(e.target?.id)) return;
-    _avSujo = true;
-  };
-  wrap.addEventListener("input",  _avMarcarSujo);
-  wrap.addEventListener("change", _avMarcarSujo);
+  //
+  // ⚠️ DESDE 26/11/2026 QUEM MARCA É O SALVAR SOZINHO (_avAgendarSalvar),
+  // ligado UMA vez em _avBindEventos. Este listener era religado a cada
+  // render no mesmo #avModalBody, e acumulava.
 
   // ── Fiação dos controles visuais ──────────────────────────────────────────
   // Os cards de tipo e o segmentado de cliente NÃO guardam estado: eles setam
@@ -13320,16 +13791,23 @@ function _avRenderPainel() {
 
   // O link "definir manualmente" do trilho é injetado por _avAtualizarTotalRail,
   // então a delegação fica no wrap em vez de no botão.
-  wrap.addEventListener("click", e => {
-    if (e.target.closest("[data-av-desconto]")) { _avAlternarDesconto(); return; }
-    if (!e.target.closest("[data-av-total-manual]")) return;
-    const chk = document.getElementById("avToggleValorManual");
-    if (!chk) return;
-    // Total manual e desconto não andam juntos (105).
-    if (!chk.checked && document.getElementById("avToggleDesconto")?.checked) _avAlternarDesconto(false);
-    chk.checked = !chk.checked;
-    chk.dispatchEvent(new Event("change"));
-  });
+  // ⚠️ UMA VEZ SÓ (30/11/2026). O wrap (#avModalBody) sobrevive aos renders —
+  // só o innerHTML troca —, e este listener era religado a cada um. Com dois,
+  // o clique ligava e desligava o desconto no mesmo instante: "dar desconto" e
+  // "definir total à mão" não faziam nada depois do segundo render.
+  if (!wrap.dataset.avTotalLigado) {
+    wrap.dataset.avTotalLigado = "1";
+    wrap.addEventListener("click", e => {
+      if (e.target.closest("[data-av-desconto]")) { _avAlternarDesconto(); return; }
+      if (!e.target.closest("[data-av-total-manual]")) return;
+      const chk = document.getElementById("avToggleValorManual");
+      if (!chk) return;
+      // Total manual e desconto não andam juntos (105).
+      if (!chk.checked && document.getElementById("avToggleDesconto")?.checked) _avAlternarDesconto(false);
+      chk.checked = !chk.checked;
+      chk.dispatchEvent(new Event("change"));
+    });
+  }
 
   const inpDesc = document.getElementById("avDescValor");
   inpDesc?.addEventListener("input", () => {
@@ -13362,6 +13840,83 @@ function _avRenderPainel() {
   _avAtualizarDestinatario();
 }
 
+// As condições comerciais (forma de pagamento, prazo, garantia, data e
+// validade), no trilho desde 26/11/2026. Os ids são os de sempre: _avAcao lê
+// por getElementById. O resumo fica nas linhas "Para o cliente" acima dele.
+// ⚠️ A VALIDADE AVISA (27/11/2026). Ela era um texto comum no trilho, e um
+// orçamento vencido ontem ficava igual a um que vale por mais um mês: o Pedro
+// olhou um vencido e não viu. Rascunho e enviado (os que ainda vão ao cliente
+// ou esperam resposta) mostram "venceu…" em vermelho e "vence em N dias"
+// (até 5, o mesmo prazo do lembrete do job de vencimento) em âmbar, com
+// "renovar", que abre as condições já no campo da data.
+// A conta é pela data em texto (YYYY-MM-DD), sem passar por new Date() na
+// validade: é DATE, e o fuso deslocaria um dia.
+function _avValidadeKv(o, validadeVal) {
+  if (!validadeVal) return `<div class="av-rail-kv"><span>Validade</span><b>—</b></div>`;
+  const dataTxt = validadeVal.split("-").reverse().join("/");
+  const h = new Date();
+  const hoje = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`;
+  const dias = Math.round((Date.parse(validadeVal) - Date.parse(hoje)) / 864e5);
+  const conta = ["rascunho", "enviado"].includes(o.status || "rascunho");
+  let aviso = "", cls = "";
+  if (conta && dias < 0) { cls = "is-venc"; aviso = dias === -1 ? "venceu ontem" : `venceu há ${-dias} dias`; }
+  else if (conta && dias === 0) { cls = "is-perto"; aviso = "vence hoje"; }
+  else if (conta && dias <= 5) { cls = "is-perto"; aviso = `vence em ${dias} ${dias === 1 ? "dia" : "dias"}`; }
+  if (!aviso) return `<div class="av-rail-kv"><span>Validade</span><b>${dataTxt}</b></div>`;
+  return `<div class="av-rail-kv av-validade ${cls}"><span>Validade</span><b>${dataTxt}</b></div>
+    <div class="av-validade-aviso ${cls}"><span>${aviso}</span><button type="button" class="av-lk" data-av-renovar>renovar</button></div>`;
+}
+
+function _avCondicoesHtml(o, validadeVal, dataDocVal) {
+  return `
+        <!-- ⚠️ As condições comerciais nascem TODAS preenchidas com o padrão
+         da casa e quase nunca mudam — mas ocupavam uma faixa permanente
+         de cinco campos no pé do formulário, competindo com os itens.
+         Agora vêm fechadas, com o valor atual escrito no resumo: dá para
+         conferir sem abrir, que é o que se faz na maioria das vezes.
+         Elemento details nativo de propósito — abre sem JS, é focável e
+         anunciável por leitor de tela de graça.
+         (Sem crase neste comentário: ver o aviso na faixa de configuração
+         acima — crase dentro de template literal fecha o template.) -->
+    <details class="av-cond">
+      <summary class="av-cond-sum"><span class="ap-section-title">Editar condições</span></summary>
+      <div class="av-cond-grid">
+        <label class="orc-form-label">Forma de pagamento
+          <input id="avInputPagamento" class="input" type="text" maxlength="255"
+            placeholder="Via boleto bancário" value="${_waEscaparHtml(o.forma_pagamento || '')}">
+        </label>
+        <label class="orc-form-label">Prazo de entrega
+          <input id="avInputPrazo" class="input" type="text" maxlength="100"
+            placeholder="5 dias úteis" value="${_waEscaparHtml(o.prazo_entrega || '')}">
+        </label>
+        <!-- Garantia vazia NÃO quer dizer sem garantia: o PDF imprime o
+             padrão de 12 meses no lugar. Sem garantia é esta caixa: grava
+             o texto literal como marca, esvazia e trava o campo, e o PDF
+             tira a garantia do documento. Div, não label: label dentro de
+             label é HTML inválido. -->
+        <div class="orc-form-label">
+          <span class="av-gar-head">
+            <label for="avInputGarantia">Garantia</label>
+            <label class="av-gar-sem">
+              <input type="checkbox" id="avSemGarantia" ${_avEhSemGarantia(o.garantia) ? "checked" : ""}>
+              Sem garantia
+            </label>
+          </span>
+          <input id="avInputGarantia" class="input" type="text" maxlength="100"
+            ${_avEhSemGarantia(o.garantia)
+              ? 'placeholder="Não sai no PDF" value="" disabled'
+              : `placeholder="12 meses" value="${_waEscaparHtml(o.garantia || '')}"`}>
+        </div>
+        <label class="orc-form-label">Data do orçamento
+          <input id="avInputDataDoc" class="input" type="date" value="${dataDocVal}">
+        </label>
+        <label class="orc-form-label">Válido até
+          <input id="avInputValidade" class="input" type="date" value="${validadeVal}">
+        </label>
+      </div>
+    </details>`;
+}
+
 // Destinatário do envio, lido dos CAMPOS (não do objeto salvo): quem troca o
 // condomínio no select precisa ver o e-mail novo na hora. `condominios.email`
 // aceita vários separados por vírgula — todos são mostrados, porque é isso que
@@ -13391,10 +13946,25 @@ function _avAtualizarDestinatario() {
     // dizer nada; o modal diz, e diz certo.
     alvo.textContent = "";
   } else {
-    alvo.textContent = avulso
-      ? "Preencha o e-mail do cliente para habilitar o envio."
-      : "Este condomínio não tem e-mail cadastrado. Cadastre em Clientes para habilitar o envio.";
+    // ⚠️ A FRASE LEVA AO CAMPO (27/11/2026). Era "Preencha o e-mail do
+    // cliente" e mais nada: o campo mora no bloco do cliente, fechado, e quem
+    // lia não sabia onde. Avulso abre o bloco no e-mail; condomínio abre a
+    // ficha de cadastro (o e-mail é do condomínio, não do orçamento).
+    const condoId = document.getElementById("avInputCondo")?.value;
+    alvo.innerHTML = avulso
+      ? `Falta o e-mail do cliente para enviar. <button type="button" class="av-lk" data-av-preencher-email>preencher o e-mail</button>`
+      : condoId
+        ? `Este condomínio não tem e-mail cadastrado. <button type="button" class="av-lk" data-action="editar-condominio" data-id="${Number(condoId)}">cadastrar o e-mail</button>`
+        : "Escolha o cliente para poder enviar.";
   }
+
+  // O bloco Envio do trilho: no rascunho com e-mail não tem o que dizer.
+  const sec = document.getElementById("avEnvioSec");
+  const st = document.getElementById("avInputStatus")?.value || _avSelecionado?.status || "rascunho";
+  if (sec) sec.hidden = st === "rascunho" && !!email && !_avSelecionado?.enviado_em;
+  // Sem e-mail o botão do topo fica apagado: o motivo sobe para logo abaixo
+  // do total, em âmbar (27/11/2026), em vez de ficar cinza no meio do trilho.
+  if (sec) sec.classList.toggle("is-falta", !email);
 
   if (btn) {
     btn.disabled = !email;
@@ -13412,7 +13982,15 @@ function _avAtualizarDestinatario() {
 //
 // A limpeza das linhas do tipo antigo é do `_avLimparServicosForaDoTipo`,
 // chamado pelo listener de `change` do select oculto.
+// Tipos cujo PDF tem a limpeza de reservatório — são os que oferecem o método
+// (manual ou robô aspirador, migration 108).
+function _avTemReservatorio(tipo) {
+  return tipo === "limpeza_reservatorio" || tipo === "limpeza_dedetizacao";
+}
+
 function _avRefletirTipo(tipo, rotulo) {
+  const metodo = document.getElementById("avMetodoCampo");
+  if (metodo) metodo.hidden = !_avTemReservatorio(tipo);
   const titulo = document.getElementById("avItensTitulo");
   if (titulo) titulo.textContent = tipo !== "pecas" ? "Valores dos serviços" : "Itens";
 
@@ -13529,7 +14107,20 @@ function _avAtualizarTotalRail() {
   const desc = comDesc ? _avDescontoCalc(soma, document.getElementById("avDescTipo")?.value,
     _avParseMoeda(document.getElementById("avDescValor")?.value)) : 0;
 
+  // ⚠️ SEM "R$ 0,00" ENQUANTO OS ITENS NÃO CHEGARAM (26/11/2026). A soma é
+  // zero porque as linhas ainda não vieram, não porque o orçamento é zero:
+  // o trilho mostrava R$ 0,00 e pulava para o valor um instante depois.
+  const linhasProntas = _avSelecionado?.id == null || _avLinhasId === _avSelecionado.id;
+  if (!linhasProntas && !usaManual) {
+    el.innerHTML = `<span class="esq-cx">${_esq("170px", 30)}</span>`;
+    el.classList.remove("is-manual");
+    if (sub) sub.innerHTML = `<span class="esq-cx">${_esq("120px", 11)}</span>`;
+    return;
+  }
   el.textContent = _orcFmtValor(usaManual ? _avParseMoeda(manualVal) : Math.max(0, soma - desc));
+  // Quantos caracteres o número tem: o CSS encolhe a fonte para caber numa
+  // linha só no trilho (27/11/2026 — "R$ 1.000,00" quebrava em duas).
+  el.style.setProperty("--av-total-n", el.textContent.length);
   el.classList.toggle("is-manual", usaManual);
 
   if (!sub) return;
@@ -13537,11 +14128,17 @@ function _avAtualizarTotalRail() {
   const itens = `${n} ${n === 1 ? "item" : "itens"}`;
   // Enquanto edita, a linha de apoio mostra a soma dos itens: é justamente o
   // número que está sendo sobreposto, e é por ele que se decide o que digitar.
+  // 26/11/2026: com desconto, itens e desconto em linhas de conta (rótulo à
+  // esquerda, valor à direita) logo abaixo do total, como na maquete.
+  const pct = document.getElementById("avDescTipo")?.value !== "valor"
+    ? ` <span class="av-fraco">${_waEscaparHtml(document.getElementById("avDescValor")?.value || "")}%</span>` : "";
   sub.innerHTML = editando
     ? `soma dos itens: ${_orcFmtValor(soma)} · <button type="button" data-av-total-manual>voltar a somar</button>`
     : comDesc
-      ? `subtotal ${_orcFmtValor(soma)} · desconto − ${_orcFmtValor(desc)}<span class="av-sub-acao"> · <button type="button" data-av-desconto>tirar</button></span>`
-      : `${itens}<span class="av-sub-acao"> · <button type="button" data-av-total-manual>definir manualmente</button> · <button type="button" data-av-desconto>dar desconto</button></span>`;
+      ? `<div class="av-tot-l"><span>${itens}</span><b>${_orcFmtValor(soma)}</b></div>
+         <div class="av-tot-l is-desc"><span>Desconto${pct}</span><b>− ${_orcFmtValor(desc)}</b></div>
+         <span class="av-sub-acao"><button type="button" data-av-desconto>tirar o desconto</button></span>`
+      : `${itens}<span class="av-sub-acao"> · <button type="button" data-av-desconto>dar desconto</button> · <button type="button" data-av-total-manual>definir total à mão</button></span>`;
 }
 
 // Total manual de verdade: `valor` preenchido SEM desconto. Com desconto,
@@ -13643,6 +14240,56 @@ function _avComputeTotal(o, linhas) {
   return soma;
 }
 
+// ── A linha fechada do item (26/11/2026) ─────────────────────────────────
+function _avNum(v) {
+  return Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function _avItemTipoHtml(l) {
+  if (l.natureza === "peca" || l.omie_produto_codigo) return `<span class="av-it-tipo is-peca">Peça</span>`;
+  if (l.natureza === "servico") return `<span class="av-it-tipo is-serv">Serviço</span>`;
+  // ⚠️ SEM MARCA, A ESCOLHA FICA NA LINHA (27/11/2026). Era um "marcar"
+  // amarelo que parecia link e obrigava a abrir o item, mais uma caixa de
+  // explicação embaixo da tabela. Os dois botões usam o data-pc-nat do
+  // admin-orc-pecas.js (o mesmo da linha aberta), e botão dentro da linha
+  // fechada não abre o item (ver o clique em tr.av-it).
+  const travado = ["emitida", "processando"].includes(_avSelecionado?.nota_status);
+  const grava = (typeof _myRole === "undefined" || _myRole === "admin") && !travado;
+  if (!grava) return `<span class="av-it-tipo is-sem">—</span>`;
+  return `<span class="av-it-escolha" role="group" aria-label="Peça ou serviço">
+    <button type="button" data-pc-nat="peca" data-pc-linha="${l.id}">Peça</button><button type="button" data-pc-nat="servico" data-pc-linha="${l.id}">Serviço</button>
+  </span>`;
+}
+// Embaixo da descrição: o produto do Omie, ou o que falta para a nota.
+function _avItemSubHtml(l) {
+  const travado = ["emitida", "processando"].includes(_avSelecionado?.nota_status);
+  const grava = (typeof _myRole === "undefined" || _myRole === "admin") && !travado;
+  const partes = [];
+  if (l.omie_produto_codigo) {
+    partes.push(`<span class="av-it-omie">Omie <span class="av-it-cod">${_waEscaparHtml(l.produto_codigo || l.omie_produto_codigo)}</span>${l.produto_descricao ? " · " + _waEscaparHtml(l.produto_descricao) : ""}</span>`);
+    if (l.produto_inativo) partes.push(`<span class="av-it-falta">inativo no Omie</span>`);
+  } else if (l.natureza === "servico") {
+    partes.push(`<span>entra como serviço na nota</span>`);
+  } else if (l.natureza === "peca") {
+    partes.push(`<span class="av-it-falta">sem produto do Omie${grava ? ` · <button type="button" class="av-lk" data-av-escolher-produto="${l.id}">escolher</button>` : ""}</span>`);
+  }
+  if (l.peca_usada) partes.push(`<span>usada na visita</span>`);
+  const ficha = String(l.ficha_tecnica || "").trim();
+  // A ficha técnica é o que o cliente paga ("selo mecânico, rolamentos,
+  // rebobinamento…"): inteira, em linha própria, até 3 linhas (27/11/2026).
+  // Antes saía cortada em 70 caracteres, em itálico, no fim da linha do Omie.
+  const sub = partes.length ? `<div class="av-it-sub">${partes.join('<span class="av-it-sep">·</span>')}</div>` : "";
+  return sub + (ficha ? `<div class="av-it-ficha-resumo" title="${_waEscaparHtml(ficha)}">${_waEscaparHtml(ficha)}</div>` : "");
+}
+function _avAbrirItem(id, { buscar = false } = {}) {
+  _avItemAberto = id;
+  _avRenderLinhas();
+  const tr = document.querySelector(`#avItensWrap tr.is-aberto[data-av-linha-id="${id}"]`);
+  const inp = tr?.querySelector('input[data-av-linha-field="descricao"]');
+  if (!inp) return;
+  inp.focus();
+  if (buscar) tr.querySelector("[data-pc-trocar]")?.click();
+}
+
 function _avRenderLinhas() {
   const wrap = document.getElementById("avItensWrap");
   if (!wrap || _avLinhasId !== _avSelecionado?.id) return;
@@ -13694,8 +14341,10 @@ function _avRenderLinhas() {
   // conserto — e restringir por heurística de texto seria o erro que a
   // migration 068 veio corrigir.
   const nomeTravado = l => isServico && !!l.tipo_servico;
-  const colCount = isServico ? 3 : 5;
+  const colCount = isServico ? 3 : 7;
 
+  const posicao = new Map(_avLinhas.map((l, i) => [l.id, i + 1]));
+  if (_avItemAberto != null && !posicao.has(_avItemAberto)) _avItemAberto = null;
   const fileiras = _avLinhas.map(l => {
     const vuVal = l.valor_unitario != null ? l.valor_unitario : "";
     const tot   = l.valor_unitario == null ? null : Number(l.valor_unitario) * Number(l.quantidade);
@@ -13717,7 +14366,7 @@ function _avRenderLinhas() {
           data-av-linha-id="${l.id}" data-av-linha-field="ficha_tecnica"
           style="width:100%;font-size:10.5px;padding:4px 8px;margin-top:4px;resize:vertical;">${_waEscaparHtml(l.ficha_tecnica || "")}</textarea>
       </td>`;
-    const delCell = `<td style="text-align:center;"><button class="orc-it-del" data-av-del-linha="${l.id}" title="Remover">✕</button></td>`;
+    const delCell = `<td class="av-it-x"><button type="button" class="orc-it-del" data-av-del-linha="${l.id}" title="Remover o item" aria-label="Remover o item"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></td>`;
 
     if (isServico) {
       return `<tr data-av-linha-id="${l.id}">
@@ -13726,11 +14375,41 @@ function _avRenderLinhas() {
         ${delCell}
       </tr>`;
     }
-    return `<tr data-av-linha-id="${l.id}">
-      ${descCell}
-      <td class="orc-it-num"><input class="input" type="number" min="1" step="1" value="${l.quantidade}" data-av-linha-id="${l.id}" data-av-linha-field="quantidade" style="width:100%;padding:4px 8px;text-align:right;"></td>
-      <td class="orc-it-num"><input class="input" type="number" min="0" step="0.01" value="${vuVal}" placeholder="R$" data-av-linha-id="${l.id}" data-av-linha-field="valor_unitario" style="width:100%;padding:4px 8px;text-align:right;"></td>
-      <td class="orc-it-num" style="font-weight:600;">${_orcFmtValor(tot)}</td>
+    // ── PEÇAS E SERVIÇOS: UMA LINHA POR ITEM (26/11/2026) ──────────────────
+    // Cada item ocupava três linhas (descrição; Peça/Serviço com o produto do
+    // Omie; ficha técnica) e um orçamento de 15 itens virava uma rolagem que
+    // ninguém conferia. Fechado, o item é uma linha de leitura; clicado, abre
+    // com os MESMOS campos de antes (data-av-linha-field, que o change
+    // grava), e o admin-orc-pecas.js decora só a linha aberta, porque é a
+    // única que tem o campo da descrição.
+    if (l.id !== _avItemAberto) {
+      return `<tr class="av-it" data-av-linha-id="${l.id}" data-av-abrir-item="${l.id}" tabindex="0" aria-label="Abrir o item ${_waEscaparHtml(l.descricao)}">
+        <td class="av-it-n">${posicao.get(l.id)}</td>
+        <td><div class="av-it-desc">${_waEscaparHtml(l.descricao)}</div>${_avItemSubHtml(l)}</td>
+        <td>${_avItemTipoHtml(l)}</td>
+        <td class="orc-it-num">${Number(l.quantidade)}</td>
+        <td class="orc-it-num">${vuVal === "" ? "—" : _avNum(vuVal)}</td>
+        <td class="orc-it-num av-it-tot">${tot == null ? "—" : _avNum(tot)}</td>
+        ${delCell}
+      </tr>`;
+    }
+    return `<tr class="av-it is-aberto" data-av-linha-id="${l.id}">
+      <td class="av-it-n">${posicao.get(l.id)}</td>
+      <td colspan="5" class="av-it-edit">
+        <div class="av-it-linha">
+          <div class="av-it-desc-campo">
+            <input class="input" type="text" maxlength="500" value="${_waEscaparHtml(l.descricao)}" aria-label="Descrição"
+              data-av-linha-id="${l.id}" data-av-linha-field="descricao">
+          </div>
+          <input class="input" type="number" min="1" step="1" value="${l.quantidade}" aria-label="Quantidade" data-av-linha-id="${l.id}" data-av-linha-field="quantidade">
+          <input class="input" type="number" min="0" step="0.01" value="${vuVal}" placeholder="R$" aria-label="Valor unitário" data-av-linha-id="${l.id}" data-av-linha-field="valor_unitario">
+          <span class="orc-it-num av-it-tot">${tot == null ? "—" : _avNum(tot)}</span>
+        </div>
+        <label class="av-it-ficha"><span>Ficha técnica <em>vai no PDF e no texto da NFS-e</em></span>
+          <textarea class="input" rows="2" placeholder="${ficha.placeholder}" data-av-linha-id="${l.id}" data-av-linha-field="ficha_tecnica">${_waEscaparHtml(l.ficha_tecnica || "")}</textarea>
+        </label>
+        <button type="button" class="av-lk-mudo av-it-fechar" data-av-fechar-item>fechar o item</button>
+      </td>
       ${delCell}
     </tr>`;
   }).join("");
@@ -13740,11 +14419,11 @@ function _avRenderLinhas() {
   // igualmente e sobra vazio em Qtd/Unit./Total.
   const colGroup = isServico
     ? `<colgroup><col><col style="width:150px"><col style="width:40px"></colgroup>`
-    : `<colgroup><col><col style="width:84px"><col style="width:122px"><col style="width:122px"><col style="width:40px"></colgroup>`;
+    : `<colgroup><col style="width:34px"><col><col style="width:92px"><col style="width:64px"><col style="width:112px"><col style="width:112px"><col style="width:40px"></colgroup>`;
 
   const theadCols = isServico
     ? `<th>Descrição / Especificação</th><th class="orc-it-num">Valor</th><th></th>`
-    : `<th>Descrição / Ficha técnica</th><th class="orc-it-num">Qtd</th><th class="orc-it-num">Unit.</th><th class="orc-it-num">Total</th><th></th>`;
+    : `<th class="av-it-n">#</th><th>Descrição</th><th>Tipo</th><th class="orc-it-num">Qtd</th><th class="orc-it-num">Unitário</th><th class="orc-it-num">Total</th><th><span class="sr-only">Remover</span></th>`;
 
   // Serviço não tem formulário livre de "adicionar item": só as linhas do
   // "Preencher item(ns) padrão do tipo" fazem sentido (cada uma tem cláusula
@@ -13765,12 +14444,17 @@ function _avRenderLinhas() {
     // `_avAcao("add-linha")` lê `avNewFicha` com `?.` + `|| null`, então some
     // sem quebrar nada — o item nasce sem ficha, como já acontecia quando o
     // campo ficava vazio.
-    : `<div class="orc-add-item-form" id="avAddLinhaForm">
+    // ⚠️ 26/11/2026: a linha de adicionar fica no pé da tabela, sempre
+    // vazia: digita, Enter adiciona e o cursor volta para ela (ver o keydown
+    // em _avBindEventos). O botão continua para quem usa o mouse ou o
+    // celular, menor e sem amarelo (o amarelo é a ação da vez, no topo).
+    : `<div class="orc-add-item-form av-it-novo" id="avAddLinhaForm">
         <div class="orc-add-item-row">
-          <input id="avNewDesc" class="input" type="text" placeholder="Descrição do novo item *" maxlength="500">
-          <input id="avNewQtd"  class="input" type="number" min="1" step="1" placeholder="Qtd" value="1" style="text-align:right;">
-          <input id="avNewVal"  class="input" type="number" min="0" step="0.01" placeholder="R$ unit." style="text-align:right;">
-          <button class="btn btn-sm btnAccent" data-av-action="add-linha" style="justify-content:center;">+ Adicionar</button>
+          <span class="av-it-mais" aria-hidden="true">+</span>
+          <input id="avNewDesc" class="input" type="text" placeholder="Adicionar item: digite a descrição ou busque no Omie" maxlength="500" aria-label="Descrição do item novo">
+          <input id="avNewQtd"  class="input" type="number" min="1" step="1" placeholder="Qtd" value="1" aria-label="Quantidade do item novo">
+          <input id="avNewVal"  class="input" type="number" min="0" step="0.01" placeholder="R$ unit." aria-label="Valor unitário do item novo">
+          <button class="btn btn-sm" data-av-action="add-linha" title="Enter também adiciona">Adicionar</button>
         </div>
       </div>`;
 
@@ -13864,6 +14548,44 @@ function _avPrepararAssinatura(file) {
 // responder na tela, e carta reescrita a cada envio é carta que uma hora sai
 // errada para cliente real. As rotas `/admin/me/email-template` e
 // `/admin/me/assinatura` nunca foram removidas — só a interface tinha saído.
+// ── A mensagem do envio com anexo (26/11/2026) ───────────────────────────
+// O texto sugerido e o padrão salvo de cada operador usam marcadores, que
+// viram os dados do orçamento ao abrir o modal.
+const _AV_MSG_SUGERIDA =
+  "Prezado(a),\n\n" +
+  "Segue em anexo o orçamento {numero}{para_quem}, no valor de {valor}{validade}.\n\n" +
+  "Para aprovar, é só responder este e-mail. Se quiser conversar sobre algum item, estamos à disposição.\n\n" +
+  "Atenciosamente,";
+
+function _avMensagemDados(orc) {
+  const validade = orc.valido_ate ? _orcFmtDataSemFuso(String(orc.valido_ate).slice(0, 10)) : "";
+  return {
+    numero: orc.numero || "",
+    condominio: orc.condominio_nome || "",
+    // Avulso de pessoa física não é condomínio: a frase fica sem o "para".
+    para_quem: orc.condominio_id && orc.condominio_nome ? ` para o condomínio ${orc.condominio_nome}` : "",
+    valor: orc.valor_total != null ? _orcFmtValor(orc.valor_total) : "",
+    validade: validade ? `, válido até ${validade}` : "",
+  };
+}
+
+function _avMensagemPreencher(modelo, orc) {
+  const d = _avMensagemDados(orc);
+  return String(modelo || "").replace(/\{(numero|condominio|para_quem|valor|validade)\}/g, (_, k) => d[k] || "");
+}
+
+// O caminho de volta: os dados deste orçamento viram marcadores antes de
+// guardar como padrão. Do mais longo para o mais curto, para o nome do
+// condomínio não ser trocado dentro de "para o condomínio …".
+function _avMensagemParaModelo(texto, orc) {
+  const d = _avMensagemDados(orc);
+  let t = String(texto || "");
+  for (const k of ["para_quem", "validade", "valor", "numero", "condominio"]) {
+    if (d[k] && d[k].trim()) t = t.split(d[k]).join(`{${k}}`);
+  }
+  return t;
+}
+
 async function _avAbrirEnvioEmail() {
   if (!_avSelecionado) return;
   const orc = _avSelecionado;
@@ -13884,8 +14606,14 @@ async function _avAbrirEnvioEmail() {
 
   const temPainel = dest.tem_condominio && dest.usuarios.length > 0;
   const emailsCadastrados = (dest.cadastrados || []).join(", ");
-  const msgPadrao = tpl.email_mensagem
-    || `Prezado(a),\n\nSegue em anexo o orçamento ${orc.numero || ""} referente ao seu condomínio.\n\nQualquer dúvida, estamos à disposição.`;
+  // A MENSAGEM COM OS DADOS DO ORÇAMENTO (26/11/2026, pedido do Pedro:
+  // "melhora essa tela e a mensagem tbm"). O padrão salvo guarda marcadores
+  // ({numero}, {condominio}, {valor}, {validade}) que viram os dados de cada
+  // orçamento ao abrir; ao salvar como padrão, os dados voltam a ser
+  // marcadores (_avMensagemParaModelo). Assim o padrão serve para qualquer
+  // orçamento, em vez de repetir o número do primeiro que o salvou.
+  const sugerida = _avMensagemPreencher(_AV_MSG_SUGERIDA, orc);
+  const msgPadrao = tpl.email_mensagem ? _avMensagemPreencher(tpl.email_mensagem, orc) : sugerida;
   const assinaturaAtual = tpl.assinatura_email_url || "";
 
   // O modo abre no que faz sentido para este orçamento: com gente no painel,
@@ -13911,97 +14639,89 @@ async function _avAbrirEnvioEmail() {
         </li>`).join("")
     : "";
 
+  // ⚠️ O MODAL FOI REDESENHADO EM 26/11/2026 (pedido do Pedro). Os dois
+  // modos viraram cartões que dizem em uma linha o que fazem (os parágrafos
+  // de explicação embaixo saíram), os rótulos saíram da caixa alta, a
+  // assinatura é a imagem com "Trocar" (o campo de arquivo fica escondido) e o
+  // pé diz para quantos vai. Os ids são os de antes: os ouvintes abaixo não
+  // mudaram. O que continua valendo das decisões antigas: o modo ativo é
+  // marinho, não amarelo (o amarelo é do Enviar); o modo painel não lista
+  // condominios.email (quem não tem login não recebe por ali, e mostrar os
+  // endereços fazia parecer que recebia).
   const ov = document.createElement("div");
   ov.className = "modalOverlay";
   ov.style.display = "flex";
   ov.innerHTML = `
-    <div class="modalBox" style="max-width:560px;">
-      <div class="modalHead">
+    <div class="modalBox ae-box" role="dialog" aria-modal="true" aria-labelledby="aeTitulo">
+      <div class="modalHead ae-cab">
         <div>
-          <div class="modalTitle">Enviar orçamento por e-mail</div>
-          <div class="modalSub">${_waEscaparHtml(orc.numero || "")} · ${_waEscaparHtml(orc.condominio_nome || "—")}</div>
+          <div class="modalTitle" id="aeTitulo">Enviar orçamento</div>
+          <div class="modalSub">${_waEscaparHtml(orc.numero || "")} · ${_waEscaparHtml(orc.condominio_nome || "—")}${orc.valor_total != null ? " · " + _orcFmtValor(orc.valor_total) : ""}</div>
         </div>
-        <button class="btn btn-sm" id="avEnvioFechar">Fechar</button>
+        <button type="button" class="ae-x" id="avEnvioFechar" aria-label="Fechar"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       </div>
-      <div class="modalBody">
-        <div class="modalTools"><div class="modalCount" id="avEnvioMsg"></div></div>
-        <form class="formGrid" style="grid-template-columns:1fr;" data-sem-envio>
+      <div class="modalBody ae-corpo">
+        <form data-sem-envio>
+          <fieldset class="ae-modos">
+            <legend class="ae-rot">Como enviar</legend>
+            <button type="button" class="ae-modo" id="avModoPainel" ${temPainel ? "" : "disabled"}>
+              <b>Pelo painel</b>
+              <span>${temPainel
+                ? "Link para ler e aprovar no painel. A resposta fica registrada. Só para quem tem login."
+                : dest.tem_condominio ? "Ninguém deste prédio tem acesso ao painel ainda." : "Cliente avulso não tem painel."}</span>
+            </button>
+            <button type="button" class="ae-modo" id="avModoCarta">
+              <b>Com o PDF em anexo</b>
+              <span>Sua mensagem com o orçamento anexado. Vai para qualquer e-mail.</span>
+            </button>
+          </fieldset>
 
-          <div class="f">
-            <span>Como enviar</span>
-            <div class="avModos">
-              <button type="button" class="avModo" id="avModoPainel" ${temPainel ? "" : "disabled"}>Pelo painel</button>
-              <button type="button" class="avModo" id="avModoCarta">Com carta e anexo</button>
-            </div>
-          </div>
-
-          <!-- ── Pelo painel ─────────────────────────────────────────── -->
+          <!-- ── Pelo painel ── -->
           <div id="avBlocoPainel">
             ${temPainel ? `
-              <div class="f">
-                <span>Vai para quem tem acesso ao painel</span>
-                <ul class="avDest">${listaUsuarios}</ul>
-              </div>
-              <!-- ⚠️ AQUI NAO SE LISTA condominios.email (25/08/2026).
-                   A versao anterior avisava "o condominio tem sindico@...,
-                   portaria@... no cadastro", e o Pedro pegou: mostrar
-                   enderecos do cadastro dentro do modo em que eles NAO recebem
-                   faz a pessoa ler uma lista e entender que o envio vai para
-                   ela. O que importa e a REGRA — quem nao tem login nao recebe
-                   por aqui —, nao os enderecos. Quem precisa alcancar todos
-                   troca de modo, e la eles aparecem no campo "Para", que e
-                   onde de fato valem.
-                   (Sem crase neste comentario: ele vive dentro de um template
-                    literal, e crase aqui FECHA o template.) -->
-              <div class="hint" style="line-height:1.6;margin-top:8px;">
-                O e-mail leva o <b>link para ler e responder no painel</b>, sem
-                anexo — é lá que a aprovação fica registrada. A lista vem do
-                cadastro de usuários e não é editável aqui.
-                <br /><br />Quem não tem login <b>não recebe</b> por este
-                caminho — use "Com carta e anexo" para alcançar todos.
-              </div>`
-            : `
-              <div class="hint" style="line-height:1.6;">
-                Nenhum usuário com acesso ao painel neste
-                ${dest.tem_condominio ? "condomínio" : "orçamento"}.
-                ${dest.tem_condominio
-                  ? "Crie o acesso em Clientes para poder enviar por aqui — ou envie com carta e anexo."
-                  : "Orçamento avulso de pessoa física não tem painel."}
-              </div>`}
+              <div class="ae-rot">Vai para quem tem acesso ao painel</div>
+              <ul class="avDest">${listaUsuarios}</ul>
+              <p class="ae-dica">A lista vem do cadastro de usuários do prédio. Quem não tem login não recebe por aqui: use "Com o PDF em anexo".</p>`
+            : dest.tem_condominio
+              ? `<p class="ae-dica">Crie o acesso do síndico em Clientes para poder enviar pelo painel.</p>` : ""}
           </div>
 
-          <!-- ── Carta e anexo ───────────────────────────────────────── -->
+          <!-- ── Com o PDF em anexo ── -->
           <div id="avBlocoCarta" style="display:none;">
-            <label class="f">
-              <span>Para <small style="font-weight:400;color:var(--muted);">(separe vários por vírgula)</small></span>
-              <input id="avEnvioPara" class="input" type="text" value="${_waEscaparHtml(emailsCadastrados)}" placeholder="cliente@email.com" />
+            <label class="ae-campo">
+              <span class="ae-rot">Para</span>
+              <input id="avEnvioPara" class="input" type="text" value="${_waEscaparHtml(emailsCadastrados)}" placeholder="sindico@condominio.com.br" autocomplete="off" />
+              <small>Separe vários e-mails por vírgula.</small>
             </label>
-            <label class="f">
-              <span>Mensagem</span>
-              <textarea id="avEnvioMsgTexto" class="input" rows="5" style="resize:vertical;">${_waEscaparHtml(msgPadrao)}</textarea>
-            </label>
-            <label class="f">
-              <span>Assinatura <small style="font-weight:400;color:var(--muted);">(PNG ou JPG — em branco mantém a atual)</small></span>
-              <input id="avEnvioAssinaturaFile" type="file" accept="image/png,image/jpeg,image/jpg" class="input" style="padding:6px;" />
-            </label>
-            <img id="avEnvioAssinaturaPreview" alt="Assinatura"
-                 src="${_waEscaparHtml(assinaturaAtual)}"
-                 style="${assinaturaAtual ? "" : "display:none;"}max-height:70px;object-fit:contain;border:1px solid var(--border);border-radius:6px;padding:6px;background:#fff;" />
-            <label class="f" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer;">
-              <input id="avEnvioSalvarPadrao" type="checkbox" style="width:auto;margin:0;" />
-              <span class="avOpt">Salvar mensagem e assinatura como padrão</span>
-            </label>
-            <div class="hint" style="line-height:1.6;">
-              O e-mail vai com o <b>PDF em anexo</b> e a sua mensagem, para
-              todos os endereços acima — inclusive quem não tem login. Não leva
-              o link do painel: quem não consegue entrar ficaria sem o
-              documento.
+            <div class="ae-campo">
+              <div class="ae-rot-linha">
+                <label class="ae-rot" for="avEnvioMsgTexto">Mensagem</label>
+                <button type="button" class="ae-lk" id="avEnvioSugerida">usar o texto sugerido</button>
+              </div>
+              <textarea id="avEnvioMsgTexto" class="input" rows="8">${_waEscaparHtml(msgPadrao)}</textarea>
             </div>
+            <div class="ae-campo">
+              <span class="ae-rot">Assinatura <small>vai no fim do e-mail</small></span>
+              <div class="ae-assin">
+                <img id="avEnvioAssinaturaPreview" alt="Assinatura atual" src="${_waEscaparHtml(assinaturaAtual)}"${assinaturaAtual ? "" : " hidden"} />
+                <span class="ae-assin-vazia" id="avEnvioAssinaturaVazia"${assinaturaAtual ? " hidden" : ""}>Sem assinatura</span>
+                <button type="button" class="btn btn-sm" id="avEnvioAssinaturaTrocar">${assinaturaAtual ? "Trocar" : "Escolher imagem"}</button>
+                <input id="avEnvioAssinaturaFile" type="file" accept="image/png,image/jpeg,image/jpg" hidden />
+              </div>
+            </div>
+            <label class="ae-chk">
+              <input id="avEnvioSalvarPadrao" type="checkbox" />
+              <span>Guardar esta mensagem e a assinatura como padrão</span>
+            </label>
           </div>
 
-          <div class="formActions">
-            <button class="btn" type="button" id="avEnvioCancelar">Cancelar</button>
-            <button class="btn btnAccent" type="button" id="avEnvioConfirmar">Enviar</button>
+          <div class="ae-pe">
+            <span class="ae-resumo" id="avEnvioResumo" aria-live="polite"></span>
+            <div class="modalCount ae-msg" id="avEnvioMsg" role="status"></div>
+            <div class="ae-bts">
+              <button class="btn" type="button" id="avEnvioCancelar">Cancelar</button>
+              <button class="btn btnAccent" type="button" id="avEnvioConfirmar">Enviar</button>
+            </div>
           </div>
         </form>
       </div>
@@ -14034,7 +14754,26 @@ async function _avAbrirEnvioEmail() {
     btnCarta.setAttribute("aria-pressed", String(modo === "carta"));
     // Sem gente no painel, mandar por ali não é opção — e o botão diz isso.
     document.getElementById("avEnvioConfirmar").disabled = (modo === "painel" && !temPainel);
+    resumir();
   }
+  // O pé diz para quantos vai, no modo escolhido.
+  function resumir() {
+    const el = document.getElementById("avEnvioResumo");
+    if (!el) return;
+    if (modo === "painel") {
+      const n = dest.usuarios.length;
+      el.textContent = n ? `Vai o link do painel para ${n} ${n === 1 ? "pessoa" : "pessoas"}.` : "";
+    } else {
+      const n = (document.getElementById("avEnvioPara")?.value || "").split(",").filter(x => x.trim()).length;
+      el.textContent = n ? `Vai o PDF para ${n} ${n === 1 ? "endereço" : "endereços"}.` : "Falta o e-mail de quem recebe.";
+    }
+  }
+  document.getElementById("avEnvioPara")?.addEventListener("input", resumir);
+  document.getElementById("avEnvioSugerida")?.addEventListener("click", () => {
+    const t = document.getElementById("avEnvioMsgTexto");
+    if (t) { t.value = sugerida; t.focus(); }
+  });
+  document.getElementById("avEnvioAssinaturaTrocar")?.addEventListener("click", () => document.getElementById("avEnvioAssinaturaFile")?.click());
   btnPainel.addEventListener("click", () => { if (!temPainel) return; modo = "painel"; aplicarModo(); });
   btnCarta.addEventListener("click", () => { modo = "carta"; aplicarModo(); });
   aplicarModo();
@@ -14049,7 +14788,9 @@ async function _avAbrirEnvioEmail() {
     try {
       assinaturaNovaB64 = await _avPrepararAssinatura(file);
       const prev = document.getElementById("avEnvioAssinaturaPreview");
-      if (prev) { prev.src = assinaturaNovaB64; prev.style.display = "block"; }
+      if (prev) { prev.src = assinaturaNovaB64; prev.hidden = false; }
+      const vazia = document.getElementById("avEnvioAssinaturaVazia");
+      if (vazia) vazia.hidden = true;
     } catch (err) {
       const msg = document.getElementById("avEnvioMsg");
       if (msg) { msg.style.color = "var(--danger)"; msg.textContent = "Erro na imagem: " + err.message; }
@@ -14081,7 +14822,7 @@ async function _avAbrirEnvioEmail() {
         await fetch("/admin/me/email-template", {
           method: "PATCH",
           headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ email_mensagem: mensagem }),
+          body: JSON.stringify({ email_mensagem: _avMensagemParaModelo(mensagem, orc) }),
         });
       }
 
@@ -14272,16 +15013,11 @@ async function _avAtualizarNota() {
 // public/admin-nota.js; opção B da maquete /dev/_nota-preview.html). Era um
 // modal por cima do orçamento. Este nome continua porque todo botão "Emitir
 // nota" (trilho, lista, carteira) chega por aqui.
-function _avAbrirNota() {
+async function _avAbrirNota() {
   const orc = _avSelecionado;
   if (!orc?.id) return;
-  // Alteração não salva mudaria o que vai para a nota sem a página saber:
-  // ela lê o BANCO.
-  if (_avSujo) {
-    const fmsg = document.getElementById("avFormMsg");
-    if (fmsg) { fmsg.style.color = "var(--danger)"; fmsg.textContent = "Salve o orçamento antes de abrir a nota."; }
-    return;
-  }
+  // A nota lê o BANCO: o que ainda esperava o salvar sozinho grava antes.
+  if (_avSujo) await _avSalvarJa();
   _nfAbrirPagina(orc.id);
 }
 
@@ -14452,13 +15188,13 @@ async function _avGarantirRegistro() {
   if (numEl && j.numero) numEl.textContent = j.numero;
   // E o endereço deixa de ser "novo": F5 a partir daqui reabre este.
   if (_avNaPagina() && location.hash === "#/orcamentos/novo") {
-    history.replaceState(null, "", `#/orcamentos/${j.id}`);
+    history.replaceState(history.state, "", `#/orcamentos/${j.id}`);
   }
 
   return j.id;
 }
 
-async function _avAcao(acao) {
+async function _avAcao(acao, opts = {}) {
   const msg = document.getElementById("avFormMsg");
 
   // Baixa da resposta do cliente: não mexe no documento, então sai antes de
@@ -14502,6 +15238,15 @@ async function _avAcao(acao) {
   }
 
   if (!_avSelecionado) return;
+
+  // Lido JÁ, antes de qualquer await (ver _avCorpoSalvar).
+  const sel = _avSelecionado;
+  const corpoSalvar = acao === "salvar" ? _avCorpoSalvar(sel) : null;
+  const seqSalvar = _avEdicaoSeq;
+
+  // O que lê o BANCO (PDF, envio, nota) não pode sair com a última digitação
+  // ainda esperando o salvar sozinho.
+  if (["gerar-pdf", "enviar-email", "nota-emitir"].includes(acao) && _avSujo) await _avSalvarJa();
 
   // Fechar um rascunho que ainda não existe no servidor não tem o que apagar.
   if (acao === "deletar" && _avSelecionado.id == null) { _avFecharModal(); return; }
@@ -14553,6 +15298,7 @@ async function _avAcao(acao) {
 
   if (acao === "enviar-email") { _avAbrirEnvioEmail(); return; }
   if (acao === "nota-emitir") { _avAbrirNota(); return; }
+  if (acao === "cobrado-marcar" || acao === "cobrado-desfazer") { _avCobradoFora(sel, acao === "cobrado-marcar"); return; }
   if (acao === "nota-atualizar") { _avAtualizarNota(); return; }
   if (acao === "boleto-gerar") { _avGerarBoletos(); return; }
 
@@ -14573,7 +15319,7 @@ async function _avAcao(acao) {
   }
 
   if (acao === "deletar") {
-    if (!confirm("Excluir este orçamento e todos seus itens?")) return;
+    if (!confirm(_avSelecionado?.origem === "nota" ? "Excluir esta nota (ainda não emitida) e todos os itens?" : "Excluir este orçamento e todos seus itens?")) return;
     try {
       // ⚠️ ATÉ 03/09/2026 ISTO NÃO OLHAVA A RESPOSTA. Desse 500 ou não, a lista
       // local era filtrada, o modal fechava e a tela redesenhava: o orçamento
@@ -14595,23 +15341,153 @@ async function _avAcao(acao) {
   }
 
   // salvar
-  if (msg) msg.textContent = "Salvando…";
+  if (msg && !opts.silencioso) msg.textContent = "Salvando…";
+  const body = corpoSalvar;
+  try {
+    const r = await fetch(`/admin/orcamentos/avulsos/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify(body),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      if (opts.silencioso) _avMostrarSalvo("erro", j.error || "Não salvou");
+      else if (msg) msg.textContent = j.error || "Erro";
+      return;
+    }
+    // Acabou de salvar — mas se a pessoa digitou durante o pedido, ainda há o
+    // que salvar, e o próximo salvar sozinho já está agendado.
+    if (_avEdicaoSeq === seqSalvar) _avSujo = false;
+    const idx = _avData.findIndex(o => o.id === id);
+    if (idx !== -1) {
+      Object.assign(_avData[idx], j);
+      // Nome exibido/agrupado: condomínio cadastrado usa o nome do condo;
+      // cliente avulso usa o nome digitado.
+      if (body.condominio_id) {
+        const c = _avCondos.find(c => String(c.id) === String(body.condominio_id));
+        if (c) _avData[idx].condominio_nome = c.nome;
+      } else {
+        _avData[idx].condominio_nome = body.cliente_nome || null;
+      }
+    }
+    // Salvar sozinho: grava e fica. Nada de redesenhar a página no meio da
+    // digitação; só o cabeçalho e o trilho, que repetem o que foi gravado.
+    if (opts.silencioso) {
+      if (_avSelecionado === sel && _avData[idx]) _avSelecionado = _avData[idx];
+      _avMostrarSalvo(_avSujo ? "pendente" : "salvo");
+      _avAtualizarResumos();
+      _avRenderTudo();
+      return;
+    }
+    _avSelecionado = _avData[idx] || _avSelecionado;
+    if (msg) msg.textContent = "✓ Salvo";
+    setTimeout(() => { if (msg) msg.textContent = ""; }, 2000);
+    // Salvou: o orçamento enviado volta a aparecer como documento (admin-orc-doc.js).
+    if (typeof _odAposSalvar === "function") _odAposSalvar();
+    _avRenderTudo();
+    _avRenderPainel();
+  } catch (e) {
+    if (opts.silencioso) _avMostrarSalvo("erro", "Sem conexão");
+    else if (msg) msg.textContent = "Erro: " + e.message;
+  }
+}
+
+// ── SALVAR SOZINHO (26/11/2026) ───────────────────────────────────────────
+// O "Salvar orçamento" saiu: a página grava sozinha 1,2 s depois da última
+// alteração, como a nota já fazia. Itens e fotos continuam gravando na hora
+// (rotas próprias); isto cobre o resto do formulário (cliente, constatação,
+// condições, total manual, desconto). O aviso de "alteração não salva" ao
+// sair virou um salvamento na hora (_avPodeSair, _avTentarFechar).
+function _avAgendarSalvar() {
+  if (!_avSelecionado || !_avNaPagina()) return;
+  _avSujo = true;
+  _avEdicaoSeq++;
+  _avMostrarSalvo("pendente");
+  clearTimeout(_avAutoTimer);
+  _avAutoTimer = setTimeout(() => { _avSalvarJa(); }, 1200);
+}
+
+async function _avSalvarJa() {
+  clearTimeout(_avAutoTimer);
+  _avAutoTimer = null;
+  if (_avSalvando) await _avSalvando;
+  if (!_avSujo || !_avSelecionado) return;
+  _avSalvando = _avAcao("salvar", { silencioso: true });
+  try { await _avSalvando; } finally { _avSalvando = null; }
+}
+
+function _avMostrarSalvo(estado, texto) {
+  const el = document.getElementById("avSalvo");
+  if (!el) return;
+  el.classList.toggle("is-erro", estado === "erro");
+  el.classList.toggle("is-ok", estado === "salvo");
+  if (estado === "pendente") el.textContent = "Salvando…";
+  else if (estado === "salvo") {
+    const h = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    el.textContent = `Salvo às ${h}`;
+  } else if (estado === "erro") el.textContent = `${texto || "Não salvou"} · tente de novo`;
+  else el.textContent = texto || "";
+}
+
+// Depois de salvar sozinho, o cabeçalho e o "Para o cliente" repetem o que
+// foi gravado sem redesenhar a página (o redesenho tiraria o foco de quem
+// ainda está digitando).
+function _avAtualizarResumos() {
+  const o = _avSelecionado;
+  if (!o) return;
+  const avulso = !!document.getElementById("avToggleAvulso")?.checked;
+  const condo = _avCondos.find(c => String(c.id) === String(document.getElementById("avInputCondo")?.value));
+  const nome = avulso ? (document.getElementById("avInputClienteNome")?.value.trim() || "") : (condo?.nome || "");
+  const tipoSel = document.getElementById("avInputTipo");
+  const sub = document.querySelector("#avModalBody .av-cab-sub");
+  if (sub) {
+    const bt = sub.querySelector("[data-av-cliente-abrir]");
+    const partes = [
+      nome ? `<b>${_waEscaparHtml(nome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
+      !avulso && o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
+      o.origem === "nota" ? "" : _waEscaparHtml(tipoSel?.selectedOptions[0]?.textContent || ""),
+    ].filter(Boolean).join(" · ");
+    sub.innerHTML = partes + " ";
+    if (bt) sub.appendChild(bt);
+  }
+  const kv = (rot, val) => {
+    const linha = [...document.querySelectorAll("#avModalBody .av-rail-sec .av-rail-kv")].find(d => d.firstElementChild?.textContent === rot);
+    if (linha?.lastElementChild) linha.lastElementChild.textContent = val;
+  };
+  const v = id => document.getElementById(id)?.value.trim() || "";
+  const val = v("avInputValidade");
+  kv("Validade", val ? val.split("-").reverse().join("/") : "—");
+  kv("Pagamento", v("avInputPagamento") || "Via boleto bancário");
+  kv("Prazo", v("avInputPrazo") || "5 dias úteis após aprovação");
+  kv("Garantia", document.getElementById("avSemGarantia")?.checked ? "sem garantia" : (v("avInputGarantia") || "12 meses"));
+}
+
+// O corpo do PATCH do orçamento, lido dos campos da página. Separado do
+// _avAcao em 26/11/2026 para o salvar sozinho: ao sair da página o estado é
+// limpo na hora (_avPodeSair), então o corpo tem de ser lido ANTES de
+// qualquer await, enquanto o orçamento ainda é o que está na tela.
+function _avCorpoSalvar(sel) {
   // ⚠️ SÓ MANDA `valor` SE O MODAL SOUBE LER O VALOR ATUAL. O campo do total
-  // manual é preenchido a partir de `_avSelecionado.valor`; se o registro
+  // manual é preenchido a partir de `sel.valor`; se o registro
   // vier sem essa chave (foi o que a lista `GET /admin/orcamentos/avulsos`
   // fez até 24/08 — devolvia só o `valor_total` já resolvido), o campo nasce
   // vazio mesmo havendo total manual no banco, e mandar `valor: null` APAGA
   // o que estava lá. Três orçamentos aprovados foram a R$ 0,00 assim.
   // A lista voltou a trazer a coluna; esta guarda existe pra que a próxima
   // mudança de payload dê "não atualizou" em vez de perda silenciosa.
-  const sabeValorAtual = !!_avSelecionado && "valor" in _avSelecionado;
+  const sabeValorAtual = !!sel && "valor" in sel;
   if (!sabeValorAtual) {
     console.warn("[orçamento] registro sem a chave `valor` — o total manual não será enviado neste salvamento.");
   }
   const valorManualRaw = document.getElementById("avInputValorManual")?.value;
   const isAvulso = !!document.getElementById("avToggleAvulso")?.checked;
-  const body = {
+  return {
     tipo:            document.getElementById("avInputTipo")?.value || "pecas",
+    // Método (108): mesma guarda do `valor` — registro sem a chave não manda,
+    // para o select nascido em "Manual" não apagar um "Robô" gravado.
+    ...(sel && "metodo_reservatorio" in sel && document.getElementById("avInputMetodo")
+      ? { metodo_reservatorio: document.getElementById("avInputMetodo").value === "robo" ? "robo" : "manual" }
+      : {}),
     constatacao:     document.getElementById("avInputConstatacao")?.value.trim() || null,
     forma_pagamento: document.getElementById("avInputPagamento")?.value.trim() || null,
     prazo_entrega:   document.getElementById("avInputPrazo")?.value.trim() || null,
@@ -14626,7 +15502,7 @@ async function _avAcao(acao) {
       : {}),
     // Desconto (105). Mesma guarda do `valor`: só manda se o registro trouxe
     // a chave, para um payload antigo não apagar o desconto gravado.
-    ...("desconto_tipo" in _avSelecionado
+    ...("desconto_tipo" in sel
       ? (document.getElementById("avToggleDesconto")?.checked && _avParseMoeda(document.getElementById("avDescValor")?.value) > 0
           ? { desconto_tipo: document.getElementById("avDescTipo")?.value === "valor" ? "valor" : "percentual",
               desconto_valor: _avParseMoeda(document.getElementById("avDescValor")?.value) }
@@ -14651,35 +15527,6 @@ async function _avAcao(acao) {
           cliente_email:     null,
         }),
   };
-  try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(body),
-    });
-    const j = await r.json();
-    if (!r.ok) { if (msg) msg.textContent = j.error || "Erro"; return; }
-    _avSujo = false;   // acabou de salvar
-    const idx = _avData.findIndex(o => o.id === id);
-    if (idx !== -1) {
-      Object.assign(_avData[idx], j);
-      // Nome exibido/agrupado: condomínio cadastrado usa o nome do condo;
-      // cliente avulso usa o nome digitado.
-      if (body.condominio_id) {
-        const c = _avCondos.find(c => String(c.id) === String(body.condominio_id));
-        if (c) _avData[idx].condominio_nome = c.nome;
-      } else {
-        _avData[idx].condominio_nome = body.cliente_nome || null;
-      }
-    }
-    _avSelecionado = _avData[idx] || _avSelecionado;
-    if (msg) msg.textContent = "✓ Salvo";
-    setTimeout(() => { if (msg) msg.textContent = ""; }, 2000);
-    // Salvou: o orçamento enviado volta a aparecer como documento (admin-orc-doc.js).
-    if (typeof _odAposSalvar === "function") _odAposSalvar();
-    _avRenderTudo();
-    _avRenderPainel();
-  } catch (e) { if (msg) msg.textContent = "Erro: " + e.message; }
 }
 
 async function _avRemoverLinha(linhaId) {
@@ -14719,15 +15566,120 @@ function _avBindEventos() {
   // O documento (modal e página do orçamento). A lista é a do molde.
   document.getElementById("avModalBackdrop")?.addEventListener("click", () => _avTentarFechar());
 
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-av-menu], [data-av-menu-de]")) return;
+    document.querySelectorAll("#avModalBody [data-av-menu-de]").forEach(m => { m.hidden = true; });
+  });
+
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && !_avNaPagina() && document.getElementById("avModal")?.style.display === "flex") {
       _avTentarFechar();
     }
   });
 
+  // ── Estrutura nova da página (26/11/2026) ──────────────────────────────
+  // Salvar sozinho: qualquer campo do formulário, menos os que gravam por
+  // conta própria (itens, item novo, fotos) e a situação à mão.
+  const _AV_NAO_AGENDA = new Set(["avNewDesc", "avNewQtd", "avNewVal", "avNewFicha", "avInputStatus"]);
+  const agendar = e => {
+    const t = e.target;
+    if (!t || !t.closest || !t.closest("#avModalBody .av-layout")) return;
+    if (!t.matches("input, select, textarea")) return;
+    if (_AV_NAO_AGENDA.has(t.id) || t.closest("[data-av-linha-field], #avFotos, .av-pc")) return;
+    if (t.matches("[data-av-linha-field]")) return;
+    _avAgendarSalvar();
+  };
+  document.getElementById("avModal")?.addEventListener("input", agendar);
+  document.getElementById("avModal")?.addEventListener("change", e => {
+    if (e.target?.id === "avInputStatus") { _avSujo = true; _avAcao("salvar"); return; }
+    agendar(e);
+  });
+  // Enter no item novo adiciona e volta para a descrição (sem botão
+  // "+ Adicionar" no caminho). Com a lista do Omie aberta, o Enter é dela
+  // (admin-orc-pecas.js para o evento antes de chegar aqui).
+  document.getElementById("avModal")?.addEventListener("keydown", async e => {
+    if (e.key === "Escape" && _avItemAberto != null && e.target.closest?.("tr.is-aberto")) {
+      _avItemAberto = null; _avRenderLinhas(); return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("tr.av-it[data-av-abrir-item]")) {
+      e.preventDefault();
+      _avAbrirItem(Number(e.target.dataset.avAbrirItem));
+      return;
+    }
+    if (e.key !== "Enter" || e.shiftKey || !["avNewDesc", "avNewQtd", "avNewVal"].includes(e.target.id)) return;
+    e.preventDefault();
+    if (!document.getElementById("avNewDesc")?.value.trim()) { document.getElementById("avNewDesc")?.focus(); return; }
+    await _avAcao("add-linha");
+    document.getElementById("avNewDesc")?.focus();
+  });
+
   document.getElementById("avModal")?.addEventListener("click", e => {
     const delBtn = e.target.closest("[data-av-del-linha]");
     if (delBtn) { _avRemoverLinha(Number(delBtn.dataset.avDelLinha)); return; }
+
+    // "trocar" o cliente: abre/fecha o bloco do cliente e do tipo.
+    if (e.target.closest("[data-av-cliente-abrir]")) {
+      const painel = document.getElementById("avClientePainel");
+      if (!painel || !_avSelecionado) return;
+      const abrir = painel.hidden;
+      painel.hidden = !abrir;
+      _avClienteAberto = abrir ? (_avSelecionado.id ?? "novo") : null;
+      const bt = e.target.closest("[data-av-cliente-abrir]");
+      bt.setAttribute("aria-expanded", String(abrir));
+      bt.textContent = abrir ? "fechar" : "trocar";
+      if (abrir) document.getElementById("avInputCondo")?.focus();
+      return;
+    }
+    // Menu "Registrar resposta" (enviado → aprovado / recusado).
+    const menuBt = e.target.closest("[data-av-menu]");
+    if (menuBt) {
+      const m = document.querySelector(`[data-av-menu-de="${menuBt.dataset.avMenu}"]`);
+      if (m) { m.hidden = !m.hidden; menuBt.setAttribute("aria-expanded", String(!m.hidden)); }
+      return;
+    }
+    const resp = e.target.closest("[data-av-resposta]");
+    if (resp) {
+      const sel = document.getElementById("avInputStatus");
+      if (!sel) return;
+      sel.value = resp.dataset.avResposta;
+      _avSujo = true;
+      _avAcao("salvar");
+      return;
+    }
+    // "renovar" a validade: abre as condições já no campo da data.
+    if (e.target.closest("[data-av-renovar]")) {
+      const det = document.querySelector("#avModalBody details.av-cond");
+      if (det) det.open = true;
+      const inp = document.getElementById("avInputValidade");
+      if (inp) { inp.focus(); inp.showPicker?.(); }
+      return;
+    }
+    // "preencher o e-mail" do cliente avulso: abre o bloco do cliente no campo.
+    if (e.target.closest("[data-av-preencher-email]")) {
+      const painel = document.getElementById("avClientePainel");
+      if (painel && painel.hidden) document.querySelector("[data-av-cliente-abrir]")?.click();
+      document.getElementById("avInputClienteEmail")?.focus();
+      return;
+    }
+    if (e.target.closest("[data-av-situacao-mao]")) {
+      const box = document.getElementById("avSituacaoMao");
+      if (box) { box.hidden = !box.hidden; if (!box.hidden) document.getElementById("avInputStatus")?.focus(); }
+      return;
+    }
+    // Total manual e desconto mudam o que vai gravado: entram no salvar sozinho.
+    if (e.target.closest("[data-av-desconto], [data-av-total-manual]")) setTimeout(_avAgendarSalvar, 0);
+    // Abrir um item (a linha fechada inteira é clicável; botões e links dela não).
+    const itFechado = e.target.closest("tr.av-it[data-av-abrir-item]");
+    if (itFechado && !e.target.closest("button, a, input")) {
+      _avAbrirItem(Number(itFechado.dataset.avAbrirItem));
+      return;
+    }
+    const escolher = e.target.closest("[data-av-escolher-produto]");
+    if (escolher) {
+      _avAbrirItem(Number(escolher.dataset.avEscolherProduto), { buscar: true });
+      return;
+    }
+    if (e.target.closest("[data-av-fechar-item]")) { _avItemAberto = null; _avRenderLinhas(); return; }
 
     const btn = e.target.closest("[data-av-action]");
     if (!btn) return;
@@ -14932,6 +15884,59 @@ function _avBaixaHtml(o) {
       <button type="button" class="btn btnAccent btn-sm" data-av-action="dar-baixa"
         title="Marque depois de falar com o cliente ou agendar o serviço">Dar baixa</button>
     </div>`;
+}
+
+// "Cobrado pelo Omie" (migration 117). Mesmo molde da baixa: um bloco no
+// trilho com o fato e o desfazer.
+function _avCobradoHtml(o) {
+  if (o?.cobrado_fora_em) {
+    const quem = o.cobrado_fora_por_nome ? ` por ${_waEscaparHtml(o.cobrado_fora_por_nome)}` : "";
+    const obs = o.cobrado_fora_obs ? `<br><span class="av-cargo">${_waEscaparHtml(o.cobrado_fora_obs)}</span>` : "";
+    return `
+      <div class="av-baixa is-ok">
+        <div class="av-baixa-txt"><b>Cobrado pelo Omie</b>, fora do sistema · marcado${quem} em ${_orcFmtData(o.cobrado_fora_em)}${obs}</div>
+        <button type="button" class="btn btn-sm" data-av-action="cobrado-desfazer">Desfazer</button>
+      </div>`;
+  }
+  return `
+    <div class="av-baixa">
+      <div class="av-baixa-txt">Já cobrou este orçamento direto pelo Omie? Marque, e ele sai da lista de aprovados sem nota.</div>
+      <button type="button" class="btn btn-sm" data-av-action="cobrado-marcar">Já cobrado pelo Omie</button>
+    </div>`;
+}
+
+async function _avCobradoFora(o, marcar) {
+  if (!o?.id) return;
+  if (marcar && !confirm(`Marcar ${o.numero || "este orçamento"} como já cobrado pelo Omie?\n\nEle sai da lista de aprovados sem nota. Nada muda no Omie, e dá para desfazer aqui na ficha.`)) return;
+  const msg = document.getElementById("avFormMsg");
+  try {
+    const j = await _orcMarcarCobrado(o.id, marcar);
+    o.cobrado_fora_em = j.cobrado_fora_em || null;
+    if (!j.ja_estava) { o.cobrado_fora_por_nome = j.cobrado_fora_por_nome || null; o.cobrado_fora_obs = null; }
+    const wrap = document.getElementById("avCobradoWrap");
+    if (wrap && _avSelecionado?.id === o.id) wrap.innerHTML = _avCobradoHtml(o);
+    if (msg) { msg.textContent = marcar ? "✓ Marcado como cobrado pelo Omie" : "Marca desfeita"; setTimeout(() => { if (/Omie|desfeita/.test(msg.textContent)) msg.textContent = ""; }, 3000); }
+  } catch (e) { if (msg) msg.textContent = e.message; }
+}
+
+// Chamada única (ficha e Financeiro). Atualiza _avData e redesenha as listas.
+async function _orcMarcarCobrado(id, marcar) {
+  const r = await fetch(`/admin/orcamentos/avulsos/${id}/cobrado-fora`, {
+    method: "POST",
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ marcar: Boolean(marcar) }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Não foi possível marcar a cobrança.");
+  const na = Array.isArray(_avData) ? _avData.find(x => x.id === id) : null;
+  if (na && !j.ja_estava) {
+    na.cobrado_fora_em = j.cobrado_fora_em || null;
+    na.cobrado_fora_por_nome = j.cobrado_fora_por_nome || null;
+    na.cobrado_fora_obs = null;
+  }
+  if (typeof _avRenderTudo === "function") _avRenderTudo();
+  document.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
+  return j;
 }
 
 // Redesenha só o bloco da baixa. ⚠️ Não vale chamar `_avRenderPainel()` aqui:
@@ -15540,8 +16545,29 @@ function _pmAtualizarBadge() {
 // escolhido, porque a pessoa clicou justamente naquele predio. Sem isso ela
 // teria de procurar o nome de novo numa lista de 88 — logo depois de apontar
 // para ele.
+// O que a preventiva cobre (migration 110). A lista fixa vem do servidor
+// (GET /planos-manutencao/sistemas), uma vez por sessão.
+let _pmSistemasCache = null;
+async function _pmCarregarSistemas() {
+  if (_pmSistemasCache) return _pmSistemasCache;
+  try {
+    const r = await fetch("/planos-manutencao/sistemas", { headers: authHeaders() });
+    const j = await r.json();
+    if (r.ok) _pmSistemasCache = j.sistemas || [];
+  } catch (e) { /* sem a lista, o modal abre sem o bloco */ }
+  return _pmSistemasCache || [];
+}
+function _pmSistemasRotulos(chaves) {
+  const m = new Map((_pmSistemasCache || []).map(s => [s.chave, s.rotulo]));
+  return (chaves || []).map(k => m.get(k)).filter(Boolean);
+}
+
 async function _pmAbrirModal(plano, condoPre) {
-  await _pmCarregarCondos();
+  await Promise.all([_pmCarregarCondos(), _pmCarregarSistemas()]);
+  const sistemasAtuais = new Set(plano?.sistemas || []);
+  const sistemasHtml = (_pmSistemasCache || []).map(s =>
+    `<label class="pm-sis"><input type="checkbox" data-pm-sis="${s.chave}" ${sistemasAtuais.has(s.chave) ? "checked" : ""}> ${_waEscaparHtml(s.rotulo)}</label>`
+  ).join("");
   const isEdit = !!plano;
   document.getElementById("pmModalTitulo").textContent = isEdit ? "Editar preventiva" : "Nova preventiva";
   document.getElementById("pmModalSubtitulo").textContent = isEdit ? "Atualize a manutenção preventiva deste prédio" : "Defina a manutenção preventiva de um prédio";
@@ -15584,6 +16610,12 @@ async function _pmAbrirModal(plano, condoPre) {
         <span class="lbl">Descrição <span style="color:var(--muted);font-weight:400;">(opcional)</span></span>
         <textarea id="pmFDescricao" class="input" rows="2" maxlength="2000" placeholder="Detalhes do serviço a executar" style="resize:vertical;">${_waEscaparHtml(plano?.descricao || "")}</textarea>
       </div>
+
+      ${sistemasHtml ? `
+      <div class="field">
+        <span class="lbl">O que a visita cobre <span style="color:var(--muted);font-weight:400;">(o que está no contrato)</span></span>
+        <div class="pm-sis-grade">${sistemasHtml}</div>
+      </div>` : ""}
 
       <div style="border-top:1px solid var(--border);margin:2px 0;"></div>
 
@@ -15652,6 +16684,10 @@ async function _pmSalvar(idEdit) {
     proxima_em:         document.getElementById("pmFProxima").value,
   };
   if (idEdit) payload.ativo = document.getElementById("pmFAtivo")?.checked ?? true;
+  // Só manda o escopo se o bloco foi desenhado: sem a lista (falha ao
+  // carregar), mandar vazio apagaria o que estava gravado.
+  const caixasSis = document.querySelectorAll("#pmModalBody [data-pm-sis]");
+  if (caixasSis.length) payload.sistemas = [...caixasSis].filter(c => c.checked).map(c => c.dataset.pmSis);
 
   try {
     const url = idEdit ? `/planos-manutencao/${idEdit}` : "/planos-manutencao";

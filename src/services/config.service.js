@@ -50,6 +50,12 @@ const CHAVES = {
   "gps.frequencia_segundos":     { tipo: "int", min: 30, max: 300 }, // Fase 7I — app pinga GPS a cada N segundos (default 60)
   "gps.expediente_inicio":       { tipo: "int", min: 0, max: 23 },   // hora em que o GPS liga (default 8)
   "gps.expediente_fim":          { tipo: "int", min: 1, max: 24 },   // hora em que desliga (default 18; 0 e 24 = sem janela)
+  // Condomínio de demonstração (src/services/demo.service.js): o job grava leituras
+  // nele e o offline.job o ignora. 0 = desligado.
+  "demo.condominio_id":          { tipo: "int", min: 0, max: 2147483647 },
+  // Cenário de cada reservatório da demonstração, escolhido no admin
+  // (Configurações → Operacional): JSON {device_id: "baixo"|"vazio"}; ausente = normal.
+  "demo.cenario":                { tipo: "string", maxLen: 500 },
   "leituras.retencao_dias":      { tipo: "int", min: 7, max: 3650 }, // Fase 9C — 7 dias a 10 anos (default 60)
   "leituras.cleanup_dry_run":    { tipo: "boolean" }, // se "true", só conta sem deletar (verificação inicial)
   "alertas.retencao_dias":       { tipo: "int", min: 30, max: 3650 }, // Fase 9E — alertas resolvidos (default 365)

@@ -386,6 +386,65 @@ verificação de acesso enviada (02/10) → vídeos e Análise do app enviados
 9. Limites do app no modo coexistência: somem mensagem temporária,
    visualização única, localização ao vivo e listas de transmissão; 20
    mensagens/s no número.
+### Situação na Meta (conferida no painel em 01/12/2026)
+
+- **Verificação da empresa: rejeitada.** Central de Segurança: "Seu envio foi
+  rejeitado… Não foi possível verificar" (GENERAL BOMBAS ENGENHARIA DA
+  MANUTENCAO E SERVICOS LTDA); no app, Analisar › Verificação mostra **Não
+  aprovado** com o botão Reenviar. O painel não mostra o motivo; vale procurar
+  o e-mail/notificação da Meta antes de reenviar.
+- **Análise do app:** continua **Não enviado** (as três permissões no rascunho).
+- **WABA General Bombas:** número +55 11 92209-3834 ainda **Pendente**; aviso de
+  nenhuma forma de pagamento válida continua.
+- Sem a verificação, a Análise do app e o Tech Provider ficam parados.
+- **Prováveis causas (Informações da empresa):** "Detalhes da empresa" em
+  branco (razão social "Sem nome", sem endereço, sem telefone; só o site);
+  nenhuma Página do Facebook ligada ("Página principal: nenhuma"); e-mail de
+  contato do portfólio com **Confirmação pendente**, o que explica não chegar
+  e-mail da Meta. O CNPJ é diferente do usado no Petzu.
+- **Corrigido no mesmo dia (01/12):** e-mail de contato confirmado por código
+  (o usuário digitou); Detalhes da empresa preenchidos como na Receita —
+  GENERAL BOMBAS, ENGENHARIA DA MANUTENCAO E SERVICOS LTDA, Rua Bananal, 41,
+  Maranhão, São Paulo/SP 03073-080, telefone `+551120388679` (a Meta recusa
+  o número com espaços), site telemetria.generalbombas.com. Campo
+  "Identificação fiscal (EIN)" deixado em branco. O rodapé do site passou a
+  mostrar razão social, CNPJ e endereço (cfeb993).
+- **Falta reenviar a verificação** (Central de Segurança › Iniciar
+  verificação): 1. conferir os dados; 2. confirmar a conexão por código
+  (e-mail, telefone ou domínio — quem recebe é o usuário); 3. carregar o
+  cartão CNPJ. Status segue **Rejeitada** até o reenvio.
+- **Conferido em 02/12/2026 (Chrome):** a Central de Segurança mostra a
+  verificação "Iniciada em Dec 01, 2026" com **Envio pendente** e o botão
+  Continuar — começada, **não enviada**. Número +55 11 92209-3834 segue
+  **Pendente**; aviso de nenhuma forma de pagamento continua. Análise do app
+  **Não enviado**, com as três permissões no rascunho. Nada andou do lado da
+  Meta porque o reenvio não saiu.
+- **Reenviada em 02/12/2026 → Em análise** (~2 dias úteis). Tipo Empresa
+  privada; registro público escolhido: "GENERAL BOMBAS, ENGENHARIA DA
+  MANUTENCAO E SERVICOS LTDA" (com vírgula, como no cartão CNPJ), **Rua
+  Bananal 37**, Maranhão, 03073-080 — o usuário confirmou que o número certo
+  é **37**, não 41; telefone +55 11 2038-8679; site
+  telemetria.generalbombas.com. A confirmação por ligação para o 2038-8679 não
+  passou (a opção de telefone sumiu depois do código); a conexão foi
+  comprovada por **verificação de identidade** com o RG de uma sócia,
+  carregado pelo usuário (JPG ampliado para o mínimo de 1500 × 1000 px da
+  Meta — se recusar por legibilidade, fotografar o RG de novo). O cartão CNPJ
+  disponível é de 05/2023 e ainda mostra R. Serra de Botucatu, 1268; se a
+  Meta pedir documento da empresa, tirar um atualizado na Receita.
+  O rodapé do site (`public/index.html`) dizia Bananal 41; corrigido para
+  **37** no mesmo dia.
+- **Rejeitada de novo (conferido depois, ainda em 02/12):** "Não foi possível
+  verificar". O "Saiba mais" agora mostra o motivo: **problema com o documento
+  de identidade enviado — tentar outro documento**. Era o RG escaneado em
+  1237 × 483 e ampliado; o resto do envio (registro, endereço) não foi
+  apontado. Próximo: foto nítida de outro documento (CNH ou RG fotografado
+  de novo, frente e verso), mesma sócia; o botão Continuar do aviso reabre o
+  envio. Número segue Pendente.
+- **Reenviada de novo em 02/12 → Em análise.** Mesmos dados (opção 2,
+  Bananal 37, telefone 2038-8679, site telemetria); confirmação por ligação
+  para o 2038-8679; depois a Meta pediu o documento e o usuário carregou as
+  fotos novas do RG (frente girada, verso recortado, 1600 × 1200 cada,
+  no Dropbox `DOC (B) DIRETORIA`).
 
 ## Plano
 

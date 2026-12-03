@@ -36,7 +36,9 @@
   let ultimoId = undefined;
   const fotos = { orcId: null, dados: null, carregando: false, erro: null, subindo: 0 };
 
-  const modoDoc = o => !!o && o.id != null && o.status !== "rascunho" && editandoId !== o.id;
+  // A nota sem orçamento (origem 'nota', migration 113) não tem documento para
+  // o cliente: abre sempre no formulário (os itens).
+  const modoDoc = o => !!o && o.id != null && o.status !== "rascunho" && o.origem !== "nota" && editandoId !== o.id;
 
   // ── Fotos: dados ─────────────────────────────────────────────────────────
   async function carregarFotos(forcar) {
@@ -272,7 +274,10 @@
     if (!layout || !o) return;
     const doc = modoDoc(o);
     layout.classList.toggle("is-doc", doc);
-    for (const id of ["avInputStatus", "avInputTipo"]) {
+    // O cabeçalho e o trilho também precisam saber (26/11/2026): "trocar" o
+    // cliente, "Editar condições" e a situação à mão só valem no formulário.
+    document.getElementById("avModalBody")?.classList.toggle("is-doc-modo", doc);
+    for (const id of ["avInputStatus", "avInputTipo", "avInputMetodo"]) {
       const s = document.getElementById(id);
       if (s) s.disabled = doc;
     }
@@ -282,9 +287,11 @@
       if (!box) {
         box = document.createElement("div");
         box.className = "av-head-acoes";
-        head.querySelector(".av-voltar")?.before(box);
+        // Fim do cabeçalho. Até 26/11/2026 entrava antes do "← Voltar", que
+        // saiu do cabeçalho e virou o .pg-voltar acima da caixa.
+        head.appendChild(box);
       }
-      box.innerHTML = o.id == null || o.status === "rascunho" ? ""
+      box.innerHTML = o.id == null || o.status === "rascunho" || o.origem === "nota" ? ""
         : doc
           ? `<button type="button" class="btn btn-sm" data-od="editar">Editar</button>`
           : `<span class="av-head-modo">Editando</span><button type="button" class="btn btn-sm" data-od="documento">Ver documento</button>`;
@@ -305,13 +312,16 @@
     document.querySelector(".content")?.scrollTo?.({ top: 0, behavior: "smooth" });
   }
 
-  function verDocumento() {
+  // Desde 26/11/2026 o formulário salva sozinho: voltar ao documento grava o
+  // que ainda esperava e redesenha a partir do banco (antes perguntava se
+  // descartava as alterações não salvas).
+  async function verDocumento() {
     const o = orc();
     if (!o) return;
-    if (typeof _avSujo !== "undefined" && _avSujo) {
-      if (!confirm("Descartar as alterações não salvas?\n\nItens e fotos já foram gravados na hora; o que se perde é o resto do formulário (cliente, constatação, condições, total).")) return;
+    if (typeof _avSujo !== "undefined" && _avSujo && typeof _avSalvarJa === "function") {
+      await _avSalvarJa();
       editandoId = null;
-      _avRenderPainel();   // redesenha a partir do que está salvo
+      _avRenderPainel();
       return;
     }
     editandoId = null;

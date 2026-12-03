@@ -23,7 +23,7 @@
        ORÇAMENTOS, no fim do cliente.css. -->
   <link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/cliente.css?v=49">
+  <link rel="stylesheet" href="/static/cliente.css?v=50">
 </head>
 <body class="pagina-orcs" data-corte="cartao">
 
@@ -46,14 +46,36 @@
 -->
 
 <header class="barra" id="barra"><div class="barra-in">
-  <!-- A marca leva de volta ao painel: é o caminho que todo mundo tenta antes
-       de procurar um "voltar". logo-topo.png é o wordmark SEM a assinatura;
-       o lockup completo aparece uma vez só, no rodapé. -->
-  <a class="marca" href="/cliente/painel"><img src="/static/logo-topo.png" alt="GENERAL"></a>
-  <a class="conta" href="/cliente/painel">
-    <svg viewBox="0 0 24 24" stroke-linecap="square" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
-    <span class="conta-rot">Meu prédio</span>
+  <!-- ⚠️ MENU FIXO (01/12/2026). Esta barra é IGUAL no painel e nos orçamentos:
+       mesmos itens, mesma ordem, mesmo lugar. A tela atual NÃO sai do menu —
+       ela fica marcada (aria-current, sublinhado âmbar). Antes cada tela
+       tirava o link de si mesma e o menu mudava a cada clique (no orçamento
+       sumiam até o nome e o Sair). Ao mexer, mexa nas DUAS páginas.
+       A marca sempre leva ao painel; no celular ela vira o símbolo
+       (logo-marca.png) para os dois links caberem escritos. -->
+  <a class="marca" href="/cliente/painel" aria-label="GENERAL — Meu prédio">
+    <picture>
+      <source media="(max-width:760px)" srcset="/static/logo-marca.png" width="160" height="102">
+      <img src="/static/logo-topo.png" alt="GENERAL" width="826" height="180">
+    </picture>
   </a>
+  <nav class="barra-nav" aria-label="Telas do síndico">
+    <a href="/cliente/painel">Meu prédio</a>
+    <!-- O selo só acende com orçamento aguardando resposta: contador em
+         zero vira ruído e ensina a ignorar o lugar onde o número aparece. -->
+    <a class="nav-orc" href="/cliente/painel/orcamentos" aria-current="page">Orçamentos<span class="conta-selo" id="orcSelo" hidden></span></a>
+  </nav>
+  <!-- Quem está logado: TEXTO, não alvo (aqui não há gaveta). Duas linhas,
+       nome e prédio, separadas do menu por um fio — é o que impede o nome de
+       parecer mais um link. Some no celular. -->
+  <div class="barra-eu" id="barraEu" hidden>
+    <span class="eu-nome" id="nomeSindico"></span>
+    <span class="eu-predio" id="nomePredioBarra"></span>
+  </div>
+  <button class="conta conta-sair" id="btnSair" type="button" hidden>
+    <svg viewBox="0 0 24 24" stroke-linecap="square" aria-hidden="true"><path d="M14 4H5v16h9"/><path d="M12 12h9M17.5 8l4 4-4 4"/></svg>
+    <span class="conta-rot">Sair</span>
+  </button>
 </div></header>
 
 <main class="folha orcs-folha">
@@ -198,7 +220,7 @@
      redireciona; quem abre o cartao e o cliente-orcamentos.js, que le a marca
      no seu bootstrap. -->
 <script src="/static/inatividade.js?v=10" defer></script>
-<script src="/static/cliente-orcamentos.js?v=17" defer></script>
+<script src="/static/cliente-orcamentos.js?v=18" defer></script>
 <script src="/static/register-sw.js?v=52" defer></script>
 </body>
 </html>

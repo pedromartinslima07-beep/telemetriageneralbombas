@@ -21,7 +21,11 @@
 //   - a nota sem boleto é apontada; o boleto só é pedido com OMIE_EMISSAO, o
 //     Omie é perguntado antes se o título já tem boleto, recusa libera para
 //     pedir de novo, e quem já tem boleto ou já pagou não pede;
-//   - operador e gerente não leem, não confirmam nem geram boleto (403).
+//   - operador e gerente não leem, não confirmam nem geram boleto (403);
+//   - ocultar tira do lote só no sistema (e da conta do retrato do mês) e
+//     volta; encerrar no Omie exige OMIE_EMISSAO, lê o contrato e devolve ele
+//     inteiro só com cCodSit 99, sem os campos calculados; recusa do Omie não
+//     muda nada aqui e fica registrada (migration 112).
 //
 // ⚠️ ESCREVE NO BANCO DE TESTE e apaga o que criou (códigos acima de 9e14).
 require("dotenv").config({ quiet: true });
@@ -72,13 +76,16 @@ const espera = ms => new Promise(res => setTimeout(res, ms));
 
 const BASE = 910000000000001;
 const C = { a: BASE, contaFora: BASE + 1, vencido: BASE + 2, comNota: BASE + 3, tirar: BASE + 4,
-            naoPendente: BASE + 5, queda: BASE + 6, queda2: BASE + 7, recusa: BASE + 8 };
+            naoPendente: BASE + 5, queda: BASE + 6, queda2: BASE + 7, recusa: BASE + 8,
+            ocultar: BASE + 9, encerrar: BASE + 10, comecou: BASE + 11 };
 const CLI = BASE + 50;
 const SICREDI = 5960922842, OUTRA = 5959994751;
 const comp = lote.competenciaAtual();
 const todos = Object.values(C);
 
 async function limpar() {
+  await pool.query(`DELETE FROM omie_contratos_ocultos WHERE omie_contrato = ANY($1::bigint[])`, [todos]);
+  await pool.query(`DELETE FROM omie_contratos_alteracoes WHERE omie_contrato = ANY($1::bigint[])`, [todos]);
   await pool.query(`DELETE FROM omie_faturamento_itens WHERE omie_contrato = ANY($1::bigint[])`, [todos]);
   await pool.query(`DELETE FROM omie_contrato_notas WHERE omie_contrato = ANY($1::bigint[])`, [todos]);
   await pool.query(`DELETE FROM omie_contratos WHERE omie_codigo = ANY($1::bigint[])`, [todos]);
@@ -124,6 +131,66 @@ async function main() {
   m = await lote.montar(comp);
   ok("devolver ao lote", de(C.tirar)?.estado === "entra");
   await lote.tirar(comp, C.tirar, true, 1);
+
+  // ── Ocultar e encerrar (migration 112) ───────────────────────────────────
+  await ctr(C.ocultar, { fim: "2025-05-31" });
+  await ctr(C.encerrar, { fim: "2025-05-31" });
+  await lote.ocultar(C.ocultar, true, 1);
+  m = await lote.montar(comp);
+  ok("ocultar: sai do lote e vai para os ocultos", !de(C.ocultar) && m.ocultos.some(o => o.omie_codigo === C.ocultar));
+  const fat = require("../../src/services/omie-faturamento.service");
+  let ret = await fat.retratoDoMes(comp);
+  ok("ocultar: sai da conta do retrato do mês", !ret.pendentes.some(c => c.numero === "LOTE/9"));
+  await lote.ocultar(C.ocultar, false, 1);
+  m = await lote.montar(comp);
+  ok("mostrar de novo: volta ao lote (fora, vigência acabada)", de(C.ocultar)?.estado === "fora" && !m.ocultos.some(o => o.omie_codigo === C.ocultar));
+
+  const alterados = [];
+  let recusarAlterar = false;
+  omie.consultarContrato = async (cod) => ({
+    cabecalho: { cCodIntCtr: "", cCodSit: "10", cNumCtr: "LOTE/x", nCodCli: CLI, nCodCtr: cod, nDiaFat: 1, nValTotMes: 500, dVigFinal: "31/05/2025" },
+    infoCadastro: { dInc: "01/01/2025", uInc: "X" },
+    itensContrato: [{ itemCabecalho: { quant: 1, valorUnit: 500, valorTotal: 500, valorDed: 0 }, itemImpostos: { aliqISS: 2, valorISS: 10, valorPIS: 3 }, itemDescrServ: { descrCompleta: "PREVENTIVA" } }],
+    infAdic: { nCodCC: SICREDI, cDadosAdicNF: "SISTEMA DE BOMBAS" },
+  });
+  omie.alterarContrato = async (payload) => {
+    alterados.push(payload);
+    if (recusarAlterar) throw new omie.OmieErro("Campo obrigatório não informado", { call: "AlterarContrato", faultcode: "SOAP-ENV:Client-8" });
+    return { nCodCtr: payload.cabecalho.nCodCtr, cCodStatus: "0", cDescStatus: "Contrato alterado com sucesso!" };
+  };
+  let eEnc = null;
+  try { await lote.encerrar(comp, C.encerrar, 1); } catch (x) { eEnc = x; }
+  ok("encerrar sem OMIE_EMISSAO=1: 503 e nada vai ao Omie", eEnc?.status === 503 && alterados.length === 0);
+  process.env.OMIE_EMISSAO = "1";
+  const rEnc = await lote.encerrar(comp, C.encerrar, 1);
+  const pl = alterados[0] || {};
+  ok("encerrar: manda o contrato com cCodSit 99", rEnc.ok && pl.cabecalho?.cCodSit === "99" && pl.cabecalho?.nCodCtr === C.encerrar);
+  ok("encerrar: sem os campos que o Omie calcula", !pl.infoCadastro && pl.cabecalho.nValTotMes === undefined && pl.cabecalho.cCodIntCtr === undefined
+    && pl.itensContrato[0].itemCabecalho.valorTotal === undefined && pl.itensContrato[0].itemImpostos.valorISS === undefined);
+  ok("encerrar: o resto do contrato vai igual", pl.itensContrato[0].itemImpostos.aliqISS === 2 && pl.infAdic?.cDadosAdicNF === "SISTEMA DE BOMBAS" && pl.itensContrato[0].itemDescrServ?.descrCompleta === "PREVENTIVA");
+  m = await lote.montar(comp);
+  const sitEnc = (await pool.query(`SELECT situacao FROM omie_contratos WHERE omie_codigo = $1`, [C.encerrar])).rows[0]?.situacao;
+  const regOk = (await pool.query(`SELECT resultado, situacao_antes, situacao_depois FROM omie_contratos_alteracoes WHERE omie_contrato = $1`, [C.encerrar])).rows;
+  ok("encerrar: some do lote e a cópia fica 99", !de(C.encerrar) && sitEnc === "99");
+  ok("encerrar: fica registrado (10 → 99, ok)", regOk.length === 1 && regOk[0].resultado === "ok" && regOk[0].situacao_antes === "10" && regOk[0].situacao_depois === "99");
+  recusarAlterar = true;
+  eEnc = null;
+  try { await lote.encerrar(comp, C.ocultar, 1); } catch (x) { eEnc = x; }
+  const sitRec = (await pool.query(`SELECT situacao FROM omie_contratos WHERE omie_codigo = $1`, [C.ocultar])).rows[0]?.situacao;
+  const regRec = (await pool.query(`SELECT resultado FROM omie_contratos_alteracoes WHERE omie_contrato = $1`, [C.ocultar])).rows;
+  ok("recusa do Omie: 502, a cópia não muda e fica registrado como erro", eEnc?.status === 502 && /recusou/.test(eEnc.message) && sitRec === "10" && regRec[0]?.resultado === "erro");
+  process.env.OMIE_EMISSAO = "";
+  // os dois ficam fora do resto do teste
+  await pool.query(`DELETE FROM omie_contratos WHERE omie_codigo = ANY($1::bigint[])`, [[C.ocultar, C.encerrar]]);
+
+  // ── Primeira cobrança: começou depois do dia de faturamento (30/11/2026) ──
+  await ctr(C.comecou);
+  await pool.query(`UPDATE omie_contratos SET vigencia_inicio = $2::date WHERE omie_codigo = $1`, [C.comecou, `${comp}-15`]);
+  m = await lote.montar(comp);
+  ok("começou depois do dia de faturamento: entra com o aviso de primeira cobrança",
+    de(C.comecou)?.estado === "entra" && de(C.comecou).avisos.some(a => a.tipo === "inicio"));
+  ok("começou antes: sem o aviso", !de(C.a)?.avisos.some(a => a.tipo === "inicio"));
+  await pool.query(`DELETE FROM omie_contratos WHERE omie_codigo = $1`, [C.comecou]);
 
   // ── As travas da confirmação ─────────────────────────────────────────────
   const vai = [C.a, C.naoPendente, C.queda, C.queda2, C.recusa];
@@ -172,16 +239,26 @@ async function main() {
   ok("uma linha por contrato no mês", linhas.rows[0].n === 6);
 
   // ── A volta da sincronização ─────────────────────────────────────────────
+  // Como no Omie de verdade (1º lote, 02/12/2026): a nota vem com OUTRA OS,
+  // não a que o FaturarContrato devolveu. E a prefeitura devolve a nota "F"
+  // primeiro sem número.
   const osA = de(C.a).omie_os;
+  const osNotaA = osA + 50000;
   await pool.query(
     `INSERT INTO omie_contrato_notas (omie_nfse, omie_contrato, numero_nfse, competencia, emitida_em, valor, status, omie_os)
-     VALUES ($1, $2, '4501', $3, CURRENT_DATE, 500, 'F', $4), ($5, $6, '4502', $3, CURRENT_DATE, 500, 'F', NULL)`,
-    [C.a + 100, C.a, comp, osA, C.queda + 100, C.queda]);
+     VALUES ($1, $2, '', $3, CURRENT_DATE, 500, 'F', $4), ($5, $6, '', $3, CURRENT_DATE, 500, 'F', NULL)`,
+    [C.a + 100, C.a, comp, osNotaA, C.queda + 100, C.queda]);
+  await lote.conciliar();
+  m = await lote.montar(comp);
+  ok("nota ainda sem número não liga (o item espera)", de(C.a)?.nfse == null && de(C.a).omie_os === osA && de(C.queda)?.estado === "incerto");
+  await pool.query(`UPDATE omie_contrato_notas SET numero_nfse = CASE omie_nfse WHEN $1 THEN '4501' ELSE '4502' END WHERE omie_nfse IN ($1, $2)`,
+    [C.a + 100, C.queda + 100]);
   titulosFalsos = [{ numero_documento_fiscal: "0004501", codigo_cliente_fornecedor: CLI, codigo_lancamento_omie: 777001,
     data_vencimento: "10/12/2026", valor_documento: 500, status_titulo: "A VENCER", boleto: { cNumBoleto: "B-1", cNumBancario: "12345678" } }];
   const conc = await lote.conciliar();
   m = await lote.montar(comp);
-  ok("a nota volta ao item pela OS", de(C.a)?.nfse === "4501");
+  ok("a nota volta ao item pelo contrato e mês, mesmo com outra OS", de(C.a)?.nfse === "4501");
+  ok("e o item passa a guardar a OS de verdade (a da nota)", de(C.a)?.omie_os === osNotaA);
   ok("o título e o boleto voltam pela nota", de(C.a)?.titulo?.nosso_numero === "12345678" && de(C.a).titulo.vencimento && conc.titulos >= 1);
   ok("o incerto vira faturado quando a nota do mês aparece", de(C.queda)?.estado === "faturado" && de(C.queda).nfse === "4502");
 
@@ -255,6 +332,12 @@ async function main() {
     x = await fetch(`${base}/agenda/faturamento/lote/boleto`, { method: "POST", headers: H("admin"),
       body: JSON.stringify({ competencia: comp, omie_contrato: C.queda }) });
     ok("a rota do boleto devolve o 409 de quem já tem", x.status === 409);
+    x = await fetch(`${base}/agenda/faturamento/lote/ocultar`, { method: "POST", headers: H("gerente"),
+      body: JSON.stringify({ omie_contrato: C.a, ocultar: true }) });
+    ok("gerente não oculta (403)", x.status === 403);
+    x = await fetch(`${base}/agenda/faturamento/lote/encerrar`, { method: "POST", headers: H("gerente"),
+      body: JSON.stringify({ competencia: comp, omie_contrato: C.a }) });
+    ok("gerente não encerra (403)", x.status === 403);
   } finally {
     srv.closeAllConnections?.();
     await new Promise(res => srv.close(res));

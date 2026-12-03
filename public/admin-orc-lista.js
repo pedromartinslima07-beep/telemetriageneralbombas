@@ -30,8 +30,12 @@
   const st = {
     avCarregando: false, orcCarregando: false, avOk: false, orcOk: false, avDesenhou: false, orcDesenhou: false,
     itens: new Map(), buscando: new Set(),
+    // O.S. do pedido com o formulário "mandar ao operador" aberto (116).
+    aprofundando: null,
   };
-  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []);
+  // A nota sem orçamento (origem 'nota', migration 113) mora no Financeiro,
+  // não aqui: ela não é proposta ao cliente.
+  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).filter(o => o.origem !== "nota");
   const pedidosOs = () => (typeof _orcData !== "undefined" && Array.isArray(_orcData) ? _orcData : []);
   const podeGravar = () => typeof _myRole === "undefined" || _myRole === "admin";
 
@@ -103,6 +107,8 @@
     if (o === "ia") return "via IA";
     if (o === "os") return "técnico";
     if (o === "bancada") return "oficina";
+    // Pedido feito pelo operador na tela de Orçamentos dele (116).
+    if (o === "operador") return "via operador";
     return "escritório";
   }
   function descricao(x) {
@@ -117,7 +123,12 @@
 
   function apoio(x) {
     const r = x.r, s = sit(x);
-    if (s === "pedido") return "ninguém começou ainda";
+    if (s === "pedido") {
+      // Mandado ao operador para aprofundar (116).
+      if (r.orcamento_revisao_pedida_em) return "com o operador para aprofundar";
+      if (r.orcamento_revisao_feita_em) return "o operador aprofundou · ninguém começou";
+      return "ninguém começou ainda";
+    }
     if (s === "rascunho") return "falta enviar ao cliente";
     if (s === "enviado") {
       const base = venceu(r) ? `<span class="ls-txt-ri">validade venceu em ${dtSemFuso(r.valido_ate)}</span>` : (r.valido_ate ? `válido até ${dtSemFuso(r.valido_ate)}` : (r.enviado_em ? `enviado ${dt(r.enviado_em)}` : "sem prazo de validade"));
@@ -128,7 +139,7 @@
     if (s === "aprovado") {
       const nota = r.nota_status === "emitida" ? `nota ${esc(r.nota_numero || "emitida")}`
         : r.nota_status === "erro" ? `<span class="ls-txt-ri">nota com erro</span>`
-        : r.nota_status ? "nota processando" : "sem nota · segue para o Financeiro";
+        : r.nota_status ? "nota processando" : r.cobrado_fora_em ? "cobrado pelo Omie" : "sem nota · segue para o Financeiro";
       const feito = r.executado_em ? "feito" : (r.chamado_id ? (r.chamado_status === "cancelado" ? `chamado #${r.chamado_id} cancelado` : `chamado #${r.chamado_id}`) : "");
       return [feito, nota].filter(Boolean).join(" · ");
     }
@@ -189,8 +200,8 @@
     const feitoOk = !!r.executado_em || (r.chamado_id && ["fechado", "resolvido"].includes(r.chamado_status));
     etapas.push(["Serviço feito", feito || (r.status === "aprovado" ? "a seguir" : ""), feitoOk ? "feita" : (r.status === "aprovado" ? "atual" : "")]);
     etapas.push(["Nota fiscal",
-      r.nota_status === "emitida" ? esc(r.nota_numero || "emitida") : r.nota_status === "erro" ? esc(r.nota_erro || "com erro") : r.nota_status ? "processando" : (r.status === "aprovado" ? "no Financeiro" : ""),
-      r.nota_status === "emitida" ? "feita" : r.nota_status === "erro" ? "erro" : (r.nota_status ? "atual" : "")]);
+      r.nota_status === "emitida" ? esc(r.nota_numero || "emitida") : r.nota_status === "erro" ? esc(r.nota_erro || "com erro") : r.nota_status ? "processando" : (r.status === "aprovado" ? (r.cobrado_fora_em ? "cobrado pelo Omie" : "no Financeiro") : ""),
+      r.nota_status === "emitida" || r.cobrado_fora_em ? "feita" : r.nota_status === "erro" ? "erro" : (r.nota_status ? "atual" : "")]);
     return timeline(etapas);
   }
 
@@ -211,6 +222,49 @@
       <tr class="is-tot"><td>Total${manual ? " <span class=\"ls-mudo\">(digitado no orçamento)</span>" : ""}</td><td class="ls-num ls-mono">${moeda(r.valor_total)}</td></tr></tbody></table>`);
   }
 
+  // ===== mandar ao operador para aprofundar (116, 30/11/2026) =====
+  // O técnico às vezes escreve "trocar bomba" e mais nada. O admin manda o
+  // pedido ao operador com o que quer saber; ele apura (liga para o técnico ou
+  // para o prédio) e devolve pela tela de Orçamentos dele, em Solicitados.
+  // Só pedido de O.S.: o da bancada não tem O.S. e quem pediu está na oficina.
+  function blocoAprofundar(r, g) {
+    if (!r.id || r.fonte === "bancada") return "";
+    if (r.orcamento_revisao_pedida_em) {
+      return `<div class="ls-aviso is-at">${ico("phone-forwarded")}<span><b>Com o operador desde ${dt(r.orcamento_revisao_pedida_em, true)}.</b> ${r.orcamento_revisao_motivo ? "Pedimos: " + esc(r.orcamento_revisao_motivo) : ""}${g ? ` · <button type="button" class="ls-lk viewer-only-hide" data-orc-aprof-desistir="${r.id}">Cancelar</button>` : ""}</span></div>`;
+    }
+    if (!g) return "";
+    if (st.aprofundando === r.id) {
+      return `<div class="orc-aprof-form">
+        <label class="ls-mudo" for="orcAprofMotivo">O que o operador precisa descobrir?</label>
+        <textarea class="input" id="orcAprofMotivo" rows="3" maxlength="500">Qual equipamento, qual o defeito e o que precisa ser trocado ou feito.</textarea>
+        <span class="ls-txt-ri" id="orcAprofErro" hidden></span>
+        <div class="ls-l-acoes">
+          <button type="button" class="ls-bt is-pri is-p" data-orc-aprof-enviar="${r.id}">${ico("send")}Mandar ao operador</button>
+          <button type="button" class="ls-bt is-p is-ghost" data-orc-aprof-fechar>Cancelar</button>
+        </div>
+      </div>`;
+    }
+    return `<p class="ls-nada"><button type="button" class="ls-lk viewer-only-hide" data-orc-aprof="${r.id}">Genérico demais? Mandar ao operador para aprofundar</button></p>`;
+  }
+
+  async function aprofundar(osId, motivo) {
+    try {
+      const r = await fetch(`/admin/orcamentos/${osId}/aprofundar`, {
+        method: motivo ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: motivo ? JSON.stringify({ motivo }) : undefined,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      st.aprofundando = null;
+      if (typeof carregarOrcamentos === "function") await carregarOrcamentos();
+      return true;
+    } catch (e) {
+      alert("Não foi possível " + (motivo ? "mandar ao operador" : "cancelar") + ": " + e.message);
+      return false;
+    }
+  }
+
   function detalhe(x) {
     const r = x.r, s = sit(x);
     const [cls] = SIT[s];
@@ -225,7 +279,7 @@
       : [
         g && s === "rascunho" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Enviar ao cliente</button>` : "",
         g && s === "resposta" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-baixa="${r.id}">${ico("check")}Dar baixa</button>` : "",
-        g && s === "aprovado" && (!r.nota_status || r.nota_status === "erro") ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-nota="${r.id}">${ico("receipt")}${r.nota_status === "erro" ? "Ver a nota com erro" : "Emitir nota"}</button>` : "",
+        g && s === "aprovado" && ((!r.nota_status && !r.cobrado_fora_em) || r.nota_status === "erro") ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-nota="${r.id}">${ico("receipt")}${r.nota_status === "erro" ? "Ver a nota com erro" : "Emitir nota"}</button>` : "",
         g && (s === "enviado" || s === "arquivado") ? `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Reenviar</button>` : "",
         `<button type="button" class="ls-bt is-p" data-orc-pdf="${r.id}">${ico("file-down")}PDF</button>`,
         `<button type="button" class="ls-bt is-p is-ghost" data-orc-abrir="${r.id}">${ico("external-link")}Abrir página</button>`,
@@ -240,7 +294,17 @@
     const blocoPedido = (x.pedido || r.os_orcamento_necessario)
       ? sec(x.pedido && r.fonte === "bancada" ? "O que a oficina pediu" : "O que o técnico pediu",
         (obs ? `<blockquote class="ls-cita">${esc(obs)}</blockquote>` : `<p class="ls-nada">Sem observação. Vale falar com o técnico antes de orçar.</p>`) +
-        `<p class="ls-cita-de">${quemPediu.filter(Boolean).map(esc).join(" · ")}</p>`)
+        `<p class="ls-cita-de">${quemPediu.filter(Boolean).map(esc).join(" · ")}</p>` +
+        (x.pedido ? blocoAprofundar(r, g) : ""))
+      : "";
+    // O que o operador apurou (116): fica ao lado do texto do técnico, que
+    // não é reescrito. No documento, chega pela O.S. de origem.
+    const apurado = x.pedido ? r.orcamento_revisao_resposta : (r.os_orcamento_necessario ? r.os_orcamento_revisao_resposta : "");
+    const blocoApurado = apurado
+      ? sec("O que o operador apurou",
+        `<blockquote class="ls-cita">${esc(apurado)}</blockquote>` +
+        (x.pedido && r.orcamento_revisao_feita_em
+          ? `<p class="ls-cita-de">${[r.orcamento_revisao_feita_por_nome, dt(r.orcamento_revisao_feita_em, true)].filter(Boolean).map(esc).join(" · ")}</p>` : ""))
       : "";
 
     const resposta = r.respondido_em ? sec("Resposta do cliente",
@@ -270,6 +334,7 @@
         <div class="ls-l-acoes">${acoes.join("")}</div>
       </div>
       ${blocoPedido}
+      ${blocoApurado}
       ${resposta}
       ${sec("Andamento", andamento(x))}
       ${itensHtml(x)}
@@ -412,7 +477,7 @@
       ["Válido até", x => (x.r.valido_ate ? dtSemFuso(x.r.valido_ate) : "")],
       ["Respondido por", x => x.r.respondido_nome],
       ["Respondido em", x => (x.r.respondido_em ? new Date(x.r.respondido_em).toLocaleString("pt-BR") : "")],
-      ["Nota fiscal", x => x.r.nota_numero || x.r.nota_status || ""],
+      ["Nota fiscal", x => x.r.nota_numero || x.r.nota_status || (x.r.cobrado_fora_em ? "cobrado pelo Omie" : "")],
       ["O.S.", x => (x.pedido ? x.r.numero : x.r.os_numero)],
       ["Técnico", x => x.r.tecnico_nome || x.r.os_tecnico_nome],
     ],
@@ -438,6 +503,26 @@
       if ((el = e.target.closest("[data-orc-abrir]"))) { abrirDoc(el.dataset.orcAbrir); return true; }
       if ((el = e.target.closest("[data-orc-os]"))) { abrirOSDetalhe(Number(el.dataset.orcOs)); return true; }
       if ((el = e.target.closest("[data-orc-chamado]"))) { _cfAbrirChamado(Number(el.dataset.orcChamado)); return true; }
+      if ((el = e.target.closest("[data-orc-aprof]"))) {
+        st.aprofundando = Number(el.dataset.orcAprof);
+        lista.desenharLado();
+        const ta = document.getElementById("orcAprofMotivo");
+        if (ta) { ta.focus(); ta.select(); }
+        return true;
+      }
+      if (e.target.closest("[data-orc-aprof-fechar]")) { st.aprofundando = null; lista.desenharLado(); return true; }
+      if ((el = e.target.closest("[data-orc-aprof-enviar]"))) {
+        const motivo = (document.getElementById("orcAprofMotivo")?.value || "").trim();
+        const erro = document.getElementById("orcAprofErro");
+        if (motivo.length < 5) { if (erro) { erro.textContent = "Escreva o que o operador precisa descobrir."; erro.hidden = false; } return true; }
+        el.disabled = true;
+        aprofundar(Number(el.dataset.orcAprofEnviar), motivo).then(ok => { if (!ok) el.disabled = false; });
+        return true;
+      }
+      if ((el = e.target.closest("[data-orc-aprof-desistir]"))) {
+        if (confirm("Cancelar o pedido ao operador? Ele some da tela dele.")) aprofundar(Number(el.dataset.orcAprofDesistir), null);
+        return true;
+      }
       if ((el = e.target.closest("[data-orc-excluir]"))) { _orcExcluirPedido(Number(el.dataset.orcExcluir)); return true; }
       if ((el = e.target.closest("[data-orc-rebuscar]"))) { const id = Number(el.dataset.orcRebuscar); st.itens.delete(id); lista.desenharLado(); buscarItens(id, true); return true; }
       if (e.target.closest("[data-orc-novo]")) {

@@ -5,7 +5,8 @@
 // /admin como network first). Só o admin: é financeiro (decisão do Pedro,
 // 18/11/2026), como o faturamento do Omie.
 //
-//   GET    /admin/cobranca                  a lista (cópia do banco; não chama o Omie)
+//   GET    /admin/cobranca                  a lista (cópia do banco; não chama o Omie); ?avencer=1 junta os a vencer
+//   GET    /admin/financeiro/resumo         notas de contrato do mês + números do A receber
 //   POST   /admin/cobranca/atualizar        refaz a cópia do Omie agora (só leitura lá)
 //   GET    /admin/cobranca/:codigo/boleto   link do PDF do boleto (ObterBoleto, guardado)
 //   PUT    /admin/cobranca/:codigo/pago     "já pagou", só no sistema { pago_em?, observacao? }
@@ -103,9 +104,28 @@ router.put("/cobranca/avisos/:id/para", ...guardaAvisos, async (req, res) => {
   catch (err) { _falha(res, "trocar destinatários", err); }
 });
 
+// ?avencer=1 junta os títulos a vencer (Financeiro → A receber, 30/11/2026).
 router.get("/cobranca", ...guarda, async (req, res) => {
-  try { res.json(await cob.listar()); }
+  try { res.json(await cob.listar({ avencer: req.query.avencer === "1" })); }
   catch (err) { _falha(res, "GET", err); }
+});
+
+// GET /admin/financeiro/resumo?competencia=AAAA-MM — as notas de contrato do
+// mês e os números do A receber (só lê as cópias do Omie no banco).
+// Ver src/services/financeiro.service.js.
+const financeiro = require("../services/financeiro.service");
+router.get("/financeiro/resumo", ...guarda, async (req, res) => {
+  const comp = String(req.query.competencia || "");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(comp)) return res.status(400).json({ error: "competencia no formato AAAA-MM." });
+  try { res.json(await financeiro.resumoDoMes(comp)); }
+  catch (err) { _falha(res, "resumo do financeiro", err); }
+});
+
+// GET /admin/financeiro/notas-contrato/:omie_nfse/link — o link da NFS-e de
+// contrato (StatusOS no Omie, só leitura; guardado 6 h).
+router.get("/financeiro/notas-contrato/:nfse/link", ...guarda, async (req, res) => {
+  try { res.json(await financeiro.linkNotaContrato(req.params.nfse)); }
+  catch (err) { _falha(res, "link da nota de contrato", err); }
 });
 
 // A cópia dos atrasados depende da dos contratos, clientes e do lote (é ela

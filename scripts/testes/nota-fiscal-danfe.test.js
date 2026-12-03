@@ -168,7 +168,7 @@ Object.assign(omie, {
     return { codigo_pedido: 55501, numero_pedido: "999" };
   },
   faturarPedido: async (n) => { chamadas.push(["faturarPedido", n]); pedidoExistente.cabecalho.etapa = "60"; nfGerada = true; return { cCodStatus: "0" }; },
-  nfPorPedido: async (n) => { chamadas.push(["nfPorPedido", n]); return nfGerada ? { ide: { nNF: "00000801", dCan: "", cDeneg: "N" }, compl: { nIdNF: 88801 } } : null; },
+  nfPorPedido: async (n) => { chamadas.push(["nfPorPedido", n]); return nfGerada ? { ide: { nNF: "00000801", dCan: "", cDeneg: "N", dEmi: "30/11/2026", hEmi: "16:25:40" }, compl: { nIdNF: 88801 } } : null; },
   documentosNfe: async (n) => { chamadas.push(["documentosNfe", n]); return { cCodStatus: "0", cPdf: "https://click.omie.com/pdfnfe-teste" }; },
   consultarOsPorIntegracao: async () => { throw new Error("DANFE não devia consultar OS"); },
   incluirOs: async () => { throw new Error("DANFE não devia criar OS"); },
@@ -245,6 +245,8 @@ const titulo = (cod, parcela, extra = {}) => ({
     ok("emitir responde 200", s3 === 200, em);
     ok("nota emitida com o número da NF-e", em.nota_status === "emitida" && em.nota_numero === "801" && em.nota_tipo === "nfe", em);
     ok("link da DANFE gravado", em.nota_url === "https://click.omie.com/pdfnfe-teste");
+    // A hora é a da emissão no Omie (ide.dEmi/hEmi, horário de Brasília), não a da consulta.
+    ok("DANFE: autorizada na hora do Omie (30/11 16:25:40 -03)", new Date(em.nota_emitida_em).toISOString() === "2026-11-30T19:25:40.000Z", em.nota_emitida_em);
 
     // O boleto sai sozinho quando a nota é emitida.
     const gerados = chamadas.filter(c => c[0] === "gerarBoleto").map(c => c[1]);
@@ -302,13 +304,14 @@ const titulo = (cod, parcela, extra = {}) => ({
       consultarOsPorIntegracao: async () => (osIncluida ? { Cabecalho: { nCodOS: 4401 } } : null),
       incluirOs: async (payload) => { osIncluida = payload; return { nCodOS: 4401 }; },
       statusOs: async () => (osIncluida
-        ? { cFaturada: "S", ListaRpsNfse: [{ nNfse: "1234", cUrlNfse: "https://nfse.teste/1234" }] }
+        ? { cFaturada: "S", dDtFat: "24/11/2026", cHrFat: "15:51:19", ListaRpsNfse: [{ nNfse: "1234", cUrlNfse: "https://nfse.teste/1234" }] }
         : { cFaturada: "N" }),
       faturarOs: async () => ({}),
     });
     const tudoServico = { [lA]: "servico", [lB]: "servico", [lS]: "servico" };
     const [s8, ns] = await post(`/orcamentos/avulsos/${orcId}/nota/emitir`, { naturezas: tudoServico, produtos: {}, pagamento: { parcelas: 2, banco: "sicredi" } });
     ok("NFS-e: emitir responde 200 e emite", s8 === 200 && ns.nota_tipo === "nfse" && ns.nota_status === "emitida" && ns.nota_numero === "1234", ns);
+    ok("NFS-e: autorizada na hora do Omie (dDtFat/cHrFat)", new Date(ns.nota_emitida_em).toISOString() === "2026-11-24T18:51:19.000Z", ns.nota_emitida_em);
     ok("NFS-e: OS com as 3 linhas como serviço", osIncluida?.ServicosPrestados?.length >= 3, osIncluida?.ServicosPrestados);
     ok("NFS-e: OS parcelada em 2 (999 + lista)", osIncluida?.Cabecalho?.cCodParc === "999" && osIncluida.Parcelas?.length === 2
       && Math.round(osIncluida.Parcelas.reduce((a, x) => a + x.nValor, 0) * 100) === 679000, osIncluida?.Parcelas);

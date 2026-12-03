@@ -221,6 +221,21 @@ por e-mail ao cliente. **Mesmos nomes que `orcamentos` usa desde a 047**: é o
 mesmo fato sobre outro documento, e nome diferente para a mesma coisa custa uma
 consulta ao schema toda vez. Ver
 [envio da O.S.](modulos/ordens-servico.md).
+115: `correcao_pedida_em TIMESTAMPTZ` (o escritório devolveu a O.S. finalizada
+ao técnico para corrigir; NULL = nada pendente — põe o chamado de volta na aba
+Hoje do técnico e trava o envio ao cliente), `correcao_motivo TEXT` (o que foi
+pedido, lido no app), `correcao_pedida_por INTEGER → usuarios(id) ON DELETE SET
+NULL` e `correcao_feita_em TIMESTAMPTZ` (quando a última correção chegou). Ver
+[devolver para corrigir](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+116: o pedido de orçamento do técnico mandado ao **operador** para aprofundar —
+`orcamento_revisao_pedida_em TIMESTAMPTZ` (NULL = nada pendente com o operador;
+índice parcial `idx_os_orcamento_revisao_pendente`), `orcamento_revisao_motivo
+TEXT` (o que o admin quer saber), `orcamento_revisao_pedida_por → usuarios(id)
+ON DELETE SET NULL`, `orcamento_revisao_resposta TEXT` (o que o operador apurou —
+**separado** de `orcamento_observacoes`, que continua sendo o texto do técnico),
+`orcamento_revisao_feita_em TIMESTAMPTZ` e `orcamento_revisao_feita_por →
+usuarios(id) ON DELETE SET NULL`. Ver
+[solicitados](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
 088: `assinatura_refazer_em TIMESTAMPTZ` (o escritório pediu nova assinatura;
 NULL = nada pendente — é o que acende o botão no app do técnico) e
 `assinatura_refeita_em TIMESTAMPTZ` (quando a nova chegou; fica para sempre e o
@@ -245,7 +260,9 @@ há coordenada. Ver [ordens de serviço](modulos/ordens-servico.md).
 
 **`orcamentos`** (criada em 026) — `id`, `condominio_id`, `criado_por`,
 `status`, valores. 027: `os_id (FK SET NULL)`. 030 unificou: + `valor`,
-`aprovado_em`, `aprovado_por`, `motivo_rejeicao`. 036: `origem (admin|ia|os)`.
+`aprovado_em`, `aprovado_por`, `motivo_rejeicao`. 036: `origem (admin|ia|os)`
+(071 + `bancada`, 113 + `nota`, 116 + `operador` — o pedido que o operador faz
+ao escritório, rascunho com o texto na `constatacao`).
 047: `enviado_em TIMESTAMPTZ`, `enviado_para TEXT` (rastreio do envio do PDF por
 e-mail ao cliente). 060: `tipo (pecas|limpeza_reservatorio|dedetizacao|
 limpeza_dedetizacao)` DEFAULT `'pecas'` — mesma tabela/timbrado, mas o PDF
@@ -541,7 +558,9 @@ não nasce de orçamento.
 ### Outras
 
 **`planos_manutencao`** (032) — preventiva recorrente: `condominio_id (CASCADE)`,
-`periodicidade_dias`, próxima data; job gera chamado P4 ao vencer.
+`periodicidade_dias`, próxima data; job gera chamado P4 ao vencer. Desde a 110,
+`sistemas` (o que a visita cobre); desde a 109, o contrato do Omie que paga
+fica em `plano_contratos_omie`.
 
 **`contratos`** (035) — `condominio_id (CASCADE)`, `tipo (mensal|anual|avulso)`,
 `valor_mensal`, `dia_vencimento (1-28)`. Índice único parcial de contrato ativo.
@@ -579,6 +598,7 @@ OU foto).
 **`configuracoes`** (010) — key-value dinâmico (`chave`, `valor`,
 `atualizado_em`, `atualizado_por`). Whitelist de chaves em
 `src/services/config.service.js` (ver [`arquitetura.md`](arquitetura.md)). Cache em memória 30s.
+`demo.condominio_id` (sem migration) liga o [condomínio de demonstração](modulos/condominio-demonstracao.md); `demo.cenario` (JSON, 02/12) guarda Normal/Baixo/Sem água de cada reservatório dele.
 
 ---
 
@@ -613,6 +633,8 @@ Ver [agenda.md](modulos/agenda.md).
 `omie_nfse` (PK, nCodNF), `omie_contrato` (OrdemServico.nCodigoContrato),
 `numero_nfse`, `competencia` ('AAAA-MM' da emissão), `emitida_em`, `valor`,
 `status` (cStatusNFSe; `C` = cancelada, ignorada no retrato).
+  O `numero_nfse` chega vazio enquanto a prefeitura não devolve a nota e é
+  atualizado nas cópias seguintes (vazio não apaga número já gravado).
 
 **`omie_sincronizacoes`** — `nome` (PK, `faturamento_contratos`), `ultima_em`,
 `ultimo_erro`, `detalhe` (JSONB com as contagens).
@@ -783,6 +805,176 @@ conversa acontece; a resposta sai por ele. NULL = conversa de antes da 108.
 Aplicada em **teste** em 25/11/2026. ⏳ **Falta produção** (rodar antes do
 deploy desta branch: o webhook passa a filtrar conversa por
 `phone_number_id`).
+## 117 — orçamento cobrado pelo Omie, fora do sistema (02/12/2026)
+
+Quando a emissão de nota entrou (primeira nota em 24/11/2026), todo aprovado
+sem `nota_status` virou "aprovado sem nota" — inclusive os de julho a outubro,
+cobrados à mão pelo Omie na época. A marca tira o orçamento dessa fila **sem
+fingir que houve nota**: as colunas `nota_*` continuam vazias.
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `orcamentos.cobrado_fora_em` | TIMESTAMPTZ | preenchida = cobrado fora do sistema; sai da fila de sem nota |
+| `orcamentos.cobrado_fora_por` | INTEGER | FK `usuarios`, SET NULL. **NULO com `cobrado_fora_em` preenchido = marcado em lote** |
+| `orcamentos.cobrado_fora_obs` | VARCHAR(200) | o porquê do lote; a marca pela tela grava NULL |
+
+Rota: `POST /admin/orcamentos/avulsos/:id/cobrado-fora` `{ marcar }` (gestão).
+Só marca aprovado **sem nota nenhuma** (nem com erro: houve tentativa, e o
+Omie pode ter a OS); desmarcar vale sempre. Teste:
+`scripts/testes/orcamento-cobrado-fora.test.js` 12/12.
+
+✅ Teste e ✅ **produção** (02/12/2026, antes do push; conferida no
+`information_schema`). Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md).
+
+## 114 — guias: o pagamento (30/11/2026)
+
+Fluxo em [guias-tributos.md](modulos/guias-tributos.md#o-pagamento-30112026).
+✅ Teste (30/11/2026). ⏳ **Produção: rodar ANTES do push** (o código lê as colunas).
+
+Colunas novas em **`guias_tributos`**:
+
+| Coluna | Tipo | O quê |
+|---|---|---|
+| `pago_estado` | VARCHAR(10) | NULL (não pago) → `enviando` → `pago` · `incerto` · `erro` |
+| `pago_origem` | VARCHAR(8) | `sistema` (baixa dada daqui) · `omie` (já estava paga lá; só marcada) |
+| `pago_data` | DATE | quando pagou |
+| `pago_valor` | NUMERIC(12,2) | quanto saiu do banco |
+| `pago_juros`, `pago_desconto` | NUMERIC(12,2) | a diferença para o valor do documento |
+| `pago_conta` | BIGINT | conta corrente do Omie de onde saiu |
+| `pago_obs` | VARCHAR(200) | observação |
+| `pago_baixa` | BIGINT | `codigo_baixa` do Omie (para desfazer) |
+| `pago_seq` | INTEGER, default 1 | entra no código da baixa `GBPAG<id>N<seq>`; sobe ao desfazer |
+| `pago_resposta` | JSONB | a resposta do Omie (`liquidado`, `valor_baixado`) |
+| `pago_erro` | TEXT | a recusa ou a queda |
+| `pago_em`, `pago_por` | TIMESTAMPTZ / FK usuarios `ON DELETE SET NULL` | quem registrou |
+
+## 113 — nota sem orçamento (30/11/2026)
+
+Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+✅ Teste (30/11/2026). ⏳ **Produção: rodar ANTES do push** (o código grava `origem = 'nota'`).
+
+Só o CHECK de `orcamentos.origem` muda: ganha **`'nota'`** (`'admin'`,
+`'ia'`, `'os'`, `'bancada'`, `'nota'`). A nota sem orçamento é um
+`orcamentos` com essa origem, numerado `NT-…` pela mesma
+`orcamento_numero_seq`, criado já `aprovado`. O cliente nunca a vê.
+
+## 112 — lote: ocultar e encerrar no Omie (30/11/2026)
+
+Fluxo em [omie-integracao.md](modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+✅ Teste (30/11/2026). ✅ **Produção** (30/11/2026, antes do push; conferida no `information_schema`).
+
+**`omie_contratos_ocultos`** — contrato tirado da lista do lote **só no
+sistema** ("Ocultar"). Tabela própria porque `omie_contratos` é refeita pela
+sincronização. Oculto sem história no mês não entra no lote nem na conta do
+retrato (`retratoDoMes`).
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `omie_contrato` | BIGINT PK | `omie_contratos.omie_codigo` (sem FK) |
+| `por_usuario` | INTEGER | FK `usuarios`, ON DELETE SET NULL |
+| `ocultado_em` | TIMESTAMPTZ | |
+
+**`omie_contratos_alteracoes`** — rastro de cada troca de situação de contrato
+que o sistema fez no Omie ("Encerrar no Omie", `AlterarContrato`).
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `id` | SERIAL PK | |
+| `omie_contrato` | BIGINT | índice |
+| `numero` | VARCHAR(40) | `cNumCtr` |
+| `situacao_antes` / `situacao_depois` | VARCHAR(4) | `cCodSit` (`10` ativo → `99`) |
+| `resultado` | VARCHAR(10) | `ok` · `erro` |
+| `omie_status` / `omie_mensagem` | VARCHAR(40) / TEXT | o que o Omie respondeu (ou o faultcode/mensagem da recusa) |
+| `por_usuario` | INTEGER | FK `usuarios`, ON DELETE SET NULL |
+| `criado_em` | TIMESTAMPTZ | |
+
+## 111 — agenda: feito e exceção da série (27/11/2026)
+
+Fluxo em [agenda.md](modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
+✅ Teste (27/11/2026). ✅ **Produção** (27/11/2026, antes do push; conferida no
+`information_schema`).
+
+**`compromisso_ocorrencias`** — o que muda numa vez só de um compromisso
+(e o feito de qualquer compromisso, que repita ou não). O desenho é o do
+`RECURRENCE-ID` do iCalendar: a vez é achada pelo início ORIGINAL dela.
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `id` | SERIAL PK | |
+| `compromisso_id` | INTEGER | FK `compromissos`, ON DELETE CASCADE |
+| `ocorrencia_em` | TIMESTAMPTZ | início original da vez (a chave). `UNIQUE (compromisso_id, ocorrencia_em)` |
+| `cancelada` | BOOLEAN | "apagar só esta" |
+| `inicio` / `fim` | TIMESTAMPTZ | remarcada só nesta vez (NULL = como a série) |
+| `titulo` / `descricao` | VARCHAR(160) / TEXT | mudados só nesta vez |
+| `responsavel_id` | INTEGER | FK `usuarios`, SET NULL |
+| `concluido_em` / `concluido_por` | TIMESTAMPTZ / INTEGER | o feito (FK `usuarios`, SET NULL) |
+| `atualizado_em` | TIMESTAMPTZ | |
+
+⚠️ **A chave anda junto com a série.** Quando o `PATCH` muda o início do
+compromisso, `ocorrencia_em` recebe o mesmo deslocamento (compromisso que não
+repete, série semanal, ou só a hora mudou). Série mensal que troca de dia fica
+com as exceções antigas soltas: elas param de aparecer.
+
+**`agenda_feitos`** — o feito do que a agenda lê de outras tabelas.
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `fonte` | VARCHAR(20) | `retorno` (`ordens_servico.id`) ou `contrato` (`contratos.id`) |
+| `ref_id` | INTEGER | PK com `fonte` |
+| `concluido_em` / `concluido_por` | TIMESTAMPTZ / INTEGER | |
+
+O feito da **visita de chamado** também sai sem gravar nada: a O.S. do chamado
+finalizada no mesmo dia (relógio de SP) marca a visita (`concluido_auto`).
+
+## 110 — o que a preventiva cobre (27/11/2026)
+
+Fluxo em [omie-integracao.md](modulos/omie-integracao.md#2b-a-preventiva-de-cada-contrato-e-os-avisos-do-lote--no-código-27112026-migrations-109-e-110).
+
+- **`planos_manutencao.sistemas`** TEXT[] NOT NULL DEFAULT `'{}'`: as chaves da
+  lista fixa `SISTEMAS` de `src/services/preventivas.service.js` (bombas,
+  quadro, valvula_redutora, gerador, trocador_calor, exaustao_churrasqueira,
+  exaustao_piscina, pressurizacao_escadas, fotovoltaico, ralos_caixas,
+  reservatorios_prumadas, caixa_coletora), sempre na ordem da lista.
+- Vazia = **ainda não informado**, e as telas dizem isso. Não é "bombas" por
+  padrão: seria afirmar o que ninguém conferiu.
+- Primeiro preenchimento: `scripts/escopo-preventivas-omie.js`, que lê o texto
+  das notas no Omie e só grava em preventiva vazia.
+
+✅ Teste e ✅ **produção** (27/11/2026, conferida no `information_schema`, antes do push).
+
+## 109 — qual preventiva cada contrato do Omie paga (27/11/2026)
+
+Fluxo no mesmo [omie-integracao.md](modulos/omie-integracao.md#2b-a-preventiva-de-cada-contrato-e-os-avisos-do-lote--no-código-27112026-migrations-109-e-110).
+
+**`plano_contratos_omie`**: só a escolha feita **à mão**. Sem linha, o contrato
+paga a preventiva ativa do prédio quando o prédio tem exatamente uma.
+
+| Coluna | Tipo | Nota |
+|---|---|---|
+| `omie_contrato` | BIGINT | PK; `omie_contratos.omie_codigo` (sem FK: a cópia é refeita) |
+| `plano_id` | INTEGER | FK `planos_manutencao` **CASCADE**. **NULL = "não é de preventiva"** |
+| `ligado_por` | INTEGER | FK `usuarios`, SET NULL |
+| `ligado_em` | TIMESTAMPTZ | |
+
+Um contrato paga no máximo uma preventiva; uma preventiva pode ser paga por
+vários contratos (os setores do mesmo prédio). O plano escolhido tem de ser do
+prédio do contrato (a rota recusa com 409).
+
+✅ Teste e ✅ **produção** (27/11/2026, conferida no `information_schema`, antes do push).
+
+## 108 — orçamento: limpeza de reservatório com robô aspirador (26/11/2026)
+
+Fluxo em [ordens-servico.md](modulos/ordens-servico.md) (orçamento de serviço).
+
+- **`orcamentos.metodo_reservatorio`** VARCHAR(10) NOT NULL DEFAULT `'manual'`,
+  CHECK `manual` | `robo`. Escolhe as cláusulas da limpeza de reservatório no
+  PDF: manual (esvaziamento e escovação) ou robô aspirador subaquático (sem
+  esvaziar, sem cortar o abastecimento). Vale nos tipos `limpeza_reservatorio`
+  e `limpeza_dedetizacao`; nos outros fica gravada e é ignorada.
+- Não é tipo novo de orçamento de propósito: o serviço é o mesmo, muda o
+  método, e assim o combo com dedetização já sai com as duas versões.
+
+✅ Teste e ✅ **produção** (26/11/2026, conferida no `information_schema`, antes do push).
 
 ## 107 — guias: a regra pelo emissor (24/11/2026)
 
@@ -846,6 +1038,10 @@ Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md), seção "A página da nota".
   `assinatura` dos itens para a qual vale), `salvo_em`, `salvo_por`,
   `salvo_por_nome`. Gravado por merge (`||`), então salvar a cobrança não
   apaga a simulação. Não é apagado depois de emitida.
+  Desde 30/11/2026 também `itens_editados` ({ `base`, `lista` }): os itens
+  editados só na nota (descrição, serviços, quantidade, unitário, na ordem dos
+  itens calculados), válidos enquanto o orçamento produzir os mesmos itens
+  (`base`, hash deles). `null` = segue o orçamento. Sem migration (é JSONB).
 
 ✅ **Aplicada em teste e em produção em 23/11/2026** (conferida no `information_schema`).
 

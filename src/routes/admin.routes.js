@@ -14,7 +14,9 @@ const { adminOnly } = require("../middleware/adminOnly");
 const { gestaoOnly } = require("../middleware/gestaoOnly");
 const { masterAdminOnly } = require("../middleware/masterAdminOnly");
 const { OFFLINE_MINUTES } = require("../config");
-const { getAllConfigs, setConfig, CHAVES } = require("../services/config.service");
+const { getAllConfigs, setConfig, CHAVES, getConfig, getConfigInt } = require("../services/config.service");
+const { RESERVATORIOS: DEMO_RESERVATORIOS, lerCenario: lerCenarioDemo, modosDe: demoModosDe } = require("../services/demo.service");
+const { jobDemo } = require("../jobs/demo.job");
 const { checarStatusConexao } = require("../services/evolution.service");
 const { SYSTEM_PROMPT_PADRAO } = require("../services/ia.service");
 const { getOfflineJobStatus } = require("../jobs/offline.job");
@@ -729,6 +731,76 @@ router.patch("/configuracoes", authRequired, masterAdminOnly, async (req, res) =
   }
 });
 
+// ── Condomínio de demonstração (02/12/2026) ──────────────────────────────
+// Cartão "Demonstração" em Configurações → Operacional: o nível de agora de
+// cada reservatório do demo e o cenário escolhido. Ver src/jobs/demo.job.js.
+async function _demoEstado() {
+  const condoId = await getConfigInt("demo.condominio_id", 0);
+  if (!condoId) return { ativo: false };
+  const c = await pool.query("SELECT id, nome FROM condominios WHERE id = $1", [condoId]);
+  if (!c.rows.length) return { ativo: false };
+  const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));
+  const r = await pool.query(
+    `SELECT r.device_id, r.nome, l.nivel_pct, l.bomba_ligada, l.criado_em, r.extravasor_bomba_desde,
+            (SELECT a.tipo FROM alertas a
+              WHERE a.device_id = r.device_id AND a.status = 'aberto'
+                AND a.tipo IN ('extravasamento','nivel_muito_baixo','nivel_baixo')
+              ORDER BY CASE a.tipo WHEN 'extravasamento' THEN 0 WHEN 'nivel_muito_baixo' THEN 1 ELSE 2 END
+              LIMIT 1) AS alerta
+       FROM reservatorios r
+       LEFT JOIN LATERAL (
+         SELECT nivel_pct, bomba_ligada, criado_em FROM leituras
+          WHERE device_id = r.device_id ORDER BY criado_em DESC LIMIT 1
+       ) l ON true
+      WHERE r.condominio_id = $1`,
+    [condoId]
+  );
+  const porDev = new Map(r.rows.map((x) => [x.device_id, x]));
+  const reservatorios = DEMO_RESERVATORIOS.filter((d) => porDev.has(d.device_id)).map((d) => {
+    const x = porDev.get(d.device_id);
+    return { device_id: d.device_id, nome: x.nome, nivel_pct: x.nivel_pct, bomba: x.bomba_ligada,
+             leitura_em: x.criado_em, modo: cenario[d.device_id], modos: demoModosDe(d),
+             alerta: x.alerta, extravasor_bomba_desde: x.extravasor_bomba_desde };
+  });
+  const ch = await pool.query(
+    `SELECT id, titulo, status, prioridade FROM chamados
+      WHERE condominio_id = $1 AND status NOT IN ('fechado','cancelado') ORDER BY id DESC`,
+    [condoId]
+  );
+  return { ativo: true, condominio: c.rows[0], reservatorios, chamados: ch.rows };
+}
+
+// GET /admin/demo — estado do condomínio de demonstração
+router.get("/demo", authRequired, masterAdminOnly, async (req, res) => {
+  try {
+    return res.json(await _demoEstado());
+  } catch (err) {
+    console.error("[admin] GET /demo:", err);
+    return res.status(500).json({ error: "Erro ao ler a demonstração" });
+  }
+});
+
+// POST /admin/demo/cenario — { device_id, modo: normal|baixo|vazio|extravasando (só o poço) }
+// Grava o cenário e roda uma leitura na hora, para a água já começar a andar.
+router.post("/demo/cenario", authRequired, masterAdminOnly, async (req, res) => {
+  const { device_id, modo } = req.body || {};
+  const demoRes = DEMO_RESERVATORIOS.find((d) => d.device_id === device_id);
+  if (!demoRes) return res.status(400).json({ error: "Reservatório inválido" });
+  if (!demoModosDe(demoRes).includes(modo)) return res.status(400).json({ error: "Cenário inválido" });
+  try {
+    if (!(await getConfigInt("demo.condominio_id", 0))) return res.status(409).json({ error: "Não há condomínio de demonstração ligado" });
+    const cenario = lerCenarioDemo(await getConfig("demo.cenario", ""));
+    cenario[device_id] = modo;
+    const soForaDoNormal = Object.fromEntries(Object.entries(cenario).filter(([, m]) => m !== "normal"));
+    await setConfig("demo.cenario", JSON.stringify(soForaDoNormal), req.user.id);
+    await jobDemo();
+    return res.json(await _demoEstado());
+  } catch (err) {
+    console.error("[admin] POST /demo/cenario:", err);
+    return res.status(500).json({ error: "Erro ao mudar o cenário" });
+  }
+});
+
 // GET /admin/integracoes/status — status das 4 integrações externas
 router.get("/integracoes/status", authRequired, masterAdminOnly, async (req, res) => {
   const out = {};
@@ -1208,6 +1280,10 @@ router.get("/orcamentos", authRequired, gestaoOnly, async (req, res) => {
          os.criado_em,
          os.orcamento_necessario,
          os.orcamento_observacoes,
+         -- Mandado ao operador para aprofundar (116).
+         os.orcamento_revisao_pedida_em, os.orcamento_revisao_motivo,
+         os.orcamento_revisao_resposta,  os.orcamento_revisao_feita_em,
+         urf.nome            AS orcamento_revisao_feita_por_nome,
          o.id                AS orcamento_id,
          o.valor             AS orcamento_valor,
          o.status            AS orcamento_status,
@@ -1228,6 +1304,7 @@ router.get("/orcamentos", authRequired, gestaoOnly, async (req, res) => {
        LEFT JOIN condominios c ON c.id = os.condominio_id
        LEFT JOIN tecnicos t    ON t.id = os.tecnico_id
        LEFT JOIN usuarios ua   ON ua.id = o.aprovado_por
+       LEFT JOIN usuarios urf  ON urf.id = os.orcamento_revisao_feita_por
        WHERE ${where.join(" AND ")}
        ORDER BY
          CASE WHEN o.id IS NULL THEN 0
@@ -1519,6 +1596,68 @@ router.delete("/orcamentos/:os_id", authRequired, gestaoOnly, async (req, res) =
   }
 });
 
+// POST   /admin/orcamentos/:os_id/aprofundar — manda o pedido do técnico ao
+//        operador para aprofundar. Body { motivo }.
+// DELETE /admin/orcamentos/:os_id/aprofundar — desiste.
+//
+// Migration 116 (30/11/2026). O técnico às vezes escreve "trocar bomba" e
+// mais nada; o operador liga para ele ou para o prédio e devolve o que apurou
+// pela tela de Orçamentos dele (PUT /operador/orcamentos/aprofundar/:os_id).
+// Só pedido de O.S. — o da bancada não tem O.S. por trás e quem pediu está
+// na oficina.
+const APROFUNDAR_MOTIVO_MAX = 500;
+router.post("/orcamentos/:os_id/aprofundar", authRequired, gestaoOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "os_id inválido" });
+  const motivo = String(req.body?.motivo || "").trim();
+  if (motivo.length < 5) return res.status(400).json({ error: "Escreva o que o operador precisa descobrir." });
+  if (motivo.length > APROFUNDAR_MOTIVO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${APROFUNDAR_MOTIVO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_pedida_em  = NOW(),
+              orcamento_revisao_motivo     = $1,
+              orcamento_revisao_pedida_por = $2
+        WHERE id = $3 AND orcamento_necessario = TRUE
+        RETURNING id, orcamento_revisao_pedida_em, orcamento_revisao_motivo`,
+      [motivo, req.user.id || null, osId]
+    );
+    if (!r.rows.length) {
+      const existe = await pool.query("SELECT 1 FROM ordens_servico WHERE id = $1", [osId]);
+      return existe.rows.length
+        ? res.status(400).json({ error: "O técnico não pediu orçamento nesta O.S." })
+        : res.status(404).json({ error: "O.S. não encontrada" });
+    }
+    console.log(`[admin] OS#${osId}: pedido de orçamento mandado ao operador por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[admin] POST /orcamentos/:os_id/aprofundar:", err);
+    return res.status(500).json({ error: "Erro ao mandar ao operador" });
+  }
+});
+
+router.delete("/orcamentos/:os_id/aprofundar", authRequired, gestaoOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "os_id inválido" });
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_pedida_em = NULL,
+              orcamento_revisao_motivo = NULL,
+              orcamento_revisao_pedida_por = NULL
+        WHERE id = $1 RETURNING id`,
+      [osId]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "O.S. não encontrada" });
+    return res.json({ id: osId, orcamento_revisao_pedida_em: null });
+  } catch (err) {
+    console.error("[admin] DELETE /orcamentos/:os_id/aprofundar:", err);
+    return res.status(500).json({ error: "Erro ao cancelar" });
+  }
+});
+
 // ── Itens do orçamento (mantém :os_id na URL; opera em orcamento_linhas) ──────
 
 // GET /admin/orcamentos/:os_id/itens
@@ -1679,6 +1818,10 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- (Sem crase neste comentário: ele vive dentro de um template
               --  literal, e a crase FECHA o template. Errei isto agora.)
               os.orcamento_necessario AS os_orcamento_necessario,
+              -- O que o operador apurou sobre o pedido (116), e se ainda
+              -- esta com ele. O trilho mostra ao lado do texto do tecnico.
+              os.orcamento_revisao_resposta AS os_orcamento_revisao_resposta,
+              os.orcamento_revisao_pedida_em AS os_orcamento_revisao_pedida_em,
               os.chamado_id      AS os_chamado_id,
               os.finalizada_em   AS os_finalizada_em,
               tec.nome           AS os_tecnico_nome,
@@ -1731,7 +1874,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- e o proximo "Salvar" manda valor: null e APAGA o total manual
               -- - o PDF continuava certo ate alguem salvar, e foi assim que
               -- OR-000170, OR-000169 e OR-000105 chegaram a R$ 0,00 em producao.
-              o.valor, o.desconto_tipo, o.desconto_valor,
+              o.valor, o.desconto_tipo, o.desconto_valor, o.metodo_reservatorio,
               COALESCE(
                 o.valor,
                 (SELECT SUM(l.quantidade * l.valor_unitario)
@@ -1752,8 +1895,16 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- trilho da ficha mostra situacao e numero; a previa completa
               -- vem de GET /admin/orcamentos/avulsos/:id/nota ao abrir o modal.
               o.nota_tipo, o.nota_status, o.nota_numero, o.nota_url, o.nota_erro,
+              -- QUANDO E QUANTO (30/11/2026). Financeiro, aba Notas, filtra pelo
+              -- mes da emissao: sem estas tres colunas a nota de orcamento nunca
+              -- caia em mes nenhum e a lista De orcamento ficava vazia.
+              -- (Sem crase: comentario dentro de template literal.)
+              o.nota_emitida_em, o.nota_solicitada_em, o.nota_valor,
               -- O boleto que saiu junto com a nota (migration 101).
               o.nota_conta_corrente, o.boleto_status, o.boleto_erro,
+              -- COBRADO PELO OMIE, fora do sistema (migration 117). Tira o
+              -- aprovado da fila de sem nota sem fingir que houve nota.
+              o.cobrado_fora_em, o.cobrado_fora_obs, uf.nome AS cobrado_fora_por_nome,
               -- O VENCIDO ARQUIVADO e o lembrete (migration 103). Arquivado
               -- continua status enviado: quem tira da fila e esta coluna.
               o.arquivado_em,
@@ -1769,6 +1920,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
        LEFT JOIN usuarios ut ON ut.id = o.resposta_tratada_por
        LEFT JOIN usuarios uc ON uc.id = o.criado_por
        LEFT JOIN usuarios ue ON ue.id = o.executado_por
+       LEFT JOIN usuarios uf ON uf.id = o.cobrado_fora_por
        -- O chamado mais recente ligado a este orcamento, priorizando o aberto.
        -- Mesma juncao do GET /operador/orcamentos: se as duas telas mostram o
        -- mesmo selo, elas tem de escolher a mesma linha.
@@ -1796,13 +1948,21 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
 // POST /admin/orcamentos/avulsos — criar novo
 router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => {
   const { condominio_id, numero, os_id, tipo, constatacao, forma_pagamento, prazo_entrega, garantia, disponibilidade, valido_ate, data_documento,
-          cliente_nome, cliente_documento, cliente_endereco, cliente_email } = req.body || {};
+          cliente_nome, cliente_documento, cliente_endereco, cliente_email, origem } = req.body || {};
   const TIPOS_VALIDOS = ["pecas", "limpeza_reservatorio", "dedetizacao", "limpeza_dedetizacao"];
   if (tipo != null && !TIPOS_VALIDOS.includes(tipo)) return res.status(400).json({ error: "tipo inválido" });
+  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): origem 'nota' nasce
+  // APROVADA, numerada NT-…, sempre Peças/Serviço. Não aparece na lista de
+  // Orçamentos nem para o cliente; existe para a página da nota ter de onde
+  // ler as linhas. Ver docs/modulos/nota-fiscal.md.
+  const notaDireta = origem === "nota";
+  if (origem != null && !notaDireta) return res.status(400).json({ error: "origem inválida" });
+  if (notaDireta) return _criarNotaDireta(req, res);
   try {
-    // número sequencial automático: OR-000001, OR-000002…
+    // número sequencial automático: OR-000001, OR-000002… (a nota direta usa a
+    // mesma sequência com NT-, para nunca repetir número)
     const numSeq = (await pool.query(
-      "SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n"
+      `SELECT '${notaDireta ? "NT-" : "OR-"}' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`
     )).rows[0].n;
     const num = numero ? String(numero).trim().slice(0, 30) : numSeq;
     const r = await pool.query(
@@ -1838,12 +1998,66 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
   }
 });
 
+// ⚠️ A NOTA SEM ORÇAMENTO SÓ NASCE COM PRÉDIO E ITENS (02/12/2026, maquete
+// /dev/_nota-avulsa-preview.html). Até aqui o "Nova nota" criava o registro
+// vazio no clique e abria o editor; quem desistia deixava um NT-… aprovado e
+// sem nada, contado como "aprovado sem nota" (NT-000354/355). Agora a página
+// em branco fica só no navegador e o registro nasce no "Salvar", inteiro, numa
+// transação: prédio + linhas (peça/serviço, produto do Omie da peça).
+async function _criarNotaDireta(req, res) {
+  const b = req.body || {};
+  const condo = Number(b.condominio_id);
+  if (!Number.isInteger(condo) || condo <= 0) return res.status(400).json({ error: "Escolha o prédio da nota." });
+  const brutas = Array.isArray(b.linhas) ? b.linhas : [];
+  if (!brutas.length) return res.status(400).json({ error: "Lance pelo menos um item." });
+  if (brutas.length > 60) return res.status(400).json({ error: "Itens demais para uma nota." });
+  const linhas = [];
+  for (let k = 0; k < brutas.length; k++) {
+    const l = brutas[k] || {};
+    const descricao = String(l.descricao || "").trim().slice(0, 500);
+    const qtd = Number(l.quantidade);
+    const vu = Number(l.valor_unitario);
+    if (!descricao) return res.status(400).json({ error: `Item ${k + 1}: falta a descrição.` });
+    if (!Number.isInteger(qtd) || qtd <= 0) return res.status(400).json({ error: `Item ${k + 1}: a quantidade é um número inteiro.` });
+    if (!(vu > 0)) return res.status(400).json({ error: `Item ${k + 1}: falta o valor.` });
+    const pr = await _linhaProduto({ natureza: l.natureza === "peca" ? "peca" : "servico",
+      ...(l.omie_produto_codigo ? { omie_produto_codigo: l.omie_produto_codigo } : {}) });
+    if (pr.erro) return res.status(pr.status).json({ error: `Item ${k + 1}: ${pr.erro}` });
+    linhas.push({ descricao, qtd, vu: Math.round(vu * 100) / 100, natureza: pr.campos.natureza, produto: pr.campos.omie_produto_codigo ?? null });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const c = await client.query("SELECT 1 FROM condominios WHERE id = $1", [condo]);
+    if (!c.rows.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Prédio não encontrado." }); }
+    const num = (await client.query(`SELECT 'NT-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`)).rows[0].n;
+    const o = await client.query(
+      `INSERT INTO orcamentos (numero, condominio_id, tipo, criado_por, origem, status, aprovado_em,
+                               forma_pagamento, prazo_entrega, garantia, disponibilidade)
+       VALUES ($1, $2, 'pecas', $3, 'nota', 'aprovado', NOW(), NULL, NULL, NULL, NULL) RETURNING *`,
+      [num, condo, req.user.id]);
+    for (const l of linhas) {
+      await client.query(
+        `INSERT INTO orcamento_linhas (orcamento_id, descricao, quantidade, valor_unitario, natureza, omie_produto_codigo)
+         VALUES ($1, $2, $3, $4, $5::varchar, $6::bigint)`,
+        [o.rows[0].id, l.descricao, l.qtd, l.vu, l.natureza, l.produto]);
+    }
+    await client.query("COMMIT");
+    const total = linhas.reduce((s, l) => s + l.qtd * l.vu, 0);
+    return res.status(201).json({ ...o.rows[0], valor_total: Math.round(total * 100) / 100 });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("[admin] POST /orcamentos/avulsos (nota):", err);
+    return res.status(500).json({ error: "Erro ao salvar a nota" });
+  } finally { client.release(); }
+}
+
 // PATCH /admin/orcamentos/avulsos/:id — atualizar
 router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
 
-  const fields = ["numero","condominio_id","os_id","status","tipo","constatacao","forma_pagamento","prazo_entrega","garantia","disponibilidade","valido_ate","data_documento","valor","cliente_nome","cliente_documento","cliente_endereco","cliente_email"];
+  const fields = ["numero","condominio_id","os_id","status","tipo","metodo_reservatorio","constatacao","forma_pagamento","prazo_entrega","garantia","disponibilidade","valido_ate","data_documento","valor","cliente_nome","cliente_documento","cliente_endereco","cliente_email"];
   const sets = []; const vals = [id];
 
   // DESCONTO (migration 105). Com desconto, o total (`valor`) é calculado no
@@ -1890,6 +2104,12 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
       if (!["pecas","limpeza_reservatorio","dedetizacao","limpeza_dedetizacao"].includes(v)) return res.status(400).json({ error: "tipo inválido" });
       vals.push(v); sets.push(`tipo = $${vals.length}`);
     }
+    else if (f === "metodo_reservatorio") {
+      // Migration 108: manual ou robô aspirador. Só muda o PDF dos tipos com
+      // limpeza de reservatório; nos outros fica gravado e é ignorado.
+      if (!["manual","robo"].includes(v)) return res.status(400).json({ error: "método inválido" });
+      vals.push(v); sets.push(`metodo_reservatorio = $${vals.length}::varchar`);
+    }
     else if (f === "valor") {
       // Override manual do valor total exibido no PDF — vazio/null volta a
       // usar a soma automática dos itens (útil quando algum item não tem
@@ -1913,7 +2133,7 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
   try {
     const r = await pool.query(
       `UPDATE orcamentos SET ${sets.join(",")} WHERE id = $1
-       RETURNING id, numero, status, condominio_id, os_id, tipo, constatacao,
+       RETURNING id, numero, status, condominio_id, os_id, tipo, metodo_reservatorio, constatacao,
                  forma_pagamento, prazo_entrega, garantia, disponibilidade, valido_ate, data_documento, valor,
                  cliente_nome, cliente_documento, cliente_endereco, cliente_email, desconto_tipo, desconto_valor`,
       vals
@@ -1953,7 +2173,8 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
     // de uma O.S. que não está mais ligada.
     let derivados = { os_numero: null, os_chamado_id: null, os_finalizada_em: null,
                       os_tecnico_nome: null, orcamento_observacoes: null,
-                      os_orcamento_necessario: false };
+                      os_orcamento_necessario: false,
+                      os_orcamento_revisao_resposta: null, os_orcamento_revisao_pedida_em: null };
     if (r.rows[0].os_id != null) {
       const os = await pool.query(
         `SELECT os.numero          AS os_numero,
@@ -1964,6 +2185,8 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
                 -- coisas diferentes, e o trilho depende desta.
                 -- (Sem crase: comentario dentro de template literal.)
                 os.orcamento_necessario AS os_orcamento_necessario,
+                os.orcamento_revisao_resposta AS os_orcamento_revisao_resposta,
+                os.orcamento_revisao_pedida_em AS os_orcamento_revisao_pedida_em,
                 tec.nome           AS os_tecnico_nome
            FROM ordens_servico os
            LEFT JOIN tecnicos tec ON tec.id = os.tecnico_id
@@ -1986,11 +2209,52 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
   }
 });
 
+// POST /admin/orcamentos/avulsos/:id/cobrado-fora  { marcar: true|false }
+// "Já cobrado pelo Omie" (migration 117): o aprovado que foi cobrado fora do
+// sistema sai da fila de sem nota. Só marca aprovado SEM nota nenhuma (nem
+// com erro: houve tentativa, e o Omie pode ter a OS). Desmarcar vale sempre.
+// Não toca em nota_* nem grava no Omie.
+router.post("/orcamentos/avulsos/:id/cobrado-fora", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  const marcar = req.body?.marcar !== false;
+  try {
+    const r = marcar
+      ? await pool.query(
+          `UPDATE orcamentos SET cobrado_fora_em = NOW(), cobrado_fora_por = $2, cobrado_fora_obs = NULL
+            WHERE id = $1 AND status = 'aprovado' AND nota_status IS NULL AND cobrado_fora_em IS NULL
+            RETURNING id, cobrado_fora_em,
+              (SELECT nome FROM usuarios WHERE id = $2) AS cobrado_fora_por_nome`, [id, req.user.id])
+      : await pool.query(
+          `UPDATE orcamentos SET cobrado_fora_em = NULL, cobrado_fora_por = NULL, cobrado_fora_obs = NULL
+            WHERE id = $1 RETURNING id, cobrado_fora_em`, [id]);
+    if (!r.rowCount) {
+      const ex = await pool.query(`SELECT status, nota_status, cobrado_fora_em FROM orcamentos WHERE id = $1`, [id]);
+      if (!ex.rowCount) return res.status(404).json({ error: "Orçamento não encontrado." });
+      const o = ex.rows[0];
+      if (o.cobrado_fora_em) return res.json({ ok: true, id, cobrado_fora_em: o.cobrado_fora_em, ja_estava: true });
+      return res.status(409).json({ error: o.nota_status
+        ? "Este orçamento já tem nota pelo sistema."
+        : "Só orçamento aprovado pode ser marcado como cobrado." });
+    }
+    return res.json({ ok: true, ...r.rows[0] });
+  } catch (err) {
+    console.error("[admin] POST /orcamentos/avulsos/:id/cobrado-fora:", err);
+    return res.status(500).json({ error: "Erro ao marcar a cobrança." });
+  }
+});
+
 // DELETE /admin/orcamentos/avulsos/:id
 router.delete("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
   try {
+    // Nota já pedida ao Omie não some daqui (02/12/2026: o "Descartar" do
+    // rascunho de nota sem orçamento usa esta rota).
+    const st = await pool.query("SELECT nota_status FROM orcamentos WHERE id = $1", [id]);
+    if (["emitida", "processando"].includes(st.rows[0]?.nota_status)) {
+      return res.status(409).json({ error: "A nota deste registro já foi pedida ao Omie: não dá para apagar." });
+    }
     await pool.query("DELETE FROM orcamentos WHERE id = $1", [id]);
     return res.json({ ok: true });
   } catch (err) {

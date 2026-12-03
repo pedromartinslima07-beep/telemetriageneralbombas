@@ -191,8 +191,26 @@ Três prazos, e eles não são a mesma coisa:
 | O quê | Prazo | Conta com o navegador fechado? |
 |---|---|---|
 | Inatividade (`public/inatividade.js`) | 30 min | **sim**, desde 25/08/2026 — exceto na tela de plantão, ver abaixo |
-| JWT (`JWT_EXPIRES_IN`) | 7 dias | sim — é o relógio real |
+| JWT (`JWT_EXPIRES_IN`) | 7 dias (técnico: **365**, desde 30/11/2026) | sim — é o relógio real |
 | Dispositivo confiável | nunca expira | — (não mantém logado; só dispensa o código) |
+
+### O técnico não cai da conta (30/11/2026)
+
+Com 7 dias para todo mundo, o app do técnico voltava ao login uma vez por
+semana, contada do último login. O app não renova o token sozinho, então o
+prazo longo vem do servidor: `_expiracaoDoToken(role)` em
+`src/routes/auth.routes.js` dá **365 dias** ao `role = 'tecnico'` nos quatro
+pontos que emitem sessão (atalho de dispositivo confiável, `OTP_DISABLED`,
+login de cliente por código e `verify-otp`). Os demais papéis seguem em 7 dias.
+Vale para o APK já instalado; cada técnico cai **uma última vez**, quando o
+token de 7 dias que tem hoje vencer.
+
+O preço é o token sobreviver ao usuário. Por isso o `authRequired` confere, só
+para técnico, se o usuário ainda existe com esse papel (`SELECT 1 FROM usuarios
+WHERE id = $1 AND role = 'tecnico'`), com cache de 60 s em memória: apagar o
+técnico no admin derruba o app dele em até um minuto, com 401 "Acesso removido".
+Falha de banco nessa conferência **deixa passar** — um soluço do Postgres não
+pode jogar todos os técnicos na tela de login.
 
 ⚠️ **O corte de 30 min passou a valer fechado.** Antes era um `setTimeout` em
 memória, que morria junto com a aba: quem fechava o navegador e voltava dias

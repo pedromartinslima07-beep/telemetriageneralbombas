@@ -24,6 +24,66 @@ SEFAZ.
 Mesmo com serviço junto, orçamento com peça **não** gera NFS-e. Foi decisão do
 Pedro, não limitação técnica.
 
+## Nota sem orçamento (30/11/2026, migration 113)
+
+Pedido do Pedro: *"sinto falta de conseguir fazer uma nota que não tem
+orçamento"*, de serviço ou de peça, ligada só ao condomínio.
+
+- **Financeiro → "Nova nota"** (no topo de Notas e de Faturar → Orçamentos
+  aprovados) cria um registro `orcamentos` com **`origem = 'nota'`**:
+  numerado **NT-…** (a mesma sequência do OR-, nunca repete), já
+  **aprovado**, Peças/Serviço, sem condições comerciais.
+- Abre o **editor de itens** de sempre (peça ou serviço, a busca do Omie, o
+  total), sem o que é do cliente: envio, PDF, documento, condições, validade,
+  fotos, linha do tempo, tipo de documento e O.S. vinculada. A ação da vez é
+  **Preparar a nota**, que leva à página da nota de sempre (NFS-e ou DANFE
+  pela regra de cima, impostos, parcelas, boleto, e-mail do Omie).
+- **Mora no Financeiro:** endereço `#/financeiro/notas/<id>` (o editor) e
+  `#/financeiro/notas/<id>/nota` (a nota); o menu acende Financeiro e a barra
+  diz "Nota sem orçamento" / "Nota fiscal" (`_gbNotaAberta` em `admin.js`,
+  `_navGrupoDe` em `admin-nav.js`, `_rotaLer` em `admin-condominio.js`).
+  Pedido do Pedro ao ver a primeira versão: o editor estava bom, mas abria
+  "na tela de Orçamentos" (menu aceso em Orçamentos).
+- **Não aparece** na lista de Orçamentos (`admin-orc-lista.js`) nem para o
+  **cliente**: `cliente.routes.js` exclui `origem = 'nota'` da lista, do
+  detalhe, do PDF e da resposta.
+- Informação adicional padrão **vazia** (não há orçamento para citar).
+- Nas Notas do Financeiro, a origem aparece como "Sem orçamento".
+- Teste: `scripts/testes/nota-sem-orcamento.test.js` 11/11.
+
+### Em uma página (02/12/2026)
+
+Pergunta do Pedro: *"esse jeito de emitir nota sem orçamento é o melhor? pq n
+parece"*. O "Nova nota" criava o NT-… **vazio no clique** e abria o editor de
+orçamento; quem desistia deixava um "aprovado sem nota" para trás (NT-000354 e
+NT-000355, 01/12). Maquete aprovada: `/dev/_nota-avulsa-preview.html`.
+
+- **"Nova nota" abre a página da nota em branco** (`#/financeiro/notas/nova`,
+  `public/admin-nota-nova.js`): o prédio é escolhido ali ("Para quem", busca
+  por nome, endereço ou CNPJ) e os itens são lançados ali, cada um com
+  **Serviço | Peça**; a peça busca o produto no catálogo do Omie enquanto se
+  digita (a mesma rota e o mesmo desenho do orçamento). O tipo segue a regra
+  de sempre e aparece na hora: só serviço → NFS-e; alguma peça → DANFE, com o
+  serviço rateado nas peças.
+- **Nada é gravado até salvar.** "Salvar rascunho" volta para Notas →
+  Rascunhos; "Continuar para emitir" abre a página da nota salva (cobrança,
+  e-mails, impostos, Emitir). Sair sem salvar não deixa nada. O POST só
+  aceita prédio + itens, numa transação ([api.md](../api.md)).
+- **Na nota salva, os itens se editam no próprio papel** (a mesma tabela,
+  `GBNotaItens`): cada mudança grava na linha pelas rotas de linha de sempre
+  e a nota recarrega; o item novo entra sozinho quando tem descrição,
+  quantidade e valor; "escolher no catálogo" do Para emitir abre a busca na
+  linha, sem sair da página. O link "editar os itens" (o editor de orçamento)
+  saiu da nota sem orçamento.
+- **Rascunho não é pendência.** Nota sem orçamento salva e não emitida mora em
+  Financeiro → Notas → **Rascunhos** (com Continuar e Descartar), fora de
+  "aprovados sem nota", do Hoje e do contador do Relatórios (`_orcFaltaNota`
+  e `relatorios.routes.js` excluem `origem = 'nota'`). "Descartar" apaga o
+  registro (DELETE recusa nota emitida ou processando).
+- Os NT-000354/355 de produção viram rascunhos e saem da fila sozinhos; dá
+  para descartá-los em Rascunhos.
+- Teste: o mesmo arquivo, agora 26/26 (o "nasce só inteira" e o descartar).
+
 ## A página da nota (23/11/2026, migration 104)
 
 A nota é um **documento com endereço próprio**: `#/orcamentos/<id>/nota`
@@ -403,6 +463,34 @@ vai para a última.
   dependeria da configuração de casas decimais do Omie, que não dá para
   conferir sem emitir.
 
+## Itens editados só na nota (30/11/2026)
+
+Pedido do Pedro: editar a nota sem mexer no orçamento que o cliente aprovou.
+No papel da nota, **"editar na nota"** troca as células por campos:
+descrição e lista de serviços (NFS-e), quantidade e unitário. O total de cada
+linha e o da nota acompanham a digitação; **Salvar na nota** grava.
+
+- **Onde mora:** `nota_rascunho.itens_editados = { base, lista }`, pelo
+  `PUT /nota/rascunho { itens }`. O orçamento e as linhas dele não mudam.
+- **O que muda:** `_conferir` aplica a lista por cima dos itens calculados
+  (já rateados), e o **total da nota passa a ser a soma editada** — a
+  cobrança (parcelas, boleto), a assinatura dos impostos e a OS/pedido da
+  emissão saem disso. Com edição, a frase do rateio some e entra "Itens
+  editados só na nota. O OR-… continua como foi aprovado (R$ …)".
+- **DANFE:** a descrição é a do produto no Omie; edita só quantidade e
+  unitário.
+- **Quando deixa de valer:** `base` é o hash dos itens que o orçamento
+  produz (linha, descrição, serviços, produto, quantidade, unitário já
+  rateado, tipo). Mudou um deles, a prévia devolve `itens_editados: "velho"`,
+  a nota volta a seguir o orçamento e a página avisa. Mudança no orçamento
+  que não muda a nota (ex.: o unitário de uma linha só, com total manual)
+  mantém a edição.
+- **Voltar:** "Voltar a seguir o orçamento" (`itens: null`). "Descartar
+  rascunho" também desfaz.
+- Nota sem orçamento (113) não tem o botão: os itens dela já são da nota.
+
+Teste: `scripts/testes/nota-itens-editados.test.js` (14/14).
+
 ## Cliente no Omie
 
 1. `condominios.omie_cliente_codigo` (cache da 090), se já houver.
@@ -417,6 +505,17 @@ Em 17/11/2026, 97 dos 118 condomínios já existiam no Omie pelo CNPJ.
 endereço dele é texto livre, e inventar bairro e CEP seria pôr dado errado em
 documento fiscal. Se não existir no Omie, a emissão para com a instrução de
 cadastrar lá.
+
+**Antes da primeira nota (30/11/2026).** Até aqui o código do Omie só ia para
+o prédio na emissão, e os e-mails da nota só eram lidos com o código: cliente
+novo, cadastrado no Omie à mão (LK2), aparecia "Nenhum e-mail achado no Omie"
+justo na primeira nota. Agora a página da nota (`destinatarios` →
+`_codigoOmiePeloDocumento`) faz o passo 2 já ao abrir: `ListarClientes` pelo
+CPF/CNPJ, só leitura. Achado num prédio, o código fica gravado nele (o mesmo
+vínculo que a emissão faria) e a página traz os e-mails e diz "já
+cadastrado". Avulso: só os e-mails, nada gravado. Não achado, a resposta fica
+guardada por 10 min; Omie fora do ar não impede a página de abrir. Teste:
+`scripts/testes/nota-cliente-omie.test.js` (7/7).
 
 ## Retomável e sem duplicar
 
@@ -446,6 +545,12 @@ número da nota pode não existir no instante em que a rota responde. Daí
 | `emitida` | `StatusOS` com `cFaturada S` e `ListaRpsNfse[0].nNfse`. Grava número e `cUrlNfse` (consulta pública nfse.gov.br) |
 | `erro` | exceção na emissão, ou mensagens da prefeitura sem número. Texto em `nota_erro`; o trilho mostra **Tentar de novo** |
 | `cancelada` | `cCancelada S` (cancelada no Omie). Reemitir pelo sistema é bloqueado: o `ORC-<id>` já pertence à OS cancelada |
+
+**`nota_emitida_em` é a hora da emissão no Omie** (01/12/2026): NFS-e
+`dDtFat`/`cHrFat` do `StatusOS`, DANFE `ide.dEmi`/`hEmi`, no horário de
+Brasília. Antes era a hora do primeiro Atualizar que via a nota, e a DANFE
+808, autorizada em 30/11 às 16h25, apareceu "autorizada em 01/12, 12:46". É
+por essa hora que se conta o prazo de **24 h para cancelar** a NF-e na SEFAZ-SP.
 
 **DANFE:** `ConsultarNF` com `nIdPedido` (o único método que filtra por
 pedido; o `ListarNF` não filtra). Antes da nota existir ele responde
@@ -514,3 +619,39 @@ boleto em produção é acompanhada no Omie.
 Relacionados: [orcamentos-envio.md](orcamentos-envio.md) ·
 [ordens-servico.md](ordens-servico.md) · [../banco-de-dados.md](../banco-de-dados.md) ·
 [../api.md](../api.md)
+
+## A página nova (26/11/2026)
+
+A estrutura da página do nota mudou (maquete aprovada pelo Pedro):
+ver [redesenho-admin.md](redesenho-admin.md#orçamento-e-nota-a-estrutura-nova-26112026).
+
+## Cobrado pelo Omie, fora do sistema (02/12/2026, migration 117)
+
+**O problema.** A fila "Orçamentos aprovados sem nota" (Financeiro, Hoje,
+ficha do prédio) pegava todo aprovado sem `nota_status`. Os aprovados de antes
+da emissão pelo sistema (julho a outubro, 48 orçamentos, ~R$ 93 mil) já tinham
+sido cobrados à mão pelo Omie e apareciam como pendência.
+
+**A marca.** `orcamentos.cobrado_fora_em` (+ `_por`, `_obs`). Não é nota: as
+colunas `nota_*` ficam vazias, a aba Notas não mostra e a cobrança não
+reconhece título por ela. Casar cada orçamento com a nota do Omie por cliente e
+valor foi descartado: o valor da nota nem sempre bate, e ligação errada é pior
+que marca explícita.
+
+**Na tela.**
+- Financeiro → Faturar → Orçamentos aprovados sem nota: **"Já cobrado"** na
+  linha (com confirmação), ao lado de "Emitir nota".
+- Ficha do orçamento aprovado sem nota: bloco "Já cobrou este orçamento direto
+  pelo Omie?" → **"Já cobrado pelo Omie"**; marcado, mostra quem e quando e o
+  **Desfazer**. "Preparar a nota" continua lá, sem destaque.
+- Lista de orçamentos: a etapa "Nota fiscal" diz "cobrado pelo Omie".
+
+**A regra única** é `_orcFaltaNota(o)` em `public/admin.js` (aprovado, sem
+`nota_status`, sem `cobrado_fora_em`, e desde 02/12/2026 não `origem = 'nota'`:
+a nota sem orçamento não emitida é rascunho, não pendência). Tela nova que conte "aprovado sem nota"
+usa ela; no servidor, o contador do Relatórios repete a condição.
+
+**Lote de 02/12/2026.** Os aprovados antes de 24/11/2026 (primeira nota pelo
+sistema) foram marcados em produção com `cobrado_fora_por` NULO e o porquê em
+`cobrado_fora_obs`. Ficaram na fila os de depois: OR-000347 (26/11) e as notas
+sem orçamento NT-000354 e NT-000355 (01/12).

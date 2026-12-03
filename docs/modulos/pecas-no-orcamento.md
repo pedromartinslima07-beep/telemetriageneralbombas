@@ -219,6 +219,26 @@ lr 50mm 1.1/2 · luva 1" · adaptador 2 1/2 · cola para tubo pvc.
 nota). Mudar a normalização muda a chave das descrições com fração. Em
 produção a tabela ainda não existe (091 não rodou); no teste estava vazia.
 
+### Peça cadastrada hoje no Omie: "Atualizar catálogo" na busca (01/12/2026)
+
+A busca lê a **cópia** do catálogo (`omie_produtos`), que só se renova
+sozinha depois de 24 h. A peça cadastrada no Omie no mesmo dia não aparecia
+(a JUNTA EXPANSÃO 3¨, PRD00554, cadastrada às 12h43 com a cópia da véspera às
+13h39), e o único botão era o da [página da nota](nota-fiscal.md), que só
+aparece quando já há peça sem produto.
+
+Agora o fim da lista de sugestões tem sempre a linha **"Não achou? Peça
+cadastrada há pouco no Omie: Atualizar catálogo · cópia de dd/mm hh:mm"**,
+também quando nada foi achado. O clique (mousedown, para o campo não perder o
+foco) chama `POST /admin/omie/produtos/sincronizar` (só lê no Omie, ~1 min),
+mostra "Atualizando…" e, quando acaba, **refaz a busca** com o texto do campo.
+O rodapé fica preso no fim da lista (`.av-pc-rodape`, sticky).
+
+⚠️ **A lista agora cabe na janela.** Tinha 360 px fixos e abria para baixo
+com até 260 px livres: o fim dela (e o botão novo) ficava fora da tela, sem
+rolagem que o alcançasse. `posicionar()` limita a altura ao espaço que sobra
+e, no celular, desconta a `.mob-nav`. Conferido a 1900 px e 390 px.
+
 ### As rotas
 
 | Rota | O que mudou |
@@ -433,3 +453,14 @@ Ver também: [nota-fiscal.md](nota-fiscal.md),
 [ordens-servico.md](ordens-servico.md),
 [redesenho-admin.md](redesenho-admin.md),
 [../banco-de-dados.md](../banco-de-dados.md).
+
+## Escolher no Omie escreve o nome (26/11/2026)
+
+Pedido do Pedro: *"qnd eu escrevesse o nome da peça e aparecesse a opção do
+omie, qnd eu clicasse ja escrevesse por mim o nome, eu ainda poderia alterar"*.
+Escolher um produto na lista agora põe o nome do Omie no campo da descrição,
+no item novo e no item que já existe (que grava junto com o produto). O campo
+continua editável: o que for mudado depois é o que vai no PDF. Antes a
+descrição ficava a digitada e o nome do Omie só aparecia embaixo, com
+"usar o nome do Omie" (que continua lá). Em `escolher()` de
+`public/admin-orc-pecas.js` (`?v=8`). Conferido no banco de teste.

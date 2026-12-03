@@ -1327,6 +1327,40 @@ body:has(.screen-auth[data-active])::before { display: none; }
 }
 .btn-devolver-confirm:active { filter: brightness(.9); }
 
+/* Conferência da assinatura antes de finalizar a O.S. (reusa o bottom sheet
+   .os-foto-src-sheet). O quadro é branco como o da assinatura: a imagem é
+   traço preto em fundo transparente e some num fundo escuro. */
+.os-conf-body { gap: 10px; }
+.os-conf-titulo { font-size: 16px; font-weight: 700; color: var(--text); }
+.os-conf-sub { font-size: 13px; color: var(--muted); margin-top: -4px; line-height: 1.4; }
+.os-conf-assin {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.os-conf-assin img {
+  display: block;
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+}
+.os-conf-assin.is-vazia span {
+  font-size: 13px;
+  color: #6b7693;
+  padding: 16px;
+  text-align: center;
+}
+.os-conf-quem { font-size: 14px; color: var(--text); }
+.os-conf-body .btn { width: 100%; }
+/* Corrigir a O.S. devolvida (115). */
+.os-corr-rot { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 4px; }
+.os-corr-erro { font-size: 13px; color: var(--danger, #ff5a4d); }
+
 /* Header back button */
 .header-back {
   width: 38px;
@@ -2981,6 +3015,8 @@ body::after {
   background: var(--muted);
 }
 .rt-plano-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O que a visita cobre (migration 110): quebra linha, ao contrário do nome. */
+.rt-plano-cobre { display: block; white-space: normal; font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 1px; }
 .rt-plano-tag { flex: none; font-size: 10.5px; color: var(--muted); }
 .rt-plano-tag.is-link {
   background: none; border: none; padding: 0;

@@ -13,7 +13,7 @@
 //
 // ⚠️ "ENVIAR" MANDA E-MAIL AO CLIENTE. O servidor exige COBRANCA_EMAIL=1.
 //
-// O que expõe: window.GBAvisos = { montar, carregar, resumo, doTitulo }.
+// O que expõe: window.GBAvisos = { montar, carregar, resumo, doTitulo, rotuloExpirado }.
 //
 // ⚠️ NADA DE CRASE DENTRO DOS TEMPLATES (ver CLAUDE.md).
 
@@ -35,11 +35,37 @@
   const nome = a => a.cliente?.nome || `Cliente ${a.cliente?.omie_codigo ?? "?"} do Omie`;
   const naFila = a => ["pendente", "erro", "sem_email"].includes(a.status);
   const podeEnviar = a => a.status === "pendente" || a.status === "erro";
+  // Expirado = ficou na fila e não saiu. O motivo vem em erro (desde 30/11);
+  // nos antigos, sem motivo, o título fora dos abertos indica que foi pago.
+  const rotuloExpirado = a => (a.erro ? /em aberto/.test(a.erro) : !a.aberto) ? "pago antes de enviar" : "passou da hora, não enviado";
   const SELO = {
     pendente: ["at", "para enviar"], enviando: ["info", "enviando…"], enviado: ["ok", "enviado"], erro: ["ri", "falhou"],
-    sem_email: ["at", "sem e-mail"], expirado: ["cz", "não foi (passou)"], ignorado: ["cz", "tirado da fila"],
+    sem_email: ["at", "sem e-mail"], ignorado: ["cz", "tirado da fila"],
   };
-  const selo = a => { const [c, t] = SELO[a.status] || ["cz", a.status]; return `<span class="ls-selo is-${c}">${t}</span>`; };
+  const situacao = a => (a.status === "expirado" ? ["cz", rotuloExpirado(a)] : SELO[a.status] || ["cz", a.status]);
+  const selo = a => { const [c, t] = situacao(a); return `<span class="ls-selo is-${c}">${t}</span>`; };
+
+  // Uma nota (título + vencimento) ganha até quatro avisos, um por etapa. Em
+  // "Todos" a lista mostra uma linha por nota: o aviso na fila, se houver,
+  // senão o da etapa mais adiante. O painel lista o histórico (30/11/2026).
+  const ORDEM_CRONO = { antes: 0, dia: 1, atraso1: 2, atraso2: 3 };
+  const chaveNota = a => `${a.omie_titulo}|${a.vencimento}`;
+  let _grupos = { dados: null, mapa: new Map() };
+  function grupos() {
+    if (_grupos.dados === st.dados) return _grupos.mapa;
+    const mapa = new Map();
+    for (const a of lista0()) {
+      const k = chaveNota(a);
+      if (!mapa.has(k)) mapa.set(k, []);
+      mapa.get(k).push(a);
+    }
+    for (const l of mapa.values()) l.sort((a, b) => ((ORDEM_CRONO[a.etapa] ?? 9) - (ORDEM_CRONO[b.etapa] ?? 9)) || (a.id - b.id));
+    _grupos = { dados: st.dados, mapa };
+    return mapa;
+  }
+  const daNota = a => grupos().get(chaveNota(a)) || [a];
+  const principal = a => { const l = daNota(a); return l.find(naFila) || l[l.length - 1]; };
+  const ePrincipal = a => principal(a) === a;
   const ETAPA_IC = { antes: "bell", dia: "calendar-clock", atraso1: "alarm-clock", atraso2: "siren" };
   const prazo = a => (a.etapa === "antes" ? `vence em ${dataBr(a.vencimento)}` : a.etapa === "dia" ? "vence hoje" : `venceu em ${dataBr(a.vencimento)}`);
   const origem = a => (a.origem === "contrato" ? `Contrato ${a.contrato_numero || ""}`.trim() : `Orçamento ${a.orcamento_numero || (a.orcamento_id ? "#" + a.orcamento_id : "")}`.trim());
@@ -171,6 +197,16 @@
   const sec = (t, html) => `<section class="ls-sec"><h3>${t}</h3>${html}</section>`;
   const fatos = arr => `<dl class="ls-fatos">${arr.filter(Boolean).map(([k, v, largo]) => `<div${largo ? ` class="is-largo"` : ""}><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 
+  // Os avisos desta nota, na ordem das etapas. Clicar abre aquele aviso.
+  function historico(a) {
+    const l = daNota(a);
+    if (l.length < 2) return "";
+    return sec("Avisos desta nota", `<ul class="ca-hist">${l.map(x => `<li>
+        <button type="button" class="ca-hist-it${x === a ? " is-atual" : ""}" data-ca-ver="${x.id}" ${x === a ? `aria-current="true"` : ""}>
+          <span>${ico(ETAPA_IC[x.etapa] || "mail")}${esc(x.etapa_nome)}</span>${selo(x)}
+        </button></li>`).join("")}</ul>`);
+  }
+
   function detalhe(a) {
     const naFilaAgora = naFila(a);
     const dis = st.gravando ? "disabled" : "";
@@ -190,6 +226,7 @@
       ${a.status === "erro" && a.erro ? `<div class="gu-alerta is-ri">${ico("circle-x")}<div><b>Não foi</b><span>${esc(a.erro)}</span></div></div>` : ""}
       ${a.status === "sem_email" ? `<div class="gu-alerta is-at">${ico("mail-x")}<div><b>Sem e-mail para este cliente.</b><span>O Omie não tem destinatário na nota dele. Digite abaixo para mandar este aviso.</span></div></div>` : ""}
       ${!a.boleto && naFilaAgora ? `<div class="gu-alerta is-at">${ico("file-x")}<div><span>O título não tem boleto gerado no Omie: o e-mail sai sem anexo.</span></div></div>` : ""}
+      ${historico(a)}
       ${sec("Para quem", para)}
       ${sec("Título", fatos([
         ["Nota fiscal", esc(a.numero_nf || "—")],
@@ -224,7 +261,7 @@
       ["enviar", "Para enviar", podeEnviar],
       ["sem", "Sem e-mail", a => a.status === "sem_email", "at", d => d.some(a => a.status === "sem_email")],
       ["enviados", "Enviados", a => a.status === "enviado", "ok"],
-      ["todos", "Todos", () => true],
+      ["todos", "Todos", ePrincipal],
     ],
     vazios: {
       enviar: "Nenhum aviso para enviar hoje.",
@@ -250,7 +287,10 @@
       { chave: "cliente", h: "Cliente", ord: a => nome(a).toLowerCase(),
         td: a => `<b>${esc(nome(a))}</b><span class="ls-sub">${esc(a.destinatarios.join(", ") || "sem e-mail")}</span>` },
       { chave: "aviso", h: "Aviso", w: "190px", ord: a => ORDEM_ETAPA[a.etapa] ?? 9,
-        td: a => `${esc(a.etapa_nome)}<span class="ls-sub">${esc(prazo(a))}${a.numero_nf ? " · NF " + esc(a.numero_nf) : ""}</span>` },
+        td: a => {
+          const n = lista.estado.visao === "todos" ? daNota(a).length : 1;
+          return `${esc(a.etapa_nome)}<span class="ls-sub">${esc(prazo(a))}${a.numero_nf ? " · NF " + esc(a.numero_nf) : ""}${n > 1 ? " · " + n + " avisos" : ""}</span>`;
+        } },
       { chave: "valor", h: "Valor", cls: "ls-num ls-c-om", w: "110px", dir: "desc", ord: a => a.valor, td: a => `<span class="ls-mono">${moeda(a.valor)}</span>` },
       { chave: "sit", h: "Situação", w: "140px", ord: a => a.status,
         td: a => `${selo(a)}${a.status === "enviado" ? `<span class="ls-sub">${esc(quando(a.enviado_em))}</span>` : ""}` },
@@ -262,7 +302,7 @@
     aoLote: (acao, marcados, limpar) => { if (acao === "enviar") enviar(marcados.map(a => a.id)).then(limpar); },
     exportar: [
       ["Cliente", nome], ["Aviso", a => a.etapa_nome], ["Vencimento", a => dataBr(a.vencimento)], ["Nota fiscal", a => a.numero_nf || ""],
-      ["Valor", a => a.valor ?? ""], ["Para", a => a.destinatarios.join(", ")], ["Situação", a => (SELO[a.status] || [0, a.status])[1]],
+      ["Valor", a => a.valor ?? ""], ["Para", a => a.destinatarios.join(", ")], ["Situação", a => situacao(a)[1]],
       ["Enviado em", a => quando(a.enviado_em)], ["Origem", origem],
     ],
     detalhe,
@@ -271,6 +311,7 @@
     aoClicar: e => {
       let el;
       const sel = () => lista0().find(x => String(x.id) === String(lista.estado.sel));
+      if ((el = e.target.closest("[data-ca-ver]"))) { lista.selecionar(Number(el.dataset.caVer)); return true; }
       if ((el = e.target.closest("[data-ca-email]"))) { const a = sel(); if (a) verEmail(a, el); return true; }
       if (e.target.closest("[data-ca-enviar]")) { const a = sel(); if (a) enviar([a.id]); return true; }
       if (e.target.closest("[data-ca-ignorar]")) { const a = sel(); if (a) ignorar(a); return true; }
@@ -294,5 +335,6 @@
     },
     // Os avisos de um título (o painel do "Em atraso" mostra o histórico).
     doTitulo(cod) { return lista0().filter(a => a.omie_titulo === Number(cod)); },
+    rotuloExpirado,
   };
 })();

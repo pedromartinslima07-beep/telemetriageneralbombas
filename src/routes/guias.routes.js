@@ -18,6 +18,9 @@
 //                                           emissor (guias_emissores); senão, do tipo
 //   POST   /admin/guias/:id/lancar          ⚠️ GRAVA NO OMIE { forcar? } (exige OMIE_EMISSAO=1)
 //   POST   /admin/guias/:id/anexo           ⚠️ GRAVA NO OMIE: tenta anexar o PDF de novo
+//   POST   /admin/guias/:id/pagamento       ⚠️ GRAVA NO OMIE: a baixa { data, valor (o que
+//                                           saiu do banco), conta?, observacao? } (migration 114)
+//   POST   /admin/guias/:id/pagamento/desfazer  ⚠️ GRAVA NO OMIE: cancela a baixa dada por aqui
 //   POST   /admin/guias/:id/descartar       tira da fila (só no sistema)
 //   POST   /admin/guias/:id/restaurar       volta para "a conferir"
 
@@ -100,6 +103,18 @@ router.post("/guias/:id/anexo", ...guarda, async (req, res) => {
   const id = _id(req, res); if (!id) return;
   try { res.json(await guias.anexarDeNovo(id)); }
   catch (err) { _falha(res, "anexo", err); }
+});
+
+router.post("/guias/:id/pagamento", ...guarda, async (req, res) => {
+  const id = _id(req, res); if (!id) return;
+  try { res.json(await guias.pagar(id, req.body || {}, req.user?.id)); }
+  catch (err) { _falha(res, "pagamento", err); }
+});
+
+router.post("/guias/:id/pagamento/desfazer", ...guarda, async (req, res) => {
+  const id = _id(req, res); if (!id) return;
+  try { res.json(await guias.desfazerPagamento(id)); }
+  catch (err) { _falha(res, "desfazer pagamento", err); }
 });
 
 router.post("/guias/:id/descartar", ...guarda, async (req, res) => {

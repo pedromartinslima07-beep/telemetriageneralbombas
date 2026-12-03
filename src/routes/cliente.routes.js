@@ -15,6 +15,7 @@ const { gerarPdfAvulso } = require("../services/orcamento-pdf.service");
 const { sendOrcamentoRespondido } = require("../services/email");
 const { salvarFotoMensagemChamado } = require("../services/chamado-mensagens.service");
 const { registrarCriacao } = require("../services/chamado-historico.service");
+const { calcularRitmo } = require("../services/ritmo.service");
 
 const router = express.Router();
 
@@ -110,6 +111,23 @@ router.get("/status", authRequired, clienteOnly, async (req, res) => {
       [condominioId, limiteMinutos]
     );
 
+    // Ritmo (tendência da última hora + autonomia) — ver ritmo.service.js.
+    // 24 h porque o "cheia em" precisa do ponto mais alto do dia. Uma query
+    // só para todos, pelo índice (device_id, criado_em).
+    const devicesOnline = reservsRes.rows.filter(r => !r.offline).map(r => r.device_id);
+    const serieDe = {};
+    if (devicesOnline.length) {
+      const lr = await pool.query(
+        `SELECT device_id, criado_em, nivel_pct, bomba_ligada
+           FROM leituras
+          WHERE device_id = ANY($1) AND criado_em > NOW() - interval '24 hours'
+            AND nivel_pct IS NOT NULL
+          ORDER BY device_id, criado_em`,
+        [devicesOnline]
+      );
+      for (const l of lr.rows) (serieDe[l.device_id] ||= []).push(l);
+    }
+
     const reservatorios = reservsRes.rows.map(r => ({
       id: r.id,
       nome: r.nome,
@@ -127,6 +145,9 @@ router.get("/status", authRequired, clienteOnly, async (req, res) => {
       last_seen: r.last_seen,
       minutos_sem_atualizar: r.minutos_sem_atualizar,
       alertas_abertos_count: r.alertas_abertos_count,
+      // null quando offline, quando falta leitura ou quando a conta não é
+      // confiável — o painel só mostra o que vier preenchido.
+      ritmo: r.offline ? null : calcularRitmo(serieDe[r.device_id] || []),
     }));
 
     // 3) Alertas abertos (de TODOS os reservatórios do condomínio)
@@ -904,6 +925,7 @@ router.get("/orcamentos", authRequired, clienteOnly, async (req, res) => {
        FROM orcamentos o
        WHERE o.condominio_id = $1
          AND o.status = ANY($2::text[])
+         AND o.origem IS DISTINCT FROM 'nota' -- nota sem orçamento (113) não é do cliente
        ORDER BY
          CASE WHEN o.status = 'enviado' THEN 0 ELSE 1 END,
          COALESCE(o.enviado_em, o.criado_em) DESC
@@ -943,7 +965,7 @@ router.get("/orcamentos/:id", authRequired, clienteOnly, async (req, res) => {
                 0
               ) AS valor_total
          FROM orcamentos o
-        WHERE o.id = $1`,
+        WHERE o.id = $1 AND o.origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
@@ -1016,7 +1038,7 @@ router.post("/orcamentos/:id/responder", authRequired, clienteOnly, async (req, 
 
   try {
     const r = await pool.query(
-      `SELECT id, status, condominio_id FROM orcamentos WHERE id = $1`,
+      `SELECT id, status, condominio_id FROM orcamentos WHERE id = $1 AND origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
@@ -1134,7 +1156,7 @@ router.get("/orcamentos/:id/pdf", authRequired, clienteOnly, async (req, res) =>
 
   try {
     const r = await pool.query(
-      `SELECT id, numero, status, condominio_id FROM orcamentos WHERE id = $1`,
+      `SELECT id, numero, status, condominio_id FROM orcamentos WHERE id = $1 AND origem IS DISTINCT FROM 'nota'`,
       [id]
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });

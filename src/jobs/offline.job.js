@@ -54,18 +54,11 @@ async function _notificarClienteWhatsApp(condominio_id, mensagem, { condominioNo
     return { enviado: false, motivo: "fora da janela, sem modelo" };
   }
 
-  // Cria conversa nova se não houver aberta
-  let convId = conversa_id;
-  if (!convId) {
-    const nova = await pool.query(
-      `INSERT INTO conversas_whatsapp (cliente_whatsapp_id, phone_number_id) VALUES ($1, $2::varchar) RETURNING id`,
-      [cliente_id, pnid]
-    );
-    convId = nova.rows[0].id;
-  }
-
   // Envia (não bloqueia o job em caso de falha) e só então grava, com o que
   // de fato saiu: o painel não pode mostrar como enviada a que a Meta recusou.
+  // ⚠️ A conversa nova também só nasce DEPOIS do envio aceito: criada antes,
+  // cada aviso recusado (número ainda não registrado, sem cartão, Meta fora)
+  // deixava uma conversa vazia na central (27/11/2026).
   let envio = null;
   try {
     envio = dentroDaJanela
@@ -76,6 +69,15 @@ async function _notificarClienteWhatsApp(condominio_id, mensagem, { condominioNo
     console.error("[offline.job] erro ao enviar WhatsApp:", e.message);
   }
   if (!envio?.ok) return { enviado: false, motivo: envio?.configurado === false ? "whatsapp não configurado" : "meta recusou ou falhou" };
+
+  let convId = conversa_id;
+  if (!convId) {
+    const nova = await pool.query(
+      `INSERT INTO conversas_whatsapp (cliente_whatsapp_id, phone_number_id) VALUES ($1, $2::varchar) RETURNING id`,
+      [cliente_id, pnid]
+    );
+    convId = nova.rows[0].id;
+  }
 
   await pool.query(
     `INSERT INTO mensagens_whatsapp (conversa_id, direcao, tipo, conteudo)
@@ -95,7 +97,11 @@ async function jobVerificarOffline() {
        FLOOR(EXTRACT(EPOCH FROM (NOW() - r.last_seen)) / 60)::int AS minutos_sem_atualizar
      FROM reservatorios r
      LEFT JOIN condominios c ON c.id = r.condominio_id
-     ORDER BY r.id ASC`
+     -- Condomínio de demonstração (src/services/demo.service.js) não é prédio
+     -- de verdade: se o job de demo parar, não abre chamado nem manda WhatsApp.
+     WHERE r.condominio_id IS DISTINCT FROM NULLIF($1::int, 0)
+     ORDER BY r.id ASC`,
+    [await getConfigInt("demo.condominio_id", 0)]
   );
 
   let criados = 0;

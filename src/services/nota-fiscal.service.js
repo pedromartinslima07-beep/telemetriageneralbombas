@@ -277,6 +277,62 @@ function totalDoOrcamentoCent(orc, cobraveis) {
   return cobraveis.reduce((a, l) => a + _cent(l.valor_unitario) * Number(l.quantidade), 0);
 }
 
+// ── Itens editados só na nota (30/11/2026) ──────────────────────────────────
+// Pedido do Pedro: editar descrição, quantidade e unitário NA NOTA, sem mudar
+// o orçamento (que o cliente aprovou). A edição mora no rascunho
+// (`nota_rascunho.itens_editados = { base, lista }`), item por item na ordem
+// dos itens calculados, e vale só enquanto o orçamento produzir os MESMOS
+// itens (`base`): mudou uma linha, o tipo, o produto ou o total manual, a
+// edição para de valer e a página avisa. Sem isso uma linha nova no orçamento
+// ficaria fora da nota sem ninguém ver.
+// DANFE: a descrição é a do produto do Omie, então só quantidade e unitário.
+function _baseItens(tipo, itens) {
+  const base = JSON.stringify({
+    t: tipo,
+    i: itens.map(i => [i.id, i.descricao, i.ficha_tecnica || null, i.omie_produto_codigo || null, Number(i.quantidade), i.unitCent]),
+  });
+  return crypto.createHash("sha1").update(base).digest("hex").slice(0, 16);
+}
+
+function _aplicarEditados(tipo, itens, base, ed) {
+  if (!ed || !Array.isArray(ed.lista)) return { estado: null, itens };
+  if (ed.base !== base || ed.lista.length !== itens.length) return { estado: "velho", itens };
+  return {
+    estado: "ativo",
+    itens: itens.map((i, k) => {
+      const e = ed.lista[k];
+      const q = Number(e.quantidade);
+      const u = Number(e.unitCent);
+      return {
+        ...i,
+        ...(tipo === "nfse" ? { descricao: e.descricao, ficha_tecnica: e.ficha_tecnica || null } : {}),
+        quantidade: q, unitCent: u, totalCent: Math.round(q * u),
+      };
+    }),
+  };
+}
+
+// A lista que veio da página, conferida. `calc` = os itens calculados agora.
+function _lerEditados(tipo, lista, calc) {
+  if (!Array.isArray(lista) || lista.length !== calc.length) {
+    throw new NotaErro(409, "Os itens da nota mudaram enquanto você editava. Recarregue a página e edite de novo.");
+  }
+  return lista.map((e, k) => {
+    const q = Number(String(e?.quantidade ?? "").replace(",", "."));
+    if (!Number.isFinite(q) || q <= 0 || q > 1e6 || Math.round(q * 10000) !== q * 10000) throw new NotaErro(400, `Item ${k + 1}: quantidade inválida.`);
+    const v = Number(String(e?.valor_unitario ?? "").replace(",", "."));
+    const u = Math.round(v * 100);
+    if (!Number.isFinite(v) || u <= 0 || u > 1e11) throw new NotaErro(400, `Item ${k + 1}: unitário inválido.`);
+    if (tipo === "nfe") return { quantidade: q, unitCent: u };
+    const descricao = String(e?.descricao ?? "").trim();
+    if (!descricao) throw new NotaErro(400, `Item ${k + 1}: a descrição não pode ficar vazia.`);
+    if (descricao.length > 500) throw new NotaErro(400, `Item ${k + 1}: descrição longa demais (até 500 caracteres).`);
+    const ficha = String(e?.ficha_tecnica ?? "").trim();
+    if (ficha.length > 3000) throw new NotaErro(400, `Item ${k + 1}: a lista de serviços passou de 3.000 caracteres.`);
+    return { descricao, ficha_tecnica: ficha || null, quantidade: q, unitCent: u };
+  });
+}
+
 // ── Carregar e conferir ─────────────────────────────────────────────────────
 async function _carregar(orcId, db = pool) {
   const r = await db.query(
@@ -347,7 +403,7 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
     };
   });
   const cobraveis = linhasCobraveis(comNatureza);
-  const totalCent = totalDoOrcamentoCent(orc, cobraveis);
+  let totalCent = totalDoOrcamentoCent(orc, cobraveis);
   const efetiva = (l) => l.natureza || l.natureza_sugerida;
   const pecas = cobraveis.filter(l => efetiva(l) === "peca");
   const temPeca = pecas.length > 0;
@@ -378,14 +434,24 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
   else if (tipo === "nfe" && pecas.some(l => !l.omie_produto_codigo)) { bloqueio = "Escolha o produto do Omie de cada peça."; bloqueioPendencia = true; }
   else if (tipo === "nfe" && pecas.some(l => l.produto?.inativo)) { bloqueio = "Um dos produtos escolhidos está inativo no Omie — escolha outro."; bloqueioPendencia = true; }
 
-  const pag = montarPagamento(orc, totalCent, pagamento);
-  if (!bloqueio && pag.erro) bloqueio = pag.erro;
-
   let itens = [];
   if (totalCent > 0) {
     if (tipo === "nfe") itens = ratearNfe(pecas, totalCent);
     else if (cobraveis.length) itens = ratear(cobraveis, totalCent);
   }
+  // Itens editados só na nota (30/11/2026): por cima dos calculados, enquanto
+  // o orçamento não mudar. O total da nota passa a ser a soma deles — e a
+  // cobrança (parcelas, boleto) é montada depois, já com esse total.
+  const itensBase = _baseItens(tipo, itens);
+  const ed = _aplicarEditados(tipo, itens, itensBase, orc.nota_rascunho && orc.nota_rascunho.itens_editados);
+  const totalCalcCent = totalCent;
+  if (ed.estado === "ativo") {
+    itens = ed.itens;
+    totalCent = itens.reduce((a, i) => a + i.totalCent, 0);
+  }
+
+  const pag = montarPagamento(orc, totalCent, pagamento);
+  if (!bloqueio && pag.erro) bloqueio = pag.erro;
   const base = (ls) => ls.reduce((a, l) => a + _cent(l.valor_unitario) * Number(l.quantidade), 0);
   const somaLinhasCent = base(cobraveis);
   const servicoCent = tipo === "nfe" ? base(cobraveis.filter(l => efetiva(l) !== "peca")) : 0;
@@ -413,7 +479,14 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
     total: totalCent / 100,
     // NFS-e: o valor manual do orçamento sobrepõe a soma. DANFE: além disso,
     // o serviço some como linha e entra no preço das peças.
-    rateado: tipo === "nfe" ? totalCent !== base(pecas) : orc.valor != null && somaLinhasCent !== totalCent,
+    rateado: ed.estado === "ativo" ? false
+      : tipo === "nfe" ? totalCent !== base(pecas) : orc.valor != null && somaLinhasCent !== totalCent,
+    // "ativo": a nota usa os itens editados nela; "velho": havia edição, mas
+    // o orçamento mudou depois e ela deixou de valer (a nota voltou a seguir
+    // o orçamento); null: sem edição.
+    itens_editados: ed.estado,
+    itens_base: itensBase,
+    total_do_orcamento: totalCalcCent / 100,
     servico_embutido: servicoCent / 100,
     pagamento: {
       parcelas: pag.parcelas, do_orcamento: pag.do_orcamento, forma_pagamento: orc.forma_pagamento || null, lista: pag.lista,
@@ -460,6 +533,8 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
   }
   conf.catalogo = cat;
   conf.emails = await destinatarios(orc);
+  // O cliente pode ter sido achado no Omie agora, pelo CNPJ (destinatarios).
+  if (orc.condominio_id && orc.omie_cliente_codigo && conf.cliente && !conf.cliente.omie_codigo) conf.cliente.omie_codigo = orc.omie_cliente_codigo;
   // A página da nota (23/11/2026): cabeçalho do orçamento, destinatário
   // completo, o rascunho salvo e a simulação de impostos ainda válida.
   conf.orcamento = { id: orc.id, numero: orc.numero || null, status: orc.status, condominio_id: orc.condominio_id || null };
@@ -480,6 +555,8 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
 
 // ── Página da nota: rascunho e impostos (23/11/2026, migration 104) ─────────
 function _infoPadrao(orc) {
+  // Nota sem orçamento (113): não há orçamento para citar na nota.
+  if (orc.origem === "nota") return "";
   return orc.numero ? `Orçamento ${orc.numero}` : "";
 }
 
@@ -512,15 +589,25 @@ const _RASC_EDITAVEL = (orc) => !orc.nota_status || orc.nota_status === "erro";
 
 // Salva o que a página tem (cobrança, e-mails, informações adicionais) por
 // cima do rascunho, sem apagar a simulação de impostos.
-async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adicional } = {}) {
-  const { orc } = await _carregar(orcId);
+async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adicional, itens } = {}) {
+  const { orc, linhas } = await _carregar(orcId);
   if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "A nota deste orçamento já foi pedida ao Omie: o rascunho não muda mais.");
+  // Itens editados só na nota: null volta a seguir o orçamento. A lista é
+  // conferida contra os itens que o orçamento produz agora (sem a edição).
+  let itensEditados;
+  if (itens === null) itensEditados = null;
+  else if (itens !== undefined) {
+    const calc = _conferir({ ...orc, nota_rascunho: null }, linhas, null, null, new Map(), null);
+    if (!calc.itens.length) throw new NotaErro(409, "Nenhum item com valor para editar.");
+    itensEditados = { base: calc.itens_base, lista: _lerEditados(calc.tipo, itens, calc.itens) };
+  }
   let nome = usuario?.nome || null;
   if (!nome && usuario?.id) nome = (await pool.query("SELECT nome FROM usuarios WHERE id = $1", [usuario.id])).rows[0]?.nome || null;
   const patch = { salvo_em: new Date().toISOString(), salvo_por: usuario?.id || null, salvo_por_nome: nome };
   if (pagamento !== undefined) patch.pagamento = pagamento;
   if (emails !== undefined) patch.emails = emails == null ? null : String(emails).slice(0, 1000);
   if (info_adicional !== undefined) patch.info_adicional = info_adicional == null ? null : String(info_adicional).slice(0, 1500);
+  if (itensEditados !== undefined) patch.itens_editados = itensEditados;
   await pool.query(
     `UPDATE orcamentos SET nota_rascunho = COALESCE(nota_rascunho, '{}'::jsonb) || $2::jsonb WHERE id = $1`,
     [orcId, JSON.stringify(patch)]
@@ -627,9 +714,35 @@ function _lerSimulacao(r) {
 // src/services/omie-emails.service.js). Nota já emitida: os que foram.
 // Cliente já no Omie: os da nota mais recente dele lá. Sem cliente no Omie
 // (prédio que vai ser criado agora): o e-mail do cadastro do prédio.
+// O cliente no Omie pelo CPF/CNPJ, ANTES da primeira nota (30/11/2026).
+// Até aqui o código do Omie só era gravado no prédio na emissão
+// (_garantirCliente), e os e-mails só eram lidos com o código: cliente novo,
+// cadastrado no Omie à mão, aparecia "sem e-mail" justo na primeira nota (LK2).
+// Só leitura no Omie (ListarClientes). Achado num prédio, o código fica
+// gravado nele — é o mesmo vínculo que a emissão faria. Não achado, a
+// resposta fica guardada por 10 min para não perguntar a cada abertura.
+const _semClienteOmie = new Map();
+async function _codigoOmiePeloDocumento(orc) {
+  const doc = String(orc.condominio_id ? orc.condo_cnpj : orc.cliente_documento || "").replace(/\D/g, "");
+  if (doc.length !== 11 && doc.length !== 14) return null;
+  const visto = _semClienteOmie.get(doc);
+  if (visto && Date.now() - visto < 10 * 60e3) return null;
+  let achado = null;
+  try { achado = await omie.acharClientePorDocumento(doc); }
+  catch (e) { console.error(`[nota] orcamento=${orc.id} não consegui procurar o cliente no Omie:`, e.message); return null; }
+  const cod = achado && achado.codigo_cliente_omie ? Number(achado.codigo_cliente_omie) : null;
+  if (!cod) { _semClienteOmie.set(doc, Date.now()); return null; }
+  if (orc.condominio_id) {
+    await pool.query(`UPDATE condominios SET omie_cliente_codigo = $2 WHERE id = $1 AND omie_cliente_codigo IS NULL`, [orc.condominio_id, cod]);
+    orc.omie_cliente_codigo = cod;
+  }
+  return cod;
+}
+
 async function destinatarios(orc) {
   if (orc.nota_emails) return { lista: emailsOmie.separar(orc.nota_emails), fonte: "emitida" };
-  const cod = orc.condominio_id ? orc.omie_cliente_codigo : null;
+  let cod = orc.condominio_id ? orc.omie_cliente_codigo : null;
+  if (!cod) cod = await _codigoOmiePeloDocumento(orc);
   if (cod) {
     const r = await emailsOmie.doCliente(Number(cod));
     if (r.emails.length) return { lista: r.emails, fonte: r.fonte, numero: r.numero || null, data: r.data || null, erro: r.erro || null };
@@ -956,13 +1069,20 @@ async function atualizar(orcId) {
 
   // ⚠️ $2 aparece duas vezes no UPDATE abaixo (valor e comparação): cast
   // explícito nos dois, senão 42P08 no parse (ver CLAUDE.md).
+  //
+  // ⚠️ `nota_emitida_em` é a hora da EMISSÃO NO OMIE (NFS-e: dDtFat/cHrFat do
+  // StatusOS; DANFE: ide.dEmi/hEmi), não a hora em que o sistema descobriu a
+  // nota. Até 01/12/2026 gravava now() no primeiro Atualizar que via a nota
+  // emitida: a DANFE 808 (OR-000342), autorizada em 30/11 às 16h25, apareceu
+  // "autorizada em 01/12, 12:46" — e o prazo de 24 h para cancelar foi lido
+  // errado. Sem a data do Omie, fica a hora da descoberta (comportamento antigo).
   await pool.query(
     `UPDATE orcamentos
         SET nota_status = $2::varchar, nota_numero = COALESCE($3, nota_numero), nota_url = COALESCE($4, nota_url),
             nota_erro = $5, omie_nf_codigo = COALESCE($6, omie_nf_codigo),
-            nota_emitida_em = CASE WHEN $2::varchar = 'emitida' AND nota_emitida_em IS NULL THEN now() ELSE nota_emitida_em END
+            nota_emitida_em = CASE WHEN $2::varchar = 'emitida' THEN COALESCE($7::timestamptz, nota_emitida_em, now()) ELSE nota_emitida_em END
       WHERE id = $1`,
-    [orcId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null]
+    [orcId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null, r.emitidaEm || null]
   );
   console.log(`[nota] orcamento=${orcId} tipo=${orc.nota_tipo || "nfse"} status=${r.status} numero=${r.numero || "-"}`);
 
@@ -1084,6 +1204,15 @@ async function linkBoleto(orcId, omieTitulo) {
   return { link: b.cLinkBoleto };
 }
 
+// Data e hora do Omie ("30/11/2026", "16:25:40") → ISO com o fuso de São
+// Paulo (o Omie responde no horário de Brasília). null se faltar ou não casar.
+function _quandoOmie(data, hora) {
+  const d = String(data || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!d) return null;
+  const h = String(hora || "").match(/^(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  return `${d[3]}-${d[2]}-${d[1]}T${h ? `${h[1]}:${h[2]}:${h[3] || "00"}` : "12:00:00"}-03:00`;
+}
+
 async function _lerNfse(orc) {
   const st = await omie.statusOs(Number(orc.omie_os_codigo));
   const rps = (st.ListaRpsNfse || [])[0] || {};
@@ -1093,7 +1222,7 @@ async function _lerNfse(orc) {
   if (st.cCancelada === "S") status = "cancelada";
   else if (st.cFaturada === "S" && numero) status = "emitida";
   else if (msgs && !numero) status = "erro";
-  return { status, numero, url: rps.cUrlNfse || null, erro: msgs };
+  return { status, numero, url: rps.cUrlNfse || null, erro: msgs, emitidaEm: _quandoOmie(st.dDtFat, st.cHrFat) };
 }
 
 // DANFE: a NF-e existe depois que o faturamento gera a nota. Antes disso o
@@ -1121,10 +1250,11 @@ async function _lerDanfe(orc) {
       console.error(`[nota] orcamento=${orc.id} ObterNfe: ${e.message}`);
     }
   }
-  return { status, numero, url, nfCodigo };
+  return { status, numero, url, nfCodigo, emitidaEm: _quandoOmie(ide.dEmi, ide.hEmi) };
 }
 
 module.exports = {
+  _infoPadrao, // para o teste da nota sem orçamento
   salvarRascunho,
   descartarRascunho,
   conferirImpostos,

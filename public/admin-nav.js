@@ -67,6 +67,8 @@ function _navSecaoVisivel(secao) {
 }
 
 function _navGrupoDe(secao) {
+  // A nota sem orçamento (migration 113) acende o Financeiro.
+  if (typeof _gbEhNotaAberta === "function" && _gbEhNotaAberta(secao)) return _NAV_GRUPOS.find(g => g.id === "financeiro") || null;
   return _NAV_GRUPOS.find(g => g.membros.some(([s]) => s === secao) || (g.tambem || []).includes(secao)) || null;
 }
 

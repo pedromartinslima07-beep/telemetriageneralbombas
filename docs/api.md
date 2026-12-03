@@ -13,11 +13,11 @@ API Express montada em `src/app.js`. Todas as respostas são JSON salvo PDFs
 
 ## Autenticação e roles
 
-- **JWT** (válido 7 dias) no header `Authorization: Bearer <token>`, obtido após
+- **JWT** (válido 7 dias; técnico 365 dias desde 30/11/2026) no header `Authorization: Bearer <token>`, obtido após
   login + verificação de OTP. Trusted devices via cookie httpOnly (30 dias)
   pulam o OTP.
 - Middlewares (`src/middleware/`):
-  - `authRequired` — exige JWT válido; popula `req.user`.
+  - `authRequired` — exige JWT válido; popula `req.user`. Token de técnico: confere também se o usuário ainda existe (cache 60 s), ver [autenticacao.md](modulos/autenticacao.md#o-técnico-não-cai-da-conta-30112026).
   - `adminOnly` — `admin`, `gerente` ou `operador`. Desde 27/08/2026 significa
     literalmente **o Monitor e os chamados**: é o guard das quatro telas do
     operador (alertas, telemetria, mapa, chamados) e de nada mais.
@@ -215,8 +215,10 @@ restringe escrita.
 | POST | `/:id/fotos/upload` · `/:id/fotos` | dono/admin (base64) |
 | DELETE | `/:id/fotos/:foto_id` | dono/admin |
 | POST/PATCH/DELETE | `/:id/pecas[/:peca_id]` | dono/admin |
-| POST | `/:id/finalizar` | dono/admin (gera PDF). Recusa assinatura **sem tinta** (400 "chegou em branco") desde 05/10/2026 |
+| POST | `/:id/finalizar` | dono/admin (gera PDF). Recusa assinatura **sem tinta** (400 "chegou em branco") desde 05/10/2026, e `observacoes` com menos de 10 caracteres (400 "Descreva o que foi feito") desde 30/11/2026 |
 | POST · DELETE | `/:id/pedir-assinatura` | **gestao** — liga/desliga o pedido de nova assinatura de O.S. **finalizada** (`assinatura_refazer_em`, migration 088) |
+| POST · DELETE | `/:id/devolver` | **gestao** — devolve a O.S. **finalizada** ao técnico para corrigir (body `{ motivo }`, 5–500 caracteres) ou desiste da devolução. Migration 115. Enquanto aberta, `enviar-email` e o lote recusam a O.S. |
+| PUT | `/:id/correcao` | admin/gerente, ou **técnico dono só com devolução aberta** — grava só `observacoes` (mínimo 10 caracteres), consome a devolução, marca `correcao_feita_em` e invalida o PDF. Operador 403 |
 | PUT | `/:id/assinatura` | admin/gerente, ou **técnico dono só com pedido aberto** — grava `assinatura_b64` + `recebido_nome` (+ `recebido_tipo?`) em O.S. finalizada, consome o pedido, marca `assinatura_refeita_em` e invalida o PDF. Recusa quadro sem tinta. Operador 403 |
 | GET | `/:id/destinatarios` | **gestao** — os `condominios.email` do prédio da O.S., ponto de partida do modal de envio |
 | POST | `/:id/enviar-email` | **gestao** — manda a O.S. finalizada ao cliente com o PDF em anexo. Body `{ emails, mensagem? }` |
@@ -236,6 +238,23 @@ com assinatura em branco ou com pedido de nova assinatura aberto.
 `GET /chamados/meus` traz `os_assinatura_refazer_em` e `GET /chamados/meus/:id`
 traz `ordem_servico.assinatura_refazer_em` + `recebido_nome`: é o que põe o
 chamado fechado de volta na aba Hoje do técnico.
+
+**Estrutura nova do app (26/11/2026)** — campos acrescentados, todos ignorados
+pelo APK antigo:
+
+- `GET /chamados/meus`: `os_numero`, `os_resultado` (`servico_realizado`),
+  `os_finalizada_em` (o Histórico por dia) e `sla_ttr_min` (o prazo da fila:
+  `criado_em + ttr_min`, de `sla_definicoes`).
+- `GET /chamados/meus/:id`: `sla_ttr_min` e `ultima_visita` — a O.S.
+  finalizada mais recente do condomínio, de qualquer técnico, fora a do próprio
+  chamado (`numero`, `finalizada_em`, `servico_realizado`, `tipos_servico`,
+  `observacoes` cortada em 160, `tecnico_nome`), ou `null`.
+- `GET /planos-manutencao/meu-roteiro`: `feitos_mes` — os chamados de
+  preventiva que ESTE técnico fechou no mês corrente (`chamado_id`,
+  `fechado_em`, `condominio_nome`, `bairro`, `os_numero`). É o que dá o
+  progresso da aba Mês.
+
+Ver [app-mobile.md](modulos/app-mobile.md#a-estrutura-nova-do-app-26112026).
 
 ⚠️ **O envio por e-mail não tem dois modos, e o orçamento tem** — não é
 esquecimento. O orçamento oferece "pelo painel" porque existe uma tela onde o
@@ -288,11 +307,40 @@ cópia do banco, nada chama nem grava no Omie;
   à mão (vale para todos os contratos do cliente; 404 se o prédio ou o cliente
   não existir).
 - `DELETE /contratos/omie/clientes/:codigo/condominio` → desfaz o elo à mão.
+- Desde a migration 109, cada contrato do `GET` traz também `plano_id`,
+  `plano_titulo`, `plano_ativo`, `plano_ligacao` (`manual`, `predio`,
+  `nenhum`, `escolher`, `sem-plano`, `sem-predio`) e `planos_do_predio`
+  (`[{ id, titulo }]`, as preventivas ativas do prédio).
+- `PUT /contratos/omie/:codigo/plano` `{ plano_id }` → diz à mão qual
+  preventiva o contrato paga; `plano_id: null` = "não é de preventiva". 400 sem
+  o campo; 404 se o contrato ou a preventiva não existe; 409 se a preventiva é
+  de outro prédio ou o contrato não tem prédio.
+- `DELETE /contratos/omie/:codigo/plano` → volta ao automático (a preventiva
+  ativa do prédio, se houver uma só).
+
+**Lote do faturamento** (`GET /agenda/faturamento/lote`, desde 27/11/2026): cada
+item traz `avisos` (`[{ tipo, texto }]`, tipos `dobro`, `sem_preventiva`,
+`escolher`, `sem_predio`) e `plano_id`/`plano_titulo`/`plano_ligacao`; o
+resumo traz `com_aviso` e `preventivas_sem_contrato`; a resposta traz
+`preventivas_sem_contrato` (`[{ plano_id, titulo, condominio_id,
+condominio_nome }]`). Aviso não muda o `estado` de ninguém.
+
+**O que a preventiva cobre** (migration 110): `GET
+/planos-manutencao/sistemas` (qualquer usuário logado) → `{ sistemas: [{
+chave, rotulo }] }`, a lista fixa na ordem de leitura. `POST`/`PATCH
+/planos-manutencao` aceitam `sistemas` (lista de chaves; desconhecida = 400;
+gravada na ordem da lista e sem repetir; PATCH sem o campo não mexe).
+`GET /planos-manutencao` traz `sistemas`; `/meu-roteiro` e `GET
+/operador/preventivas` trazem também `sistemas_rotulos` (o texto pronto).
 
 **Cobrança** (`/admin/cobranca`, **só admin** (`masterAdminOnly`), migration
 099 — os títulos em atraso **das notas que o sistema emitiu**; nada grava no
 Omie; [omie-integracao.md](modulos/omie-integracao.md#3-contas-a-receber-quem-pagou-quem-atrasou)):
-- `GET /admin/cobranca` → `{ titulos, sincronizacao, hoje }`. Cada título:
+- `GET /admin/cobranca` → `{ titulos, sincronizacao, hoje }`. Com `?avencer=1`
+  (30/11/2026, Financeiro → A receber) junta os títulos **a vencer**
+  (`omie_receber_avencer`); cada título traz `situacao` (`atrasado`｜`avencer`)
+  e, no a vencer, `dias` ≤ 0. Boleto e "marcar como pago" valem para os dois.
+  Cada título:
   `omie_codigo`, `origem` (`orcamento`｜`contrato`), `orcamento_id`, `contrato`
   `{ omie_codigo, numero, competencia }`, `documento`, `parcela`,
   `numero_nf`, `valor`, `emissao`, `vencimento`, `dias` (de atraso, no relógio
@@ -301,6 +349,22 @@ Omie; [omie-integracao.md](modulos/omie-integracao.md#3-contas-a-receber-quem-pa
   telefone2, contato }`, `condominio` `{ id, nome, telefone, responsavel }`
   (o do orçamento; no contrato, elo à mão ou CNPJ único) e `pago` (a marca à
   mão, ou null). Só lê o banco.
+- `GET /admin/financeiro/resumo?competencia=AAAA-MM` (30/11/2026, só admin) →
+  `{ competencia, notas_contrato: [...], receber: { hoje, vencido: { n, valor,
+  dias_max }, avencer_30: { n, valor }, proximos: [...] } }`. As notas de
+  contrato do mês vêm da cópia do Omie (`omie_contrato_notas`), com
+  `numero`, `emitida_em`, `valor`, `cancelada`, `contrato_numero`,
+  `cliente_nome`, `condominio_id/nome` e `pelo_sistema` (saiu pelo lote).
+  Os números do A receber contam só os títulos do sistema, menos os marcados
+  como pagos. Só lê o banco (`src/services/financeiro.service.js`); 400 com
+  competência inválida.
+- `GET /admin/financeiro/notas-contrato/:omie_nfse/link` (30/11/2026, só admin)
+  → `{ link }` da NFS-e de contrato: a OS de origem da nota
+  (`omie_contrato_notas.omie_os`) vai ao `StatusOS` do Omie (só leitura) e o
+  `cUrlNfse` fica guardado 6 h em memória. 404 se a nota não existe ou a cópia
+  não tem a OS; 502 se o Omie não responder. No resumo do mês, cada nota de
+  contrato traz `tem_link` e, se saiu pelo lote, `titulo` `{ vencimento,
+  valor, status, nosso_numero }`.
 - `POST /admin/cobranca/atualizar` → refaz a sincronização inteira do Omie
   (a mesma do "Atualizar do Omie" dos contratos, só leitura lá; intervalo
   mínimo de 2 min → `{ pulado: true }`); 502 se o Omie não responder.
@@ -371,24 +435,33 @@ novo**, migration 102; [cobranca-avisos.md](modulos/cobranca-avisos.md)):
 
 ---
 
-## Agenda (`/agenda`) — gestão
+## Agenda (`/agenda`) — gestão, e o operador só nas visitas
 
-Ver [agenda.md](modulos/agenda.md). `authRequired` + `gestaoOnly` em tudo;
-faturamento só `masterAdminOnly`.
+Ver [agenda.md](modulos/agenda.md). `authRequired` + gestão (`admin`,
+`gerente`) em tudo; faturamento só `masterAdminOnly`. **Desde 27/11/2026 o
+`operador` também entra**, mas a rota só lhe mostra e deixa mexer em visita
+ligada a chamado (`chamado_id`) e retorno de O.S.: reunião, pagamento,
+contrato, preventivas e Omie não vêm, e mexer num compromisso sem chamado dá
+404 (403 ao tentar tirar o chamado da visita ou criar outra coisa).
 
 | Método | Rota | O quê |
 |---|---|---|
-| GET | `/agenda?de=&ate=` | itens do período (até 100 dias): compromissos expandidos, retornos de O.S., contratos terminando, preventivas, faturamento Omie (admin) |
-| POST | `/agenda/compromissos` | cria; `pagamento`/`financeiro` só admin |
-| PATCH | `/agenda/compromissos/:id` | edita |
+| GET | `/agenda?de=&ate=` | itens do período (até 100 dias): compromissos expandidos (com as exceções da série), retornos de O.S., contratos terminando, preventivas, faturamento Omie (admin). Cada item traz `concluido` (+ `concluido_em`, `concluido_por_nome`); a vez do compromisso traz `ocorrencia` (o início original, chave da exceção) e `excecao`; a visita de chamado com O.S. finalizada no mesmo dia vem `concluido_auto` com `concluido_os` |
+| POST | `/agenda/compromissos` | cria; `pagamento`/`financeiro` só admin; operador só `tipo: "visita"` com `chamado_id` |
+| PATCH | `/agenda/compromissos/:id` | edita a série toda ("todas"). Se o início anda, as exceções andam junto (não repete, semanal, ou só a hora) |
 | DELETE | `/agenda/compromissos/:id` | marca apagado |
+| POST | `/agenda/compromissos/:id/ocorrencia` | "só esta" (migration 111). `{ ocorrencia, concluido?, cancelada?, inicio?, fim?, titulo?, descricao?, responsavel_id? }`. É também o "feito" de qualquer compromisso. 400 se `ocorrencia` não é uma das vezes da série |
+| POST | `/agenda/compromissos/:id/dividir` | "esta e as próximas". `{ ocorrencia, apagar?, ...campos do PATCH }`: a série velha termina na véspera e nasce outra a partir desta vez, levando as exceções daqui em diante; com `apagar` só corta. Na primeira vez, é o mesmo que o PATCH/DELETE |
+| POST | `/agenda/feitos` | `{ fonte: "retorno"\|"contrato", ref_id, concluido }`: feito do retorno de O.S. e do contrato terminando. Operador só `retorno` |
 | GET | `/agenda/faturamento?competencia=AAAA-MM` | retrato do faturamento dos contratos do Omie |
 | POST | `/agenda/faturamento/atualizar` | copia de novo do Omie (intervalo mínimo 2 min) |
-| GET | `/agenda/faturamento/lote?competencia=AAAA-MM` | o lote do mês (migration 097): `itens` com `estado` (`entra`, `tirado`, `fora` + `motivo`/`motivo_tipo`, `enviando`, `faturado`, `erro`, `incerto`), `resumo`, `dia_proposto`, `dia_configurado`, `emissao_ligada`, `rodando` |
+| GET | `/agenda/faturamento/lote?competencia=AAAA-MM` | o lote do mês (migration 097): `itens` com `estado` (`entra`, `tirado`, `fora` + `motivo`/`motivo_tipo`, `enviando`, `faturado`, `erro`, `incerto`), `ocultos` (migration 112), `resumo`, `dia_proposto`, `dia_configurado`, `emissao_ligada`, `rodando` |
 | POST | `/agenda/faturamento/lote/tirar` | `{ competencia, omie_contrato, tirar }`: tira do lote (ou devolve); 409 se já foi enviado |
 | POST | `/agenda/faturamento/lote/confirmar` | ⚠️ **grava no Omie**. `{ competencia, contratos, valor_total }` → 202 e o envio segue (um `FaturarContrato` por vez; a tela acompanha pelo GET). 503 sem `OMIE_EMISSAO=1`; 409 se a lista ou o total não batem com o lote de agora, ou se já há lote rodando; 400 fora do mês corrente; 502 se o Omie não diz quem está pendente |
 | POST | `/agenda/faturamento/lote/boleto` | ⚠️ **grava no Omie**. `{ competencia, omie_contrato }`: gera o boleto do título que saiu sem boleto (antes pergunta ao Omie se já tem; se tem, só guarda: `ja_tinha`). 503 sem `OMIE_EMISSAO=1`; 409 se já tem boleto, foi pago/cancelado ou o pedido está em andamento; 502 recusa do Omie; 504 sem resposta |
 | POST | `/agenda/faturamento/lote/liberar` | `{ competencia, omie_contrato }`: o `incerto` sem nota volta ao lote |
+| POST | `/agenda/faturamento/lote/ocultar` | `{ omie_contrato, ocultar }` (migration 112): tira o contrato da lista do lote **só no sistema** (vai para `ocultos` no GET) ou devolve (`ocultar: false`). O Omie não muda |
+| POST | `/agenda/faturamento/lote/encerrar` | ⚠️ **grava no Omie** (migration 112). `{ competencia, omie_contrato }`: lê o contrato (`ConsultarContrato`) e devolve ele inteiro pelo `AlterarContrato` com `cCodSit: "99"`, sem os campos que o Omie calcula. A cópia local vira 99 e o contrato some do lote. Cada tentativa vai para `omie_contratos_alteracoes`. 503 sem `OMIE_EMISSAO=1`; 409 com lote rodando ou faturamento em andamento no mês; 502 recusa do Omie (nada muda aqui) → `{ ok, numero, ja_estava }` |
 
 ## Assinatura de contratos
 
@@ -416,16 +489,20 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 | GET/POST/PATCH/DELETE | `/admin/usuarios[/:id]` | GET adminOnly; escrita masterAdmin. **`senha` é opcional para `role='cliente'`** (25/08/2026): ele entra por código no e-mail, e nasce com hash de 32 bytes aleatórios. Para acesso interno a senha segue obrigatória |
 | POST | `/admin/usuarios/:id/reset-senha` | masterAdmin. **Não vale para cliente** — ele não tem senha; o botão some da lista |
 | GET/PATCH | `/admin/configuracoes` | masterAdmin (config dinâmica) |
+| GET · POST | `/admin/demo` · `/admin/demo/cenario` | masterAdmin — estado e cenário (Normal/Baixo/Sem água) do [condomínio de demonstração](modulos/condominio-demonstracao.md) |
 | GET | `/admin/integracoes/status` | masterAdmin (OpenAI/WhatsApp/Resend configurados?) |
 | POST | `/admin/jobs/{leituras-cleanup,alertas-cleanup,conversas-cleanup}/run` | masterAdmin |
 | GET/PATCH | `/admin/sla[/:prioridade]` | masterAdmin |
 | ... | `/admin/orcamentos*` e `/admin/orcamentos/avulsos*` | adminOnly (CRUD + PDF) |
 | GET | `/admin/orcamentos?status=&condominio_id=&data_ini=&data_fim=&limit=&offset=` | gestaoOnly — os **pedidos** dos técnicos (O.S. com `orcamento_necessario`, com ou sem orçamento) + os pedidos da bancada. **Paginada** (20/11/2026): são duas consultas e cada uma pagina com o mesmo `limit` (1–500, padrão 200) e `offset`; os totais saem em **`X-Total-Count-OS`** e **`X-Total-Count-Bancada`** (somados em `X-Total-Count`). Quem quer tudo segue até `offset` ≥ o maior dos dois. Sem parâmetro responde como antes |
 | DELETE | `/admin/orcamentos/:os_id` | gestaoOnly — apaga o **PEDIDO** do técnico, não só o documento: desliga `ordens_servico.orcamento_necessario` **e** apaga o orçamento com aquele `os_id` (itens vão por CASCADE), numa statement só. É o que tira a linha da aba — o `DELETE /orcamentos/avulsos/:id` apaga o documento e a linha **volta** no próximo carregamento, porque quem a sustenta é a flag. ⚠️ **Não alcança o avulso sem `os_id`** (o enviado por fora fica intacto). A `orcamento_observacoes` do técnico é preservada. O.S. inexistente → 404. Ver [`changelog.md`](changelog.md) 03/09 |
+| POST | `/admin/orcamentos/:os_id/aprofundar` | gestaoOnly — manda o pedido do técnico ao **operador** para aprofundar (116). Body `{ motivo }` (5–500). Só O.S. com `orcamento_necessario` (senão `400`). Grava `orcamento_revisao_pedida_em/motivo/pedida_por`; mandar de novo reabre com o motivo novo e mantém a resposta anterior. `GET /admin/orcamentos` traz `orcamento_revisao_*` e `orcamento_revisao_feita_por_nome`; `GET /admin/orcamentos/avulsos` e o `PATCH` do avulso trazem `os_orcamento_revisao_resposta`/`os_orcamento_revisao_pedida_em` da O.S. de origem |
+| DELETE | `/admin/orcamentos/:os_id/aprofundar` | gestaoOnly — desiste: limpa o pedido aberto (a resposta já dada fica) |
 | GET | `/admin/orcamentos/avulsos?limit=&offset=` | gestaoOnly — lista de **todos** os orçamentos, **paginada** (20/11/2026): `limit` 1–500 (padrão 300, o corte de antes), `offset` ≥ 0, mais novo primeiro (desempate por id); total no header **`X-Total-Count`**. Sem parâmetro responde como antes. Devolve **as duas** formas do total: `valor` (coluna crua; `null` = somar os itens) e `valor_total` (`COALESCE(valor, soma dos itens, 0)`). O modal do admin edita `valor`, então **tirar essa coluna do SELECT faz o campo do total manual abrir vazio e o próximo `PATCH` apagar o valor no banco** — ver [`changelog.md`](changelog.md) 24/08 |
 | — | orçamento que vence (migration 103) | `GET /admin/orcamentos/avulsos` traz também `arquivado_em` (o enviado vencido sem resposta que o job arquivou; o status continua `enviado`) e `lembrete_em` (quando saiu o último lembrete ao cliente). `PATCH /admin/orcamentos/avulsos/:id` e `PATCH /admin/orcamentos/:os_id` (`salvar`) com `valido_ate` hoje/futuro ou vazio **desarquivam**; o reenvio (`enviar-email`) desarquiva só com a validade em dia. Ver [orcamentos-vencimento.md](modulos/orcamentos-vencimento.md) |
 | POST | `/admin/orcamentos/avulsos/:id/resposta-vista` | marca que alguem do escritorio ABRIU a resposta do cliente. ⚠️ **Nao apaga mais o aviso** (078) — quem apaga e a baixa abaixo. Idempotente: nao reescreve a data da primeira vez |
 | POST | `/admin/orcamentos/avulsos/:id/resposta-baixa` | da baixa na resposta do cliente — e **isto** que tira a pendencia da aba. Body `{ desfazer?: true }` reabre. Idempotente: um segundo clique nao reescreve a data nem troca o autor. Devolve `{ resposta_tratada_em, resposta_tratada_por_nome }`. Sem `respondido_em` na linha, nao grava nada; id inexistente → 404 |
+| POST | `/admin/orcamentos/avulsos/:id/cobrado-fora` | "Já cobrado pelo Omie" (migration 117): tira o aprovado da fila de sem nota sem criar nota. Body `{ marcar: false }` desfaz. Só marca aprovado sem `nota_status` (nem erro) → senão 409; já marcado devolve `ja_estava: true`. Devolve `{ cobrado_fora_em, cobrado_fora_por_nome }`. Inexistente → 404 |
 | GET | `/admin/orcamentos/avulsos/:id/nota` | gestaoOnly — **prévia da nota, sem chamar o Omie**: `linhas` (com `natureza` gravada e `natureza_sugerida`; nas peças, `produto` escolhido e `sugestoes` do catálogo, com `lembrado: true` no da última vez), `itens` exatamente como iriam para a nota (rateados; na DANFE com `codigo_produto`, `ncm` e `cfop`), `total`, `tipo` (`nfse`/`nfe`), `servico_embutido`, `bloqueio` (frase ou null), `cliente`, `emissao_ligada`, `catalogo` (`total`, `atualizado_em`, `sincronizando`), `nota` (estado atual). Catálogo com mais de 24 h se atualiza em segundo plano. Ver [modulos/nota-fiscal.md](modulos/nota-fiscal.md) |
 | POST | `/admin/orcamentos/avulsos/:id/nota/previa` | gestaoOnly — a mesma prévia, com o que está marcado no modal e ainda não foi gravado: body `{ naturezas, produtos: { [linha_id]: codigo_produto }, pagamento: { parcelas, vencimentos? } }`. **Não grava nada** (POST só por levar corpo). A página da nota (23/11/2026) não usa esta rota; o `GET` devolve também `orcamento`, `destinatario`, `rascunho`, `info_adicional_padrao`, `impostos` (a simulação válida) e `impostos_vencidos`. Desde 23/11/2026 manda-se só `{ pagamento }` (peça/serviço e produto são gravados no orçamento). A prévia devolve `bloqueio_pendencia` (true quando o `bloqueio` é peça sem produto ou produto inativo, que o modal mostra como pendência do orçamento) e `pagamento` (`parcelas`, `do_orcamento` lido do texto, `forma_pagamento`, `lista` com `vencimento` AAAA-MM-DD, `valor`, `percentual`) |
 | POST | `/admin/orcamentos/avulsos/:id/nota/emitir` | gestaoOnly — body `{ naturezas: { [linha_id]: "servico"｜"peca" }, produtos: { [linha_id]: codigo_produto }, pagamento: { parcelas: 1..12, vencimentos?: ["AAAA-MM-DD"] }, emails?: "a@x, b@y", info_adicional?: "texto" }` (`info_adicional` vai nas informações complementares da nota, `cDadosAdicNF`/`dados_adicionais_nf`; sem ela, a do rascunho; sem rascunho, "Orçamento OR-…". Antes de emitir, a rota grava cobrança, e-mails e informações no rascunho, migration 104) (os destinatários da nota, migration 102: vão no bloco `Email` da O.S. / `utilizar_emails` do pedido e ficam em `orcamentos.nota_emails`; inválido = 400; sem o campo, a lista da prévia, que traz `emails { lista, fonte, numero, data }`); naturezas e produtos, opcionais (o modal não manda desde 23/11/2026: a emissão lê o gravado no orçamento), gravados antes de tudo quando vêm, o pagamento só vai na emissão (2+ parcelas = código `999` com a lista; vencimento no passado ou fora de ordem = 409) (422 se o produto não estiver no catálogo). 422 se alguma linha cobrável ficar sem natureza; 409 com o `bloqueio` (peça sem produto, fora de SP, OS/pedido de tentativa anterior do outro tipo, já emitida, não aprovado, tipo limpeza/dedetização…) ou emissão em andamento; **503 sem `OMIE_EMISSAO=1`** (kill-switch: o Omie não tem ambiente de teste). Cliente (cache → CNPJ → `UpsertCliente`); só serviço: OS `ORC-<id>` + `FaturarOS`; com peça: pedido de venda `ORC-<id>` (acha antes de criar) + `FaturarPedidoVenda`, e a escolha de produto vai para `omie_produto_vinculos`. Devolve o estado da nota |
@@ -435,7 +512,7 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 | PATCH | `/admin/orcamentos/avulsos/fotos/:fotoId` | gestaoOnly — `{ legenda }`; devolve a lista |
 | DELETE | `/admin/orcamentos/avulsos/fotos/:fotoId` | gestaoOnly — tira do orçamento (a foto da O.S. fica); devolve a lista |
 | GET | `/admin/orcamentos/fotos/:chave/imagem` | **pública** (o `<img>` não manda token), como a imagem da O.S.; chave aleatória de 32 hex |
-| PUT | `/admin/orcamentos/avulsos/:id/nota/rascunho` | gestaoOnly — salva o rascunho da nota (migration 104): body com qualquer um de `{ pagamento, emails, info_adicional }`, por merge em `orcamentos.nota_rascunho`. Devolve `{ salvo_em, salvo_por_nome }`. 409 se a nota já foi pedida ao Omie |
+| PUT | `/admin/orcamentos/avulsos/:id/nota/rascunho` | gestaoOnly — salva o rascunho da nota (migration 104): body com qualquer um de `{ pagamento, emails, info_adicional, itens }`, por merge em `orcamentos.nota_rascunho`. Devolve `{ salvo_em, salvo_por_nome }`. 409 se a nota já foi pedida ao Omie. `itens` (30/11/2026): lista `{ descricao, ficha_tecnica, quantidade, valor_unitario }` na ordem dos itens da prévia (DANFE: só quantidade e unitário) — edita só a nota; `null` volta a seguir o orçamento; tamanho diferente do da prévia é 409, valor inválido é 400. A prévia (`GET /nota`) devolve `itens_editados` (`ativo`/`velho`/null) e `total_do_orcamento` |
 | DELETE | `/admin/orcamentos/avulsos/:id/nota/rascunho` | gestaoOnly — descarta o rascunho (cobrança, e-mails e informações voltam ao padrão) e devolve a prévia. 409 depois de pedida |
 | POST | `/admin/orcamentos/avulsos/:id/nota/impostos` | gestaoOnly — impostos antes de emitir. DANFE: `SimularImpostos` do Omie (só leitura), guardado em `nota_rascunho.impostos` com a assinatura dos itens; mesma assinatura = devolve o guardado sem chamar o Omie; 429 se pedida de novo em menos de 65 s; 409 se alguma peça está sem produto ou o cliente não está no Omie fora de São Paulo. Devolve `{ tipo, assinatura, em, itens: [{ cfop, icms_cst, icms, icms_st, ipi, pis, pis_cst, cofins, cofins_cst, ibs, cbs, valor_total }], totais, simples_nacional }`. NFS-e: não chama o Omie (`{ tipo: "nfse", servico, iss_retido }`) |
 | POST | `/admin/orcamentos/avulsos/:id/nota/boletos` | gestaoOnly + painel novo — ⚠️ **grava no Omie** (`GerarBoleto`). Acha os títulos da nota (`ListarContasReceber`, casados por `nCodOS`/`nCodPedido`) e gera o boleto dos que não têm. 409 se a nota não está emitida ou se houve pedido há menos de 70 s; 503 sem `OMIE_EMISSAO=1`. Recusa numa parcela → `boleto_status: 'erro'` com o motivo (200) |
@@ -452,6 +529,18 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 | GET | `/admin/condominios/:id/orcamentos-pendentes` | adminOnly — os orçamentos **aprovados** daquele prédio que ainda esperam execução. Alimenta o bloco "Serviço já autorizado" do modal de novo chamado. ⚠️ **"Pendente" aqui é a chave `livre` de `execucao()`**, não o `status`: com chamado aberto o serviço está andando, com chamado fechado já foi feito — oferecer os dois convidaria a abrir um segundo chamado para o mesmo serviço. **Chamado cancelado volta a ser pendente** desde 10/09/2026: a condição era `NOT EXISTS` sobre `chamados`, e cancelado é um chamado que existe — o orçamento sumia do aviso justamente porque o serviço deixou de ser feito. **Serve as DUAS telas** (modal do admin e diálogo de novo chamado do operador): um endpoint só para o operador foi escrito e descartado no mesmo dia, porque as duas versões da regra já discordavam. **Sem valor**, mesma regra do `GET /operador/orcamentos` |
 | GET/POST/PATCH/DELETE | `/admin/whatsapp/contatos[/:id]` | adminOnly (pré-cadastro) |
 
+**Nota sem orçamento (migration 113):** `POST /admin/orcamentos/avulsos` aceita
+`origem: "nota"` → cria `NT-…` já `aprovado`, `tipo: "pecas"`, sem condições
+comerciais (outra `origem` é 400). As rotas `/cliente/orcamentos*` nunca
+devolvem `origem = 'nota'` (lista, detalhe, PDF e resposta dão 404).
+**Desde 02/12/2026 a nota só nasce inteira:** o corpo exige `condominio_id` e
+`linhas: [{ natureza: "servico"|"peca", descricao, quantidade (inteiro > 0),
+valor_unitario (> 0), omie_produto_codigo? }]` (1 a 60), gravados numa
+transação; sem prédio, sem item, item incompleto ou prédio inexistente → 400,
+produto fora do catálogo/inativo → 422, e nada é criado. Devolve o registro com
+`valor_total`. `DELETE /admin/orcamentos/avulsos/:id` (o "Descartar" do
+rascunho) recusa com 409 o registro cuja nota está `emitida` ou `processando`.
+
 ⚠️ **`GET /admin/orcamentos` e `GET /admin/orcamentos/avulsos` devolvem DOIS
 nomes de condomínio** (02/09/2026): `condominio_nome` é o **nome de exibição**
 — `COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome)`, o mesmo que
@@ -465,7 +554,7 @@ com o fantasia. Ver [`modulos/painel-admin.md`](modulos/painel-admin.md).
 
 ## Cliente / síndico (`/cliente`) — role `cliente`
 
-| GET | `/cliente/status` | reservatórios do próprio condomínio |
+| GET | `/cliente/status` | reservatórios do próprio condomínio; cada um traz `ritmo` (tendência da última hora + `autonomia_min`/`cheia_em_min`, ou `null`) |
 | GET | `/cliente/historico` | série temporal agregada |
 | POST | `/cliente/trocar-senha` | |
 | GET | `/cliente/chamados` · `/chamados/:id` | chamados do condomínio |
@@ -499,7 +588,7 @@ pendências em [painel-operador.md](modulos/painel-operador.md).
 
 | Método | Rota | Acesso / observação |
 |---|---|---|
-| GET | `/operador/fila` | adminOnly — **uma request monta a tela inteira**: chamados abertos (`aberto`, `em_atendimento`) com o SLA já resolvido, os reservatórios do condomínio de cada um e a equipe com posição atual. Desde 20/11/2026 cada item traz `escritorio` e `pede_escritorio` (`{ motivo, em, por }` ou `null`), e a resposta traz `agenda_hoje` (compromissos de hoje que não são `so_admin` e retornos de O.S.; `null` se a leitura falhou) |
+| GET | `/operador/fila` | adminOnly — **uma request monta a tela inteira**: chamados abertos (`aberto`, `em_atendimento`) com o SLA já resolvido, os reservatórios do condomínio de cada um e a equipe com posição atual. Desde 20/11/2026 cada item traz `escritorio` e `pede_escritorio` (`{ motivo, em, por }` ou `null`), e a resposta traz `agenda_hoje` (compromissos de hoje que não são `so_admin` e retornos de O.S.; `null` se a leitura falhou). Desde 27/11/2026 cada item traz `visita` (`{ inicio, dia_inteiro }` da próxima visita marcada de hoje em diante, ou `null`) e cada técnico traz `usuario_id`. Desde 30/11/2026 traz `orcamentos_aprofundar` (quantos pedidos de técnico o escritório mandou para o operador aprofundar; `null` se a contagem falhou) — é o número no link "Aprovados" da barra |
 | GET | `/operador/tecnicos` | adminOnly — a equipe que pode receber um chamado (id, nome, `disponivel`, `abertos`, GPS dos últimos 30 min). É a lista do seletor **Técnico** dos diálogos de abrir chamado |
 | GET | `/operador/prazos` | adminOnly — os prazos de `sla_definicoes` + as faixas de nível e a janela do sensor mudo. É o que a **Ajuda** das duas telas mostra |
 | GET | `/operador/preventivas?mes=YYYY-MM` | adminOnly — os planos de manutenção que vencem no mês (mais os **vencidos de meses anteriores**, com `atrasada`), cada um com `estado` (`a_fazer`/`escalada`/`em_campo`/`feita`), o responsável e a origem dele (`escala` ou `zona`), e a equipe para o diálogo de despacho. Desde 10/09/2026 traz também `baixa_manual_em`/`baixa_manual_por_nome` (a baixa dada à mão, migration 085) e `exec_os_id`/`exec_os_numero`/`exec_os_finalizada_em` — **a O.S. que executou a preventiva**, achada pelo chamado do plano que fechou. ⚠️ Não confundir com `baixa_os_id`/`baixa_os_numero`, que são a O.S. de OUTRO chamado que deu a baixa de carona (084): quando existem as duas, quem a placa mostra é a que executou. O `LEFT JOIN LATERAL` da O.S. depende do chamado fechado e tem de vir depois dele. Sem `mes`, o mês corrente. ⚠️ Lista **planos, não chamados**: o chamado P4 só nasce quando o serviço começa, e a tela precisa mostrar o que FALTA |
@@ -507,6 +596,9 @@ pendências em [painel-operador.md](modulos/painel-operador.md).
 | POST | `/operador/preventivas/:id/feita` | adminOnly — a visita **já aconteceu**: dá baixa à mão na preventiva do mês. Body `{ mes? }`. Rola o ciclo do plano (`ultima_em`, `proxima_em`), cancela o chamado P4 órfão do mês se houver, e grava a baixa com quem marcou. **409 quando a preventiva está em campo** (chamado aberto com técnico): ali quem fecha é a O.S. Migration 085 |
 | DELETE | `/operador/preventivas/:id/feita?mes=YYYY-MM` | adminOnly — desfaz a baixa: devolve as datas anteriores do plano e reabre o chamado que a marcação cancelou (só se ele continuar cancelado) |
 | GET | `/operador/orcamentos` | adminOnly — os orçamentos **aprovados**, por prédio, para a tela `/operador/painel/orcamentos`. Traz `chamado_id`/`chamado_status` do chamado que executa cada um (079) e, desde 03/09/2026, `exec_os_id`/`exec_os_numero`/`exec_os_finalizada_em` — **a O.S. daquele chamado**, que é o que de fato aconteceu no prédio. ⚠️ **Não confundir com `os_id`/`os_numero`**, que são a O.S. de ORIGEM (aquela em que o técnico pediu o orçamento). O segundo `LEFT JOIN LATERAL` depende do primeiro e tem de vir depois dele |
+| GET | `/operador/orcamentos/solicitados` | adminOnly — a aba **Solicitados** (116): `{ aprofundar[], pedidos[] }`. `aprofundar` = pedidos de técnico que o admin mandou ao operador (O.S. com `orcamento_revisao_pedida_em`), com o texto do técnico, o que o admin quer saber e a resposta anterior. `pedidos` = orçamentos com `origem = 'operador'` em rascunho/enviado, ou decididos nos últimos 30 dias. **Sem valor**, como o `GET /operador/orcamentos` |
+| POST | `/operador/orcamentos/pedir` | adminOnly — o operador pede orçamento ao escritório. Body `{ condominio_id, texto }` (texto 10–4000). Cria rascunho `origem = 'operador'`, numerado OR-…, com o texto na `constatacao` e `criado_por` = quem está logado. `201` com `{ id, numero }` |
+| PUT | `/operador/orcamentos/aprofundar/:os_id` | adminOnly — o operador devolve o que apurou. Body `{ resposta }` (10–4000). Grava em `orcamento_revisao_resposta` (o texto do técnico não muda) e fecha a pendência. **`409` quando não há pedido aberto** (o admin cancelou, ou já foi respondido) |
 | POST | `/operador/orcamentos/:id/executado` | adminOnly — marca o orçamento como **já feito** (sem chamado). Migration 080 |
 | DELETE | `/operador/orcamentos/:id/executado` | adminOnly — desfaz a marcação |
 | POST | `/operador/orcamentos/:id/chamado` | adminOnly — abre o chamado que EXECUTA um orçamento aprovado, já vinculado (`chamados.orcamento_id`) |

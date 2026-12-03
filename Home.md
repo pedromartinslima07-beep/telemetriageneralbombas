@@ -66,6 +66,7 @@ Como cada coisa funciona ponta a ponta. Índice em [`modulos/README.md`](docs/mo
 - [`orcamentos-vencimento.md`](docs/modulos/orcamentos-vencimento.md) — o orçamento enviado que vence sem resposta é arquivado sozinho, lembrete ao cliente 5 dias antes, e apagado (com cópia na lixeira) depois do prazo `#fluxo`
 - [`relatorios-dashboard.md`](docs/modulos/relatorios-dashboard.md) — o dashboard de Relatórios: o período contra o anterior, as réguas de cada número `#fluxo`
 - [`painel-novo.md`](docs/modulos/painel-novo.md) — o painel novo e a emissão pelo Omie só para os e-mails da `PAINEL_NOVO`; os outros logins veem a cópia congelada do admin de antes `#fluxo`
+- [`condominio-demonstracao.md`](docs/modulos/condominio-demonstracao.md) — prédio de mentira para reunião com síndico, alimentado pelo próprio servidor e ignorado pelo offline `#fluxo`
 - [`painel-operador.md`](docs/modulos/painel-operador.md) — painel do turno: a fila ordenada pelo SLA que estoura primeiro, com a evidência dentro do item `#fluxo`
 
 ## ⚙️ Convenções

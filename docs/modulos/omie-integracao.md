@@ -109,8 +109,12 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
 > **Feito, sem faturar nada de verdade ainda.** No dia proposto (o dia
 > configurado em `omie.faturamento_dia`, padrão 1, ou o próximo dia útil) a
 > Agenda mostra "Conferir e faturar os contratos". O painel do mês virou o
-> **lote** (`admin-faturamento-lote.js`, aberto por `_agAbrirFaturamento`, o
-> mesmo da Agenda, do Financeiro e do Hoje): quem entra (com a conta, o valor
+> **lote** (`admin-faturamento-lote.js`). ⚠️ **Desde 30/11/2026 é página, não
+> janela:** mora em **Financeiro → Faturar** (`#/financeiro/faturar/contratos`),
+> com o total, os bancos e o "Faturar N" num rodapé grudado; a Agenda
+> (`_agAbrirFaturamento`) e a Visão geral do Financeiro levam até lá
+> ([redesenho-admin.md](redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026)).
+> O que mostra: quem entra (com a conta, o valor
 > e a caixa "vai agora"), quem já tem nota pela tela do Omie, quem ficou de
 > fora e por quê (vigência acabada, conta fora do Sicredi/Bradesco, contrato
 > não ativo, valor zerado), os tirados (com "Devolver"), o envio sem resposta
@@ -126,8 +130,12 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
 > pendente no mês (`ObterContratos cEtapa 20`) e só esses vão; a lista e o
 > total têm de bater com o que a tela mostrou; um lote por vez; queda sem
 > resposta vira `incerto` e não vai de novo sozinha. A sincronização de hora
-> em hora devolve a nota (pela OS) e o título com o boleto (pela nota) ao
-> item, e resolve o incerto quando a nota aparece. Exige **`OMIE_EMISSAO=1`**
+> em hora devolve a nota (pelo **contrato e mês**, só quando ela já tem
+> número) e o título com o boleto (pela nota) ao item, e resolve o incerto
+> quando a nota aparece. ⚠️ **Não pela OS** (corrigido no 1º lote real,
+> 02/12/2026): o `nCodOS` que o `FaturarContrato` devolve não é a OS da nota
+> (o `ConsultarOS` responde "OS não cadastrada"); ao ligar, o item troca para
+> a OS da nota, que é a que o título traz e a cobrança usa. Exige **`OMIE_EMISSAO=1`**
 > no servidor; sem ela o painel monta o lote e avisa que confirmar não envia.
 >
 > **Testado:** `scripts/testes/omie-lote.test.js` 36/36, com o Omie simulado
@@ -156,6 +164,116 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
 > simulado (`omie-lote.test.js` 48/48) e na tela; **nunca chamado de
 > verdade**.
 
+### 2b. A preventiva de cada contrato e os avisos do lote ✅ no código (27/11/2026, migrations 109 e 110)
+
+**O que motivou** (levantamento de 27/11/2026, só leitura no Omie, cruzando com
+a planilha "NF PREV NOVEMBRO" do Dropbox):
+
+- O contrato **RPS** (2026/00020) substituiu o do **Bradesco JF** (2024/00099),
+  ninguém encerrou o antigo, e **as duas notas de outubro saíram** (NF 4425 e
+  4431, R$ 597,50 cada). O lote do sistema teria proposto as duas de novo.
+- **77 dos 83 itens** de contrato ativo dizem "CONSERTO" ou "Serviços
+  prestados". O que a visita cobre está no campo "dados adicionais da NF" da
+  O.S. que o Omie gera a cada faturamento (`ConsultarOS` →
+  `InformacoesAdicionais.cDadosAdicNF`); o `cDadosAdicNF` do contrato vem vazio
+  e `ConsultarNFSe` não existe na API.
+- Mais de um contrato no mesmo prédio quase sempre é **setor** (Bem Moema
+  residencial, comercial e studios; Maison; Edge), não serviço diferente. Serviço
+  diferente de verdade: **Air Club** (bombas 980 + reservatórios e ralos 990) e
+  **Atua** (bombas 1.000 + caixa coletora 1.600).
+- Há prédio **sem bomba nenhuma** no contrato: Malbec (exaustão da
+  churrasqueira e pressurização de escadas), Parkway (exaustão da piscina),
+  Habita Sustentável (fotovoltaico), Praça das Águas (trocador de calor).
+- ⚠️ "Ativo" é **situação 10 E vigência em curso**: Iconyc e Praça 144 seguem
+  na situação 10 com a vigência vencida em 2025 (não são mais clientes), e o
+  Habitat Bradesco começa em 09/11/2026.
+
+**Qual preventiva o contrato paga** (`plano_contratos_omie`, migration 109),
+resolvido em `omie-contratos.service.js` (`_resolverPlanos`), nesta ordem: a
+escolha à mão; senão, a preventiva ativa do prédio quando ele tem **uma só**;
+senão, nada, com o motivo (`escolher`, `sem-plano`, `sem-predio`). Em
+**Contratos**, o painel do contrato tem o bloco **Preventiva** com
+"Automático", as preventivas ativas do prédio e "Não é de preventiva"; a visão
+**Sem preventiva** lista o contrato em vigor sem preventiva resolvida.
+
+**Os avisos do lote** (`_avisar` em `omie-lote.service.js`):
+
+| Aviso | Quando |
+|---|---|
+| `dobro` (vermelho) | outro contrato paga a **mesma preventiva** (ou o mesmo prédio, sem preventiva resolvida) com o **mesmo valor** e também é cobrado no mês ou já tem nota. O valor igual separa isso dos setores |
+| `sem_preventiva` | cobra prédio sem preventiva ativa (ou a escolhida foi desativada) |
+| `escolher` | o prédio tem mais de uma preventiva ativa e ninguém disse qual |
+| `sem_predio` | o contrato não está ligado a prédio |
+
+⚠️ **Aviso não trava.** O sistema nunca decide quem é faturado (decisão de
+20/11): o contrato com aviso continua marcado no lote. O aviso aparece na
+linha, no topo ("N contratos do lote com aviso") e na confirmação ("N dos
+marcados têm aviso"). Escolher à mão preventivas diferentes para dois
+contratos do mesmo prédio desliga o `dobro`.
+
+**O outro lado:** a seção **Preventivas sem contrato no Omie** lista a
+preventiva ativa que nenhum contrato em vigor no mês paga (o técnico vai e
+ninguém cobra). O prédio que só espera a escolha não entra aqui, para o mesmo
+problema não aparecer duas vezes.
+
+**A lista do mês no lugar da planilha:** "Baixar a lista do mês", no rodapé do
+lote, gera o CSV (`;`, vírgula decimal, BOM para o Excel): prédio, cliente no
+Omie, contrato, valor, o que houve no mês (faturado, nota pela tela do Omie, no
+lote, tirado, fora e o motivo), preventiva e avisos, mais as preventivas sem
+contrato.
+
+**O que a visita cobre** (`planos_manutencao.sistemas`, migration 110): lista
+fixa `SISTEMAS` em `preventivas.service.js`, servida por `GET
+/planos-manutencao/sistemas`. Caixas no formulário da preventiva (admin),
+linha "Cobre" no painel da preventiva e na exportação, o texto no lugar do
+título na tela de Preventivas do operador e embaixo do título no roteiro do app
+(`sistemas_rotulos` no `/meu-roteiro`; **só com APK novo**). Vazio = "não
+informado".
+
+**O primeiro preenchimento:** `node scripts/escopo-preventivas-omie.js [--prod]
+[--gravar]` lê a nota mais recente de cada contrato (60 dias) e a O.S. dela,
+traduz o texto para as chaves e, com `--gravar`, só grava em preventiva **vazia**.
+Avisa quando dois contratos caem na mesma preventiva (setores ou dois
+serviços?). O leitor reconheceu os 83 textos de out/nov de 2026 sem sobra.
+
+**Testado:** `scripts/testes/lote-avisos-preventiva.test.js` 28/28 (JF × RPS
+avisa dobro, inclusive com a nota do outro já emitida; setores não; o mesmo
+valor em outro prédio não; sem preventiva; escolher; escolha à mão apaga o
+aviso; preventiva sem contrato; 403/400/409; DELETE volta ao automático) e
+`plano-sistemas.test.js` 15/15 (rotas e o leitor do texto com os casos reais).
+Os testes de preventivas e do Omie que já existiam seguem passando. Na tela
+(banco de teste): o lote com os avisos e a seção nova, o bloco Preventiva do
+contrato gravando "Não é de preventiva" e voltando, o formulário com as 12
+caixas. ✅ **109 e 110 em produção (27/11/2026).** ✅ **Escopo gravado em
+produção** pelo script (72 preventivas; o Habitat Bradesco espera a primeira
+nota).
+
+⚠️ **Um prédio, uma preventiva** (regra do Pedro, 27/11/2026: "o técnico vai
+uma vez e faz tudo"). Prédio com dois contratos de serviço (Air Club, Atua) tem
+**uma** preventiva com o escopo somado; a escolha à mão em Contratos fica para
+o contrato que não é de preventiva ou para o prédio com duas preventivas por
+cadastro. ✅ **Aplicada em 27/11/2026** a For You Moema, Nex One Vila Nova e
+Edge, que tinham duas preventivas no mesmo endereço (setores cadastrados como
+prédios separados): ficaram a nº 3, a nº 9 e a nº 79, o contrato do outro setor
+foi ligado à mão ao prédio delas e as nº 2, 8 e 80 foram desativadas. Os
+cadastros dos setores e o histórico de chamados e O.S. ficaram como estavam.
+
+**A primeira passada em produção (27/11/2026)** mostrou, e o Pedro resolveu:
+
+- três preventivas ativas **sem contrato** (Ilha Maui, Bradesco Alphabuilding,
+  Terra Nostra IV): os contratos acabaram, as preventivas foram desativadas e
+  o chamado de novembro da Alphabuilding (#432, sem técnico) foi cancelado;
+- **Bem Moema** cadastrado duas vezes (#7 com a preventiva, #149 sem): é um
+  prédio só (mesmo endereço, filiais do mesmo CNPJ, as três linhas na
+  planilha). Os setores comercial e studios foram ligados à mão ao #7;
+- **Maison**: o #50 (Studio, Apinajés 185) e o #125 (Residencial, Apiacás 200)
+  são condomínios diferentes, com CNPJ, chamados e O.S. próprios, e a planilha
+  cobra os dois. O #125 ganhou a preventiva nº 91 (bombas + quadro, como diz a
+  nota do contrato 2025/00083).
+
+Com isso o lote de dezembro fica com **um aviso só** (JF × RPS, que some ao
+encerrar o 2024/00099 no Omie) e nenhuma preventiva sem contrato.
+
 - Já existe: "Faturar contratos no Omie: 77 de 81" na Agenda. Vira uma tela
   do mês: **quem foi faturado, quem não foi e por quê** (vigência vencida,
   contrato pausado, nota rejeitada), com o número da nota e o PDF.
@@ -182,10 +300,74 @@ como o de 18/11. O script fica pronto (só aceita chamadas `Listar`/`Pesquisar`/
   faturar antes ou depois da data proposta. Sem a confirmação, nada sai.
 - Notas por prédio na página dele (contrato e avulsas), com o link do PDF.
 
+### 2c. Resolver sem abrir o Omie: ocultar e encerrar ✅ no código (30/11/2026, migration 112)
+
+Pedido do Pedro olhando o Financeiro → Faturar: Iconyc (2024/00088 e 00072) e
+Praça 144 (2024/00080 e 00105) **não são mais clientes**, mas seguem com
+situação 10 no Omie (vigência vencida em 2025) e aparecem todo mês em "Fora
+do lote". *"Seria bom ter como resolver elas."*
+
+- **Ocultar** (só no sistema): o contrato sai da lista e vai para "Ocultos do
+  lote (N)", com "Mostrar de novo". O Omie não muda; também sai da conta do
+  retrato do mês. Rota `POST /agenda/faturamento/lote/ocultar`.
+- **Encerrar no Omie** (⚠️ grava lá; pede confirmação; exige `OMIE_EMISSAO=1`):
+  a API **não tem método de encerrar** (`servicos/contrato/` tem Incluir,
+  Alterar, Upsert, Consultar, Listar e ExcluirItem — doc lida em 30/11/2026).
+  A situação é o `cabecalho.cCodSit`: `00` em elaboração, `10` ativo, `90`
+  suspenso, `99` cancelado. A doc **não diz se o Alterar aceita só o campo
+  que muda** (o exemplo manda o contrato inteiro), então o sistema lê o
+  contrato (`ConsultarContrato`, conferido só leitura no 2024/00088 em
+  30/11) e devolve ele **igual**, só com `cCodSit: "99"` e sem o que o Omie
+  calcula (`infoCadastro`, `nValTotMes`, `valorTotal`/`valorDed` do item,
+  `valorISS`/`valorPIS`). Resposta com `cCodStatus` diferente de `"0"` ou
+  falha = nada muda aqui. Deu certo: a cópia local vira 99 na hora (a
+  sincronização seguinte confirma; se o Omie não tiver gravado, o contrato
+  volta a aparecer). Toda tentativa fica em `omie_contratos_alteracoes`.
+  Rota `POST /agenda/faturamento/lote/encerrar`.
+- Onde aparecem: "Fora do lote" (Ocultar + Encerrar), "Tirados", "Ocultos" e
+  a linha com aviso de **nota em dobro** (Encerrar, para o contrato que
+  sobra).
+- **Aviso de nota em dobro chega DESMARCADO** no lote: só vai se o Pedro
+  marcar. "Marcar todos" marca também.
+- **Aviso "primeira cobrança"** (30/11/2026, sem migration): contrato cuja
+  vigência começou **depois do dia de faturamento** do mês (Habitat Bradesco:
+  começou 09/11, fatura dia 1) costuma ter a primeira cobrança no mês
+  seguinte. Vira aviso e também chega desmarcado. `omie-lote.test.js` 62/62.
+- ⚠️ **Nunca chamado de verdade.** O primeiro "Encerrar no Omie" é real (o
+  Omie não tem ambiente de teste): fazer num dos quatro antigos e conferir no
+  Omie que a situação mudou e os itens ficaram iguais.
+- Testes: `omie-lote.test.js` 60/60 (Omie simulado: o payload vai inteiro com
+  99 e sem os calculados; recusa não muda nada e fica registrada; 503 sem
+  `OMIE_EMISSAO`; ocultar e devolver; 403 para gerente).
+
+**Bradesco Joaquim Floriano (Pedro, 30/11/2026):** o prédio **volta a ser
+cobrado direto** pelo contrato **2024/00099**, e não mais pelo RPS
+(2026/00020). Isso **inverte** a nota de 27/11 (que mandava encerrar o
+2024/00099). Em novembro o RPS já tem nota, então o 2024/00099 **não deve ir**
+neste mês (o aviso de dobro está certo). Para dezembro: encerrar o
+**2026/00020 (RPS)** — pela linha dele no lote, quando aparecer com o aviso
+de dobro, ou no Omie.
+
+✅ **Feito em 02/12/2026** — primeiro "Encerrar no Omie" de verdade: o RPS
+2026/00020 foi de 90 (suspenso) para 99 (encerrado); o Omie respondeu
+"Contrato de Serviço alterado com sucesso!", a consulta seguinte confirmou o
+99 e o contrato voltou idêntico fora a situação (itens, valor, vigência). O
+registro está em `omie_contratos_alteracoes`. ⚠️ O Omie recusa uma segunda
+consulta do mesmo contrato logo em seguida ("Consumo redundante", 1 minuto).
+O RPS ainda aparecia em "Fora do lote" porque tinha a marca "deixar para
+outro mês" em dezembro (contrato com item no mês não some); a marca foi
+desfeita. Dezembro: o 2024/00099 entra, e o "Fora do lote" ficou vazio.
+
+**Primeiro lote real (02/12/2026):** 78 contratos, R$ 58.175,16, todos
+"faturado" em ~2 min; o Omie gerou 78 notas com o mesmo total e zerou a lista
+de pendentes (`ObterContratos cEtapa 20`). A prefeitura devolve as notas aos
+poucos, primeiro como "F" sem número. A conciliação casava pela OS e não ligou
+nenhuma — ver o ⚠️ na seção do lote; corrigido no mesmo dia.
+
 ### 3. Contas a receber: quem pagou, quem atrasou
 
 > **A cobrança dos atrasados ✅ no código (23/11/2026, migration 099).**
-> Financeiro → **"Em atraso"** (só o admin, `#/financeiro/atraso`,
+> Financeiro → **"Em atraso"** (desde 30/11/2026 **A receber → Títulos**, `#/financeiro/receber/titulos`, que lista também os a vencer; o endereço antigo leva lá) (só o admin, `#/financeiro/atraso`,
 > `admin-cobranca.js` no molde de lista): os títulos vencidos **das notas que
 > o sistema emitiu**, com cliente, prédio, dias de atraso, valor, banco e
 > origem; no painel, telefone do Omie (WhatsApp quando é celular), e-mail,

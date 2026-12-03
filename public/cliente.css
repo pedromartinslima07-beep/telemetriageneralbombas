@@ -242,8 +242,32 @@ a { color: inherit; text-decoration: none; }
 /* ⚠️ `logo-topo.png`, não `login-logo.png`: o lockup completo traz
    "ENGENHARIA DA MANUTENÇÃO" embaixo, que a 40px vira borrão cinza. O
    lockup inteiro aparece uma vez só, grande, no rodapé. */
-.marca { margin-right: auto; display: flex; align-items: center; }
-.marca img { height: 40px; width: auto; }
+.marca { display: flex; align-items: center; flex-shrink: 0; }
+/* `<picture>` é inline e criaria um degrau de linha-base no flex da marca. */
+.marca picture { display: flex; }
+.marca img { height: 40px; width: auto; display: block; }
+
+/* ── O MENU FIXO (01/12/2026) ───────────────────────────────────────────
+   Mesma gramática da landing e do operador: navegação é TEXTO, com o
+   sublinhado âmbar que cresce da esquerda. A tela atual fica com o
+   sublinhado aceso (`aria-current`) em vez de sair do menu — o menu é o
+   mesmo nas duas telas, e é isso que deixa a pessoa clicar sem reler. */
+.barra-nav { display: flex; align-items: center; gap: clamp(18px, 2.4vw, 30px); margin-right: auto; }
+.barra-nav a {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  font-size: .95rem; font-weight: 600; color: var(--sobre-2); text-decoration: none;
+  padding: 8px 0; white-space: nowrap;
+  transition: color .2s var(--saida);
+}
+.barra-nav a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: var(--amarelo); transform: scaleX(0); transform-origin: left;
+  transition: transform .3s var(--saida);
+}
+.barra-nav a:hover, .barra-nav a[aria-current="page"] { color: #fff; }
+.barra-nav a:hover::after, .barra-nav a[aria-current="page"]::after,
+.barra-nav a:focus-visible::after { transform: scaleX(1); }
+.barra-nav a:focus-visible { outline: none; color: #fff; }
 
 .conta {
   display: inline-flex; align-items: center; gap: 9px;
@@ -274,20 +298,25 @@ a { color: inherit; text-decoration: none; }
    todo, dizendo nada. O `pintarSeloOrc` sempre esteve certo — ele só mostra o
    selo quando há orçamento aguardando; quem o mantinha na tela era o CSS. */
 .conta-selo[hidden] { display: none; }
-/* o selo não some no celular junto com o rótulo: ele É a informação */
-.conta-orc { position: relative; }
 .conta svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 
 /* Quem está logado. É TEXTO, não alvo: um botão que não leva a lugar nenhum
-   ensina a duvidar dos outros alvos da barra. Some no celular junto com os
-   rótulos — lá a barra é só ícone, e o nome do síndico não é o que ele
-   precisa ler no aparelho dele. */
+   ensina a duvidar dos outros alvos da barra. Desde 01/12/2026 são DUAS
+   linhas (nome e prédio) separadas do menu por um fio — numa linha só, na
+   mesma cor e tamanho dos links, o nome lia como mais um link. Some no
+   celular: lá o nome do síndico não é o que ele precisa ler. */
 .barra-eu {
-  font-size: .95rem; color: var(--sobre-2);
-  padding: 7px 2px; position: relative; top: 1px;
-  max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; flex-direction: column; justify-content: center; line-height: 1.25;
+  padding-left: 22px; border-left: 1px solid var(--fio); min-width: 0; max-width: 30ch;
 }
-.barra-eu:empty { display: none; }
+/* ⚠️ `display: flex` acima VENCE o atributo `hidden` — sem isto o fio
+   aparece sozinho enquanto o nome não chegou (e nos orçamentos sem sessão).
+   Mesma armadilha do `.conta-selo`. */
+.barra-eu[hidden], .conta-sair[hidden] { display: none; }
+.eu-nome, .eu-predio { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eu-nome { color: #fff; font-size: .9rem; font-weight: 600; }
+.eu-predio { color: var(--sobre-2); font-size: .78rem; }
+.eu-predio:empty { display: none; }
 
 /* Sair não é ação de rotina: fica em tom secundário e só ganha ênfase no
    hover. Vermelho aqui puxaria o olho o tempo todo para a única coisa da
@@ -353,6 +382,12 @@ a { color: inherit; text-decoration: none; }
   background: var(--fio); padding: 1.5px;
   display: grid; grid-template-columns: minmax(0, 1fr) max-content;
 }
+/* ⚠️ Desde o mostrador (02/12/2026) a prova divide a placa com a frase: em
+   `max-content` ela era uma faixa estreita com um tubo pendurado. Cada
+   trilha tem piso — a do texto pela frase, a da prova pelo tubo + número —
+   então nenhuma colapsa. No estado sem telemetria vale o `max-content` de
+   antes, dimensionado pela oferta. */
+body:not([data-estado="semtel"]) .placa { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .placa::before {
   content: ""; position: absolute; inset: 1.5px; clip-path: var(--corte);
   background: linear-gradient(168deg, var(--mar-700) 0%, var(--mar-900) 100%);
@@ -506,8 +541,9 @@ body[data-atend="sim"] .linha-atend { display: flex; }
 .prova-in {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: clamp(20px, 3vw, 34px);
-  align-items: start;
+  gap: clamp(24px, 3.4vw, 40px);
+  /* o mostrador senta no pé da coluna: o número fica na altura da água */
+  align-items: end;
 }
 
 .res { display: block; padding: 0; text-align: left; }
@@ -519,7 +555,10 @@ body[data-atend="sim"] .linha-atend { display: flex; }
 .tubo {
   display: block;
   --ch: 8px; position: relative; clip-path: var(--corte);
-  width: 82px; height: 268px;
+  /* 112×330 desde o mostrador: a peça ganhou a metade da placa e, a 82×268,
+     ficava um filete ao lado de um número de 5rem. Mesma proporção da
+     landing (.306 → .34), escalada, não esticada. */
+  width: 112px; height: 330px;
   background: var(--mar-900);
   box-shadow: inset 0 0 0 1px var(--fio);
   overflow: hidden;
@@ -645,22 +684,28 @@ body[data-atend="sim"] .linha-atend { display: flex; }
    o corte encostava no chanfro da chapa. */
 .selo-mudo svg { width: 22px; height: 22px; fill: none; stroke: var(--sobre-2); stroke-width: 2; }
 
-/* ─── As leituras, ao lado da coluna ───
-   Duas, não as três da landing: o `/cliente/status` tem `nivel_pct` e
-   `bomba_ligada` reais, e não tem corrente em ampères. Não se inventa
-   leitura num painel cujo produto é medir. */
-.leituras { display: flex; flex-direction: column; gap: 20px; }
-.leituras > div { display: flex; flex-direction: column; gap: 3px; }
-.leituras dt {
+/* ─── O MOSTRADOR, ao lado da coluna (02/12/2026) ───
+   Escolha do Pedro entre três visuais lado a lado
+   (docs/comps/prova-reservatorios.html, "instrumento grande"): o número
+   vira mostrador — enorme, ao lado da coluna — e para onde o nível está
+   indo e quanto tempo dura viram UMA frase, sem gráfico. Antes eram duas
+   leituras pequenas empilhadas (NÍVEL / BOMBA) numa célula estreita.
+   ⚠️ A frase só existe quando `ritmo` vem do servidor
+   (src/services/ritmo.service.js), e o "dura cerca de" só quando a conta é
+   confiável. Não se inventa leitura num painel cujo produto é medir. */
+.mostrador { display: flex; flex-direction: column; min-width: 0; }
+.mostrador .grande {
+  display: flex; align-items: baseline; gap: 4px;
+  font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: clamp(3.4rem, 6.4vw, 5.2rem); line-height: .95; letter-spacing: -.05em;
+}
+.mostrador .grande i { font-style: normal; font-size: .36em; color: var(--sobre-2); letter-spacing: 0; }
+.mostrador .rot {
   font-family: var(--mono); font-size: .62rem; font-weight: 500;
-  letter-spacing: .12em; text-transform: uppercase; color: var(--sobre-2);
+  letter-spacing: .12em; text-transform: uppercase; color: var(--sobre-2); margin-bottom: 8px;
 }
-.leituras dd {
-  margin: 0; display: flex; align-items: baseline; gap: 4px;
-  font-family: var(--mono); font-size: 1.6rem; font-weight: 700;
-  font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.1;
-}
-.leituras dd i { font-style: normal; font-size: .72rem; color: var(--sobre-2); }
+.mostrador .ritmo { margin-top: 14px; font-size: 1.06rem; line-height: 1.5; color: var(--sobre-2); max-width: 28ch; }
+.mostrador .ritmo b { color: #fff; font-weight: 700; }
 .res-estado.baixo   .num { color: var(--amarelo); }
 .res-estado.critico .num { color: var(--risco); }
 .res-estado.mudo    .num { color: var(--sobre-2); }
@@ -670,13 +715,15 @@ body[data-atend="sim"] .linha-atend { display: flex; }
    ⚠️ A lâmpada é AZUL, nunca âmbar: âmbar aqui significa atenção, e bomba
    em funcionamento não é alarme — mesma razão pela qual o ponto de "em
    atendimento" é azul. */
-.leituras .bomba { font-family: var(--fonte); font-size: 1.09rem; font-weight: 800; letter-spacing: -.015em; }
-.leituras .bomba .lamp {
+.mostrador .bomba {
+  margin-top: 16px; display: flex; align-items: center; gap: 9px;
+  font-size: 1rem; font-weight: 800; letter-spacing: -.01em;
+}
+.lamp {
   width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto;
   background: var(--crista); box-shadow: 0 0 0 4px color-mix(in srgb, var(--crista) 22%, transparent);
-  align-self: center;
 }
-.leituras .bomba.off .lamp { background: none; box-shadow: inset 0 0 0 1.5px var(--sobre-2); }
+.bomba.off .lamp { background: none; box-shadow: inset 0 0 0 1.5px var(--sobre-2); }
 
 /* ─── Quem é este reservatório ───
    ⚠️ O nome é TÍTULO, não legenda. Ele estava a .92rem em --sobre-2 debaixo
@@ -693,26 +740,52 @@ body[data-atend="sim"] .linha-atend { display: flex; }
   display: block; margin-top: 3px; font-size: .87rem; color: var(--sobre-2); line-height: 1.45;
 }
 
-/* ─── O botão dos outros ───
-   A prova mostra UM. Os demais vivem na ficha `#fTodos`, que já existia —
-   ali a leitura é barra horizontal, porque ali não é prova, é inventário,
-   e inventário se varre de cima para baixo. */
-.resto {
-  --ch: 10px; clip-path: var(--corte); margin-top: 18px;
-  display: inline-flex; align-items: center; min-height: 46px; padding: 11px 20px;
-  background: var(--fio-forte); color: #fff;
-  font-size: .95rem; font-weight: 700; font-stretch: 104%;
-  position: relative; isolation: isolate;
+/* ─── Os outros, numa faixa no pé da placa (02/12/2026) ───
+   Antes era só um botão ("Ver os outros 3 reservatórios") e o síndico
+   precisava abrir uma ficha para saber se o resto estava bem. Agora eles
+   aparecem como TEXTO — nome e número — atravessando as duas células.
+   ⚠️ Nada de tubo nem barra aqui: três objetos iguais lado a lado é o
+   gráfico de barras que derrubou a v1. A ficha `#fTodos` continua atrás de
+   "Ver todos", com a barra horizontal de inventário.
+   O sulco gravado (duas linhas, nesta ordem) separa a faixa do corpo. */
+.outros {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; gap: 8px 26px; flex-wrap: wrap;
+  padding: 12px clamp(30px, 4.2vw, 54px) 14px;
+  background:
+    linear-gradient(var(--rasgo), var(--rasgo)) top / 100% 2px no-repeat,
+    linear-gradient(var(--luz), var(--luz)) 0 2px / 100% 1px no-repeat;
 }
-/* chapa de duas camadas: o fundo do próprio elemento é o anel, o ::before
-   embutido 1,5px é a placa interna. `box-shadow: inset` como borda seria
-   recortado nos dois chanfros e leria como defeito. */
-.resto::before {
-  content: ""; position: absolute; inset: 1.5px; z-index: -1;
-  clip-path: var(--corte); background: var(--mar-900);
-  transition: background .16s ease;
+.outros:empty { display: none; }
+.outros h2 { font-size: .95rem; font-weight: 700; font-stretch: 104%; color: var(--sobre-2); }
+.outros ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; flex: 1 1 auto; }
+.outro {
+  --ch: 8px; clip-path: var(--corte);
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px;
+  transition: background .14s ease;
 }
-.resto:hover::before { background: var(--mar-700); }
+.outro:hover { background: color-mix(in srgb, var(--mar-700) 80%, transparent); }
+.outro .nm { font-weight: 700; font-stretch: 104%; font-size: 1rem; line-height: 1.2; }
+.outro .nm small {
+  display: flex; align-items: center; gap: 7px; margin-top: 2px;
+  font-size: .8rem; font-weight: 500; color: var(--crista);
+}
+.outro .nm small .lamp { width: 7px; height: 7px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--crista) 22%, transparent); }
+.outro .vl {
+  font-family: var(--mono); font-weight: 700; font-size: 1.15rem;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+}
+.outro .vl i { font-style: normal; font-size: .68rem; color: var(--sobre-2); margin-left: 2px; }
+.outro .vl.baixo   { color: var(--amarelo); }
+.outro .vl.critico { color: var(--risco); }
+.outro .vl.mudo    { color: var(--sobre-2); font-size: .9rem; font-family: var(--fonte); letter-spacing: 0; }
+.outros .mais { font-size: .92rem; color: var(--sobre-2); padding: 6px 4px; align-self: center; }
+.outros .todos {
+  margin-left: auto; min-height: 44px; display: inline-flex; align-items: center;
+  font-size: .95rem; font-weight: 600; color: var(--sobre-2);
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--fio-forte);
+}
+.outros .todos:hover { color: #fff; }
 
 /* ═══ SEM TELEMETRIA: A PROVA VIRA A OFERTA ═════════════════════════════
    Este estado passou por quatro formas em 17/08, e o histórico é a
@@ -1217,7 +1290,9 @@ body[data-estado="carregando"] .frase { color: var(--sobre-2); }
    espreme, ou a prova espreme. A placa empilha antes disso acontecer —
    bem antes do ponto em que o painel vira "celular" (820px). */
 @media (max-width: 1000px) {
-  .placa { grid-template-columns: 1fr; }
+  /* o par com `body:not(...)` é para vencer a regra de duas colunas do
+     mostrador, que tem especificidade maior */
+  .placa, body:not([data-estado="semtel"]) .placa { grid-template-columns: 1fr; }
   .placa-cel + .placa-cel {
     border-left: 0; box-shadow: inset 0 1px 0 var(--luz); border-top: 1px solid var(--rasgo);
   }
@@ -1291,10 +1366,16 @@ body[data-estado="carregando"] .frase { color: var(--sobre-2); }
   /* Com o tubo ocupando a linha inteira, as leituras deixam de ser uma
      coluna ao lado e viram uma fileira embaixo — o mesmo `auto-fit` do
      `.instr-leituras` da landing. */
-  .leituras {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
-    gap: 16px 18px;
-  }
+  .mostrador .grande { font-size: 3.4rem; }
+  .mostrador .ritmo { max-width: none; margin-top: 10px; }
+  .mostrador .bomba { margin-top: 12px; }
+
+  /* a faixa dos outros vira lista: nome à esquerda, número à direita */
+  .outros { padding: 12px 20px; flex-direction: column; align-items: stretch; gap: 4px; }
+  .outros ul { flex-direction: column; gap: 0; }
+  .outros li + li { border-top: 1px solid var(--fio-fraco); }
+  .outro { width: 100%; padding: 6px 2px; clip-path: none; justify-content: space-between; }
+  .outros .todos { margin-left: 0; }
 
   /* o cqi já dimensiona pela célula; aqui só o teto muda */
   .frase { font-size: clamp(1.9rem, 13cqi, 3rem); max-width: none; }
@@ -1313,16 +1394,17 @@ body[data-estado="carregando"] .frase { color: var(--sobre-2); }
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
-  /* o nome sai de cena no celular: a barra vira ícone, e ele não cabe */
+  /* o nome sai de cena no celular: o Sair vira ícone, e ele não cabe */
   .barra-eu { display: none; }
 
-  /* Sem rótulo, o selo não pode continuar em linha: com `gap: 0` ele
-     encostaria no ícone e viraria borrão. Vai para o canto, como distintivo,
-     e sai do fluxo para não empurrar o alvo de 48px. */
-  .conta-orc .conta-selo {
-    position: absolute; top: 4px; right: 0;
-    min-width: 17px; height: 17px; font-size: .68rem;
-  }
+  /* ⚠️ OS LINKS DO MENU FICAM ESCRITOS no celular (01/12/2026). "Meu prédio"
+     e "Orçamentos" são navegação, e trocar por ícone mudo é o que a
+     calibragem de 28/08 proíbe. Quem cede é a marca (vira o símbolo, pelo
+     `<picture>` do HTML) e o respiro. Altura de alvo 44px. */
+  .barra-in { gap: 14px; }
+  .barra-nav { gap: 16px; }
+  .barra-nav a { font-size: 14px; min-height: 44px; gap: 6px; }
+  .barra-nav .conta-selo { min-width: 17px; height: 17px; font-size: .68rem; }
 
   /* no celular o trilho deita: a data vira uma linha acima dos eventos */
   .dia-bloco { grid-template-columns: 1fr; gap: 10px; }

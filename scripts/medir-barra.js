@@ -42,6 +42,7 @@ const TELAS = [
   { rot: "painel",      arq: "public/operador.html",             cls: "" },
   { rot: "aprovados",   arq: "public/operador-orcamentos.html",  cls: "sem-trilho" },
   { rot: "preventivas", arq: "public/operador-preventivas.html", cls: "sem-trilho" },
+  { rot: "agenda",      arq: "public/operador-agenda.html",      cls: "sem-trilho" },
   { rot: "tecnico",     arq: "public/tecnico.html",              cls: "sem-trilho tela-equip" },
 ];
 

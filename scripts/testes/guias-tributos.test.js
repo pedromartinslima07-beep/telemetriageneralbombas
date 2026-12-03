@@ -174,8 +174,8 @@ async function main() {
 
   // O Omie simulado: só as funções que o serviço usa.
   const orig = {};
-  for (const k of ["consultarContaPagarPorIntegracao", "listarContasPagarDoFornecedor", "incluirContaPagar", "incluirAnexo", "listarCategorias", "listarContasCorrentes"]) orig[k] = omie[k];
-  const omieSim = { existentes: [], incluidos: [], anexos: [], falharInclusao: null, falharAnexo: null, consultas: 0 };
+  for (const k of ["consultarContaPagarPorIntegracao", "listarContasPagarDoFornecedor", "incluirContaPagar", "incluirAnexo", "listarCategorias", "listarContasCorrentes", "lancarPagamentoContaPagar", "cancelarPagamentoContaPagar"]) orig[k] = omie[k];
+  const omieSim = { existentes: [], incluidos: [], anexos: [], falharInclusao: null, falharAnexo: null, consultas: 0, baixas: [], cancelados: [], falharBaixa: null };
   omie.consultarContaPagarPorIntegracao = async cod => { omieSim.consultas++; return omieSim.incluidos.find(x => x.codigo_lancamento_integracao === cod) || null; };
   omie.listarContasPagarDoFornecedor = async () => omieSim.existentes;
   omie.incluirContaPagar = async p => {
@@ -192,6 +192,23 @@ async function main() {
   omie.incluirAnexo = async a => {
     if (omieSim.falharAnexo) { const f = omieSim.falharAnexo; omieSim.falharAnexo = null; throw new omie.OmieErro(f); }
     omieSim.anexos.push(a); return { cCodStatus: "0", nIdAnexo: 1 };
+  };
+  // A baixa: marca o título como PAGO (é o que a consulta seguinte vê).
+  omie.lancarPagamentoContaPagar = async p => {
+    const t = omieSim.incluidos.find(x => x.codigo_lancamento_omie === p.codigo_lancamento);
+    if (omieSim.baixas.some(b => b.codigo_baixa_integracao === p.codigo_baixa_integracao)) throw new omie.OmieErro("Código de integração da baixa já cadastrado");
+    if (omieSim.falharBaixa) {
+      const f = omieSim.falharBaixa; omieSim.falharBaixa = null;
+      omieSim.baixas.push(p); if (t) t.status_titulo = "PAGO"; // caiu DEPOIS de gravar
+      throw new omie.OmieErro(f, { status: 504 });
+    }
+    omieSim.baixas.push(p); if (t) t.status_titulo = "PAGO";
+    return { codigo_lancamento: p.codigo_lancamento, codigo_baixa: 900 + omieSim.baixas.length, liquidado: "S", valor_baixado: p.valor, codigo_status: "0" };
+  };
+  omie.cancelarPagamentoContaPagar = async p => {
+    omieSim.cancelados.push(p);
+    for (const t of omieSim.incluidos) if (t.status_titulo === "PAGO") t.status_titulo = "AVENCER";
+    return { codigo_status: "0" };
   };
   omie.listarCategorias = async () => [{ codigo: "2.06.99", descricao: "Simples Nacional (DAS)" }, { codigo: "2.06", descricao: "Impostos", totalizadora: "S" }, { codigo: "2.06.96", descricao: "&lt;Disponível&gt;", conta_inativa: "S" }];
   omie.listarContasCorrentes = async () => [{ nCodCC: 6109178168, descricao: "BRADESCO *", codigo_banco: "237", inativo: "N" }, { nCodCC: 1, descricao: "Velha", inativo: "S" }];
@@ -270,10 +287,10 @@ async function main() {
       const z = Buffer.from(an.cArquivo, "base64");
       const tamNome = z.readUInt16LE(26), tam = z.readUInt32LE(18);
       const dentro = z.slice(30 + tamNome, 30 + tamNome + tam);
-      zipOk = z.readUInt32LE(0) === 0x04034b50 && dentro.equals(pdfDas) && an.cMd5 === crypto.createHash("md5").update(z).digest("hex")
+      zipOk = z.readUInt32LE(0) === 0x04034b50 && dentro.equals(pdfDas) && an.cMd5 === crypto.createHash("md5").update(an.cArquivo).digest("hex")
         && z.readUInt32LE(14) === (zlib.crc32 ? zlib.crc32(pdfDas) : z.readUInt32LE(14));
     }
-    ok("anexo: tabela conta-pagar, id do Omie, zip com o PDF e MD5 do zip", an && an.cTabela === "conta-pagar" && an.nId === 7000 && zipOk && lz.j.guia.omie.anexo_ok, an && { ...an, cArquivo: "…" });
+    ok("anexo: tabela conta-pagar, id do Omie, zip com o PDF e MD5 do base64 (cArquivo)", an && an.cTabela === "conta-pagar" && an.nId === 7000 && zipOk && lz.j.guia.omie.anexo_ok, an && { ...an, cArquivo: "…" });
     ok("lançar de novo: 409", (await chama("POST", `/admin/guias/${g.id}/lancar`, ADM)).s === 409 && omieSim.incluidos.length === 1);
     ok("lançada não se edita: 409", (await chama("PATCH", `/admin/guias/${g.id}`, ADM, { valor: 1 })).s === 409);
 
@@ -290,6 +307,53 @@ async function main() {
     ok("anexo que falhou fica marcado, sem desfazer", lz.j.guia && !lz.j.guia.omie.anexo_ok && /inválido/.test(lz.j.guia.omie.anexo_erro || ""), lz.j.guia && lz.j.guia.omie);
     lz = await chama("POST", `/admin/guias/${gf.id}/anexo`, ADM);
     ok("anexar de novo", lz.s === 200 && lz.j.guia.omie.anexo_ok, lz.j);
+
+    // ── pagamento: a baixa no Omie (migration 114, 30/11/2026) ──
+    const hojeIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const amanha = new Date(Date.now() + 86400e3 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const vg = Number((await pool.query(`SELECT valor FROM guias_tributos WHERE id=$1`, [gf.id])).rows[0].valor);
+    const s4id = (await pool.query(`INSERT INTO guias_tributos (arquivo_nome, valor) VALUES ('TESTE-GUIA-nao-lancada', 10) RETURNING id`)).rows[0].id;
+    let pg = await chama("POST", `/admin/guias/${s4id}/pagamento`, ADM, { data: hojeIso, valor: 10 });
+    ok("pagar guia que não está no Omie: 409", pg.s === 409, pg);
+    ok("sem data: 400", (await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { valor: vg })).s === 400);
+    ok("data no futuro: 400", (await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: amanha, valor: vg })).s === 400);
+    ok("sem valor: 400", (await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: 0 })).s === 400);
+    delete process.env.OMIE_EMISSAO;
+    ok("pagamento sem OMIE_EMISSAO: 503", (await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: vg })).s === 503 && omieSim.baixas.length === 0);
+    process.env.OMIE_EMISSAO = "1";
+    // Pagou R$ 3,21 a mais: vai valor do documento + juros.
+    const pagoMais = Math.round((vg + 3.21) * 100) / 100;
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: pagoMais, conta: 6109178168, observacao: "app do banco" });
+    const bx = omieSim.baixas[0];
+    const brHoje = hojeIso.split("-").reverse().join("/");
+    ok("baixa: código do Omie, integração fixa, valor do documento, juros da diferença, data dd/mm, conta",
+      pg.s === 200 && bx && bx.codigo_lancamento === lz.j.guia.omie.codigo && bx.codigo_baixa_integracao === `GBPAG${gf.id}N1`
+      && bx.valor === vg && bx.juros === 3.21 && !bx.desconto && bx.data === brHoje && bx.codigo_conta_corrente === 6109178168 && /app do banco/.test(bx.observacao), [pg, bx]);
+    const pgg = pg.j.guia && pg.j.guia.pagamento;
+    ok("…a guia fica paga com data, valor, juros e o código da baixa", pgg && pgg.estado === "pago" && pgg.origem === "sistema" && pgg.data === hojeIso && pgg.valor === pagoMais && pgg.juros === 3.21 && pgg.baixa === 901 && pg.j.liquidado === true, pgg);
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: vg });
+    ok("pagar de novo: 409, sem segunda baixa", pg.s === 409 && omieSim.baixas.length === 1, pg);
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento/desfazer`, ADM);
+    ok("desfazer: cancela a baixa pelo código e volta a não paga", pg.s === 200 && omieSim.cancelados.length === 1 && omieSim.cancelados[0].codigo_baixa === 901 && pg.j.guia.pagamento.estado === null, [pg, omieSim.cancelados]);
+    // Pagou menos (desconto), e o Omie cai depois de gravar.
+    omieSim.falharBaixa = "Omie não respondeu em 30s (LancarPagamento).";
+    const pagoMenos = Math.round((vg - 1.5) * 100) / 100;
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: pagoMenos });
+    const bx2 = omieSim.baixas[1];
+    let ep = (await pool.query(`SELECT pago_estado FROM guias_tributos WHERE id=$1`, [gf.id])).rows[0].pago_estado;
+    ok("depois de desfazer, a baixa nova usa outro código (N2) e o desconto", bx2 && bx2.codigo_baixa_integracao === `GBPAG${gf.id}N2` && bx2.desconto === 1.5 && !bx2.juros && bx2.valor === vg, bx2);
+    ok("queda na baixa: 504 e incerto", pg.s === 504 && ep === "incerto", [pg.s, ep]);
+    const nb = omieSim.baixas.length;
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: pagoMenos });
+    ok("nova tentativa consulta, vê PAGO e não dá outra baixa", pg.s === 200 && pg.j.ja_pago && pg.j.guia.pagamento.estado === "pago" && pg.j.guia.pagamento.origem === "omie" && omieSim.baixas.length === nb, pg.j);
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento/desfazer`, ADM);
+    ok("desfazer o que veio do Omie: só desmarca aqui, não cancela lá", pg.s === 200 && pg.j.so_aqui && omieSim.cancelados.length === 1, [pg.j, omieSim.cancelados.length]);
+    // Título pago no Omie por conciliação: nada é mandado.
+    const tGf = omieSim.incluidos.find(x => x.codigo_lancamento_integracao === "GB-GUIA-" + gf.id);
+    tGf.status_titulo = "PAGO";
+    pg = await chama("POST", `/admin/guias/${gf.id}/pagamento`, ADM, { data: hojeIso, valor: vg });
+    ok("já pago no Omie (conciliação): marca aqui sem baixa", pg.s === 200 && pg.j.ja_pago && omieSim.baixas.length === nb, pg.j);
+    ok("gerente não registra pagamento: 403", (await chama("POST", `/admin/guias/${gf.id}/pagamento`, GER, { data: hojeIso, valor: vg })).s === 403);
 
     // ── regra pelo emissor (24/11/2026) ──
     await pool.query(`INSERT INTO omie_clientes (omie_codigo, documento, razao_social, nome_fantasia) VALUES ($1,$2,'TESTE EMISSOR LTDA','TESTE EMISSOR')

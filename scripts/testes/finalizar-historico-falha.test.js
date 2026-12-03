@@ -79,9 +79,9 @@ const ok = (nome, cond, extra) => {
       lixo.ch.push(ch.id);
       const os = (await pool.query(
         `INSERT INTO ordens_servico
-           (numero, chamado_id, condominio_id, tecnico_id, tipos_servico, servico_realizado,
+           (numero, chamado_id, condominio_id, tecnico_id, tipos_servico, servico_realizado, observacoes,
             recebido_nome, chegada_em, assinatura_b64)
-         VALUES ($1, $2, $3, $4, ARRAY['visita_tecnica']::text[], 'resolvido', 'Zelador TESTE', NOW(), $5)
+         VALUES ($1, $2, $3, $4, ARRAY['visita_tecnica']::text[], 'resolvido', 'Troca do selo e teste da bomba', 'Zelador TESTE', NOW(), $5)
          RETURNING id`,
         ["OS-HF-" + sufixo + "-" + lixo.os.length, ch.id, condo.id, tec.id, ASSINATURA_OK])).rows[0];
       lixo.os.push(os.id);
@@ -114,6 +114,15 @@ const ok = (nome, cond, extra) => {
     ok("com usuário de verdade: 200", fb.status === 200, fb.status);
     ok("finalizada", !!eb.fin);
     ok("e o histórico registra a mudança de status", eb.hist === 1, eb.hist);
+
+    // ── O que foi feito é obrigatório (30/11/2026) ────────────────────────
+    for (const [obs, rot] of [[null, "sem descrição"], ["   ok     ", "descrição curta (ok)"]]) {
+      const d = await novaOS();
+      await pool.query("UPDATE ordens_servico SET observacoes = $2 WHERE id = $1", [d.id, obs]);
+      const fd = await bater(tk(gestor.id, gestor.role), `/ordens-servico/${d.id}/finalizar`);
+      const ed = await estado(d);
+      ok(`${rot}: 400 e a O.S. continua aberta`, fd.status === 400 && /Descreva o que foi feito/.test(fd.body.error || "") && !ed.fin && ed.ch !== "fechado", fd.status + " " + JSON.stringify(fd.body));
+    }
 
     // ── O serviço, direto: savepoint dentro, nada fora ────────────────────
     // Dentro de transação: a falha do histórico não envenena o resto.

@@ -58,6 +58,16 @@ function _rotaLer() {
   if (partes[0] === "os" && partes[1]) {
     return { secao: "os-detalhe", osId: Number(partes[1]) };
   }
+  // #/financeiro/notas/58 e /58/nota → a nota sem orçamento (30/11/2026,
+  // migration 113): as mesmas páginas, com o Financeiro aceso.
+  // #/financeiro/notas/nova → a nota sem orçamento em branco (02/12/2026,
+  // admin-nota-nova.js): só no navegador até salvar.
+  if (partes[0] === "financeiro" && partes[1] === "notas" && partes[2] === "nova") {
+    return { secao: "nota-detalhe", nova: true };
+  }
+  if (partes[0] === "financeiro" && partes[1] === "notas" && /^\d+$/.test(partes[2] || "")) {
+    return partes[3] === "nota" ? { secao: "nota-detalhe", orcId: Number(partes[2]) } : { secao: "orcamento-detalhe", orcId: Number(partes[2]) };
+  }
   // #/orcamentos/58/nota → página da nota fiscal (23/11/2026).
   if (partes[0] === "orcamentos" && partes[1] && partes[2] === "nota") {
     return { secao: "nota-detalhe", orcId: Number(partes[1]) };
@@ -96,6 +106,11 @@ function _rotaAplicar() {
     return;
   }
   if (r.secao === "nota-detalhe") {
+    if (r.nova) {
+      if (typeof _nfnAtiva === "function" && _nfnAtiva()) return; // já aberta (não perde o que foi digitado)
+      if (typeof _nfnAbrir === "function") _nfnAbrir({ daRota: true });
+      return;
+    }
     if (!Number.isInteger(r.orcId) || r.orcId <= 0) return;
     if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(r.orcId, { daRota: true });
     return;
@@ -204,7 +219,8 @@ function abrirFichaCondominio(condoId, aba) {
   if (!id) return;
   const destino = `#/condominios/${id}${aba && aba !== "resumo" ? "/" + aba : ""}`;
   if (location.hash === destino) { _cfMostrar(id, aba || "resumo"); return; }
-  history.pushState(null, "", destino);
+  // De onde veio: o "voltar" da página diz e leva para lá (_pgVoltarHtml).
+  history.pushState(_pgEstado(_pgOrigemAtual()), "", destino);
   _cfMostrar(id, aba || "resumo");
 }
 
@@ -255,7 +271,17 @@ async function _cfMostrar(condoId, aba) {
   if (trocouPredio) {
     _cfExtra = null;
     _cfNotas = null;
-    document.getElementById("cfRoot").innerHTML = `<div class="cf-carregando">Carregando condomínio…</div>`;
+    // Esboço (26/11/2026) no lugar do "Carregando condomínio…": voltar,
+    // cabeçalho e as três colunas no formato da página.
+    document.getElementById("cfRoot").innerHTML = `<div class="ls cp esq-cx" aria-busy="true" aria-label="Carregando o condomínio">
+      <header class="cp-cab">${_pgVoltarHtml("cf", _sectionTitles.cadastros)}
+        <div class="cp-tit">${_esq("46px", 46)}<div class="cp-tit-txt">${_esq("280px", 24)}${_esq("220px", 12, "esq-mt")}</div></div>
+        <div class="esq-linha">${_esq("150px", 30)}${_esq("170px", 30)}${_esq("140px", 30)}</div>
+      </header>
+      <div class="esq-cp-grade">
+        <div>${_esqBloco(5)}${_esqBloco(2)}</div><div>${_esqBloco(4)}${_esqBloco(4)}</div><div>${_esqBloco(2)}${_esqBloco(3)}</div>
+      </div>
+    </div>`;
     document.querySelector(".main")?.scrollTo?.(0, 0);
   }
   await _cfEsperarCadastro();
@@ -451,10 +477,7 @@ function _cfRender() {
   if (!root) return;
   const c = _cfCondo();
   if (!c) {
-    root.innerHTML = `<div class="cf-vazio-pagina">
-      <p>Este condomínio não está no cadastro, ou foi apagado.</p>
-      <button class="btn btn-sm" data-cf-acao="voltar-lista">Voltar para a lista</button>
-    </div>`;
+    root.innerHTML = `${_pgVoltarHtml("cf", _sectionTitles.cadastros)}${_pgVazioHtml("Condomínio não encontrado", "Ele não está no cadastro, ou foi apagado.")}`;
     return;
   }
   const d = _cfDados();
@@ -523,7 +546,7 @@ function _cfRenderCabecalho(c, d) {
     `<button type="button" class="cp-fato" data-cf-aba="chamados">${_cfIco("inbox")}${abertos.length ? `<b>${abertos.length}</b> ${abertos.length === 1 ? "chamado aberto" : "chamados abertos"}${p1p2 ? ` · <b class="ls-txt-ri">${p1p2} urgente${p1p2 > 1 ? "s" : ""}</b>` : ""}` : "nenhum chamado aberto"}</button>`,
   ];
   if (_cfGestao()) {
-    let ctr = "Contrato: carregando…";
+    let ctr = `Contrato <span class="esq-cx">${_esq("90px", 10)}</span>`;
     if (d.extraCarregado) {
       const vig = d.contratos.find(x => x.ativo);
       // Sem contrato no sistema, vale o ativo do Omie (integração, fase 1).
@@ -557,9 +580,7 @@ function _cfRenderCabecalho(c, d) {
     </div>`;
 
   return `<header class="cp-cab">
-    <nav class="cp-migalha" aria-label="Você está em">
-      <button type="button" class="ls-lk" data-cf-acao="voltar-lista">Condomínios</button>${_cfIco("chevron-right")}<span>${_cfEsc(nome)}</span>
-    </nav>
+    ${_pgVoltarHtml("cf", _sectionTitles.cadastros)}
     <div class="cp-tit">
       <span class="cp-av" aria-hidden="true">${_cfEsc(ini || "?")}</span>
       <div class="cp-tit-txt">
@@ -845,7 +866,7 @@ function _cfPendencias(d) {
     for (const o of d.orcamentos.filter(o => ["rascunho", "enviado"].includes(o.status) && !_avPendente(o))) {
       pend.push({ tom: "neutro", ic: "file-text", txt: `${o.numero || "Orçamento"} ${o.status === "rascunho" ? "em rascunho" : "esperando o cliente"}`, sub: _cfMoeda(o.valor_total) !== "—" ? _cfMoeda(o.valor_total) : "", attr: `data-cf-orc="${o.id}"` });
     }
-    for (const o of d.orcamentos.filter(o => o.status === "aprovado" && !o.nota_status)) {
+    for (const o of d.orcamentos.filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status))) {
       pend.push({ tom: "neutro", ic: "receipt", txt: `${o.numero || "Orçamento"} aprovado, sem nota fiscal`, attr: `data-cf-orc="${o.id}"` });
     }
     for (const o of d.os.filter(o => !o.finalizada_em)) {
@@ -926,7 +947,7 @@ function _cfTrocarAba(aba) {
   const f = _CF_FILTROS.find(x => x.id === aba);
   _cfAba = f && _cfAbaVisivel(f) ? aba : "resumo";
   _cfHistMax = 30;
-  history.replaceState(null, "", `#/condominios/${_cfCondoId}${_cfAba !== "resumo" ? "/" + _cfAba : ""}`);
+  history.replaceState(history.state, "", `#/condominios/${_cfCondoId}${_cfAba !== "resumo" ? "/" + _cfAba : ""}`);
   _cfRender();
 }
 
@@ -957,7 +978,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (ds.cfEq)       { window.open(`/e/${encodeURIComponent(ds.cfEq)}`, "_blank", "noopener"); return; }
     if (ds.cfConversa) { showSection("whatsapp"); return; }
     switch (ds.cfAcao) {
-      case "voltar-lista":   showSection("cadastros"); return;
+      case "voltar-lista":   _pgVoltarOuIr(() => showSection("cadastros")); return;
       case "ir-planos":      showSection("planos"); return;
       case "recarregar":     _cfGarantirDados({ forcar: true }); return;
       case "novo-contrato":  _ctrAbrirModal({ condoId: _cfCondoId }); return;

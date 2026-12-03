@@ -105,6 +105,7 @@ async function carregar() {
   const d = await lerJson(r, "Orçamentos aprovados");
   if (!r.ok) throw new Error(d.error || "Erro ao carregar os orçamentos");
   DADOS = Array.isArray(d) ? d : [];
+  APROV_OK = true;
   render();
 }
 
@@ -456,15 +457,14 @@ function grupo(g) {
   </section>`;
 }
 
-function render() {
-  const tela = document.getElementById("tela");
+function renderAprovados(tela) {
   const feitos  = DADOS.filter(estaFeito);
   const abertos = DADOS.filter((o) => !estaFeito(o));
 
   if (!DADOS.length) {
     // Estado vazio é estado, não ausência de peça — a mesma regra do dia
     // calmo no painel do turno.
-    tela.innerHTML = `
+    tela.innerHTML = abas() + `
       <section class="calmo">
         <h1>Nenhum orçamento aprovado ainda.</h1>
         <p>Quando um orçamento for aprovado, ele aparece aqui com o prédio e o
@@ -502,10 +502,323 @@ function render() {
     ${VER_FEITOS ? `<div class="orc-lista orc-lista-feitos">${
       agrupar(feitos).map(grupo).join("")}</div>` : ""}` : "";
 
-  tela.innerHTML = `
+  tela.innerHTML = abas() + `
     <header class="orc-topo">${manchete}</header>
     <div class="orc-lista">${grupos.map(grupo).join("")}</div>
     ${linhaFeitos}`;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   SOLICITADOS (migration 116, 30/11/2026)
+
+   A segunda parte desta tela, a pedido do Pedro: os orçamentos que ainda
+   NÃO são documento aprovado. Duas listas, uma request
+   (GET /operador/orcamentos/solicitados):
+
+     Para aprofundar — pedido de TÉCNICO que o escritório achou genérico
+                       demais e mandou para cá. O operador liga para o
+                       técnico ou para o prédio e devolve o que apurou. O texto
+                       do técnico não é reescrito: a resposta vai ao lado.
+     Pedidos ao escritório — o que a equipe do turno pediu ("o síndico ligou
+                       pedindo preço"), e em que pé está.
+
+   ⚠️ SEM VALOR, como o resto da tela: o endpoint não devolve dinheiro.
+
+   ⚠️ A ABA É UM ESTADO DA MESMA TELA, não uma quinta tela na barra. A barra
+   do celular já está no limite medido (ver o comentário da marca no HTML), e
+   "Aprovados" continua sendo o nome que leva até aqui. A aba fica no hash
+   (#solicitados), para o F5 não jogar a pessoa de volta. */
+let ABA = location.hash === "#solicitados" ? "solicitados" : "aprovados";
+let SOLIC = null;          // { aprofundar: [], pedidos: [] } — null = ainda não chegou
+let SOLIC_ERRO = null;
+
+function abas() {
+  const n = SOLIC ? SOLIC.aprofundar.length : 0;
+  return `
+  <nav class="orc-abas" aria-label="Orçamentos">
+    <button type="button" class="orc-aba" data-acao="aba" data-aba="aprovados"
+      aria-pressed="${ABA === "aprovados"}">Aprovados</button>
+    <button type="button" class="orc-aba" data-acao="aba" data-aba="solicitados"
+      aria-pressed="${ABA === "solicitados"}">Solicitados${
+      n ? ` <span class="orc-aba-n" title="${n} para aprofundar">${n}</span>` : ""}</button>
+  </nav>`;
+}
+
+function render() {
+  const tela = document.getElementById("tela");
+  const nome = ABA === "solicitados" ? "Solicitados" : "Aprovados";
+  document.title = "GENERAL • " + nome;
+  const marca = document.querySelector(".barra .marca > span");
+  if (marca) marca.textContent = nome;
+  if (ABA === "solicitados") return renderSolicitados(tela);
+  return renderAprovados(tela);
+}
+
+async function carregarSolicitados() {
+  try {
+    const r = await fetch("/operador/orcamentos/solicitados", { headers: authHeaders() });
+    const d = await lerJson(r, "Orçamentos solicitados");
+    if (!r.ok) throw new Error(d.error || "Erro ao carregar os solicitados");
+    SOLIC = {
+      aprofundar: Array.isArray(d.aprofundar) ? d.aprofundar : [],
+      pedidos: Array.isArray(d.pedidos) ? d.pedidos : [],
+    };
+    SOLIC_ERRO = null;
+  } catch (e) {
+    SOLIC_ERRO = e.message || "Erro ao carregar os solicitados";
+  }
+  // A contagem da aba vale nas duas abas. Em Aprovados, só redesenha depois
+  // que os aprovados chegaram — antes disso o "Carregando" é dele.
+  if (ABA === "solicitados" || APROV_OK) render();
+}
+let APROV_OK = false;
+
+// Em que pé está o pedido feito pelo operador. Todos DE FIO: nenhum pede
+// ação do operador (Regra do Selo — o âmbar cheio é só o "Aprofundar").
+function estadoPedido(p) {
+  if (p.status === "aprovado") return { e: "marcado", rot: "Aprovado" };
+  if (p.status === "rejeitado") return { e: "feito", rot: "Recusado" };
+  if (p.status === "enviado" && p.arquivado_em && !p.respondido_em) return { e: "feito", rot: "Arquivado" };
+  if (p.status === "enviado") return { e: "andando", rot: "Com o cliente" };
+  return { e: "andando", rot: "Com o escritório" };
+}
+
+function placaAprofundar(a) {
+  const onde = [a.bairro, a.cidade].filter(Boolean).map(escapar).join(" · ");
+  const quem = [a.os_numero, a.tecnico_nome ? "técnico " + a.tecnico_nome : ""]
+    .filter(Boolean).map(escapar).join(" · ");
+  const mandado = [
+    "Mandado",
+    dia(a.orcamento_revisao_pedida_em) ? "em " + dia(a.orcamento_revisao_pedida_em) : "",
+    a.revisao_pedida_por_nome ? "por " + escapar(a.revisao_pedida_por_nome) : "",
+  ].filter(Boolean).join(" ");
+  return `
+  <article class="orc" data-e="livre">
+    <div class="orc-cab">
+      <span class="orc-num">${quem || "Pedido de técnico"}</span>
+      <span class="orc-selo" data-e="livre">Aprofundar</span>
+    </div>
+    <h3 class="orc-t">${escapar(a.condominio_nome || "Sem prédio vinculado")}${
+      onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
+    <div class="orc-aprov">
+      <span class="orc-aprov-rot">O técnico escreveu</span>
+      <p class="orc-sol-txt">${a.orcamento_observacoes
+        ? escapar(a.orcamento_observacoes)
+        : "Marcou que precisa de orçamento e não escreveu o quê."}</p>
+    </div>
+    ${a.orcamento_revisao_motivo ? `
+    <div class="orc-aprov">
+      <span class="orc-aprov-rot">O escritório quer saber</span>
+      <p class="orc-sol-txt">${escapar(a.orcamento_revisao_motivo)}</p>
+    </div>` : ""}
+    <div class="orc-pe">
+      <span class="orc-meta">${mandado}</span>
+      <button type="button" class="btn" data-acao="aprofundar" data-id="${a.os_id}">Responder</button>
+    </div>
+  </article>`;
+}
+
+function placaPedido(p) {
+  const est = estadoPedido(p);
+  const onde = [p.bairro, p.cidade].filter(Boolean).map(escapar).join(" · ");
+  const quando = [
+    "Pedido em " + (dia(p.criado_em) || "—"),
+    p.criado_por_nome ? "por " + escapar(p.criado_por_nome) : "",
+  ].filter(Boolean).join(" ");
+  return `
+  <article class="orc" data-e="${est.e}">
+    <div class="orc-cab">
+      <span class="orc-num">${escapar(p.numero || "#" + p.id)}</span>
+      <span class="orc-selo" data-e="${est.e}">${est.rot}</span>
+    </div>
+    <h3 class="orc-t">${escapar(p.condominio_nome || "Sem prédio vinculado")}${
+      onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
+    ${p.constatacao ? `<p class="orc-sol-txt">${escapar(p.constatacao)}</p>` : ""}
+    <div class="orc-pe"><span class="orc-meta">${quando}</span></div>
+  </article>`;
+}
+
+function renderSolicitados(tela) {
+  if (!SOLIC) {
+    tela.innerHTML = abas() + `<div class="carregando">${
+      SOLIC_ERRO ? escapar(SOLIC_ERRO) : "Carregando os orçamentos solicitados…"}</div>`;
+    return;
+  }
+  const { aprofundar, pedidos } = SOLIC;
+  const n = aprofundar.length;
+  const manchete = n
+    ? `<h1>${n} pedido${n > 1 ? "s" : ""} para <b>aprofundar</b></h1>
+       <p class="orc-lede">O escritório achou o pedido do técnico genérico demais.
+         Ligue para ele ou para o prédio e responda o que descobriu.</p>`
+    : `<h1>Orçamentos <b>solicitados</b></h1>
+       <p class="orc-lede">O que a equipe pediu ao escritório, e os pedidos de
+         técnico que o escritório mandar para você aprofundar.</p>`;
+
+  const secAprof = n ? `
+    <section class="orc-grupo">
+      <div class="orc-predio-cab"><h2 class="orc-predio">Para aprofundar</h2></div>
+      ${aprofundar.map(placaAprofundar).join("")}
+    </section>` : "";
+
+  const secPedidos = `
+    <section class="orc-grupo">
+      <div class="orc-predio-cab">
+        <h2 class="orc-predio">Pedidos ao escritório</h2>
+        <span class="orc-onde">últimos 30 dias</span>
+      </div>
+      ${pedidos.length ? pedidos.map(placaPedido).join("")
+        : `<p class="orc-lede orc-sol-vazio">Nenhum pedido ainda. Quando um cliente
+            pedir preço por telefone, use <b>Pedir orçamento</b>.</p>`}
+    </section>`;
+
+  tela.innerHTML = abas() + `
+    <header class="orc-topo">
+      ${manchete}
+      <button type="button" class="btn orc-pedir" data-acao="pedir">Pedir orçamento</button>
+    </header>
+    <div class="orc-lista">${secAprof}${secPedidos}</div>`;
+}
+
+/* ── Pedir orçamento ao escritório ─────────────────────────────────── */
+function dlgPedir() {
+  abrirFundo(`<div class="ficha" style="width:min(620px,100%)" role="dialog" aria-label="Pedir orçamento">
+    <div class="ficha-cab">
+      <div><h2>Pedir orçamento</h2></div>
+      <button class="ficha-x" data-acao="fechar" aria-label="Fechar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+    <div class="form">
+      <div class="campo largo">
+        <label for="pdCondo">Prédio</label>
+        <select id="pdCondo"><option value="">Carregando os prédios…</option></select>
+      </div>
+      <div class="campo largo">
+        <label for="pdTexto">O que precisa ser orçado</label>
+        <textarea id="pdTexto" rows="6" maxlength="4000"
+          placeholder="Ex.: o síndico pediu preço para trocar a boia da caixa superior e revisar a bomba 2, que está fazendo barulho. Falar com o zelador."></textarea>
+      </div>
+      <p class="dica" style="grid-column:1 / -1">O pedido vai para o escritório como
+        rascunho de orçamento. Escreva o que o cliente pediu, o equipamento e com quem falar.</p>
+    </div>
+    <div class="ficha-pe">
+      <p id="pdMsg"></p>
+      <button class="btn btn-fio" data-acao="fechar">Cancelar</button>
+      <button class="btn" data-acao="salvar-pedido">Pedir orçamento</button>
+    </div>
+  </div>`);
+
+  // A carteira inteira, não só os prédios com orçamento: o pedido costuma
+  // ser de um prédio que não tem nada aberto. Mesmo campo de busca do
+  // "Novo chamado" do turno (condo-picker.js).
+  fetch("/condominios", { headers: authHeaders() })
+    .then((r) => (r.ok ? r.json() : []))
+    .then((lista) => {
+      const arr = Array.isArray(lista) ? lista : [];
+      if (!document.getElementById("pdCondo")) return;
+      if (window.CondoPicker) {
+        window.CondoPicker.montar({
+          campo: "pdCondo", itens: arr, permiteVazio: false,
+          placeholder: "Buscar por nome, bairro ou cidade…",
+        });
+        return;
+      }
+      document.getElementById("pdCondo").innerHTML = `<option value="">Selecione o prédio…</option>` +
+        arr.map((c) => `<option value="${c.id}">${escapar(c.nome_fantasia || c.nome)}</option>`).join("");
+    })
+    .catch(() => {
+      const sel = document.getElementById("pdCondo");
+      if (sel) sel.innerHTML = `<option value="">Não consegui carregar os prédios</option>`;
+    });
+}
+
+async function salvarPedido(btn) {
+  const condominio_id = Number(document.getElementById("pdCondo")?.value) || null;
+  const texto = (document.getElementById("pdTexto")?.value || "").trim();
+  const msg = document.getElementById("pdMsg");
+  if (!condominio_id) { if (msg) msg.textContent = "Escolha o prédio."; return; }
+  if (texto.length < 10) { if (msg) msg.textContent = "Descreva o que precisa ser orçado."; return; }
+  btn.disabled = true; btn.textContent = "Enviando…";
+  if (msg) msg.textContent = "";
+  try {
+    const r = await fetch("/operador/orcamentos/pedir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({ condominio_id, texto }),
+    });
+    const d = await lerJson(r, "Pedir orçamento");
+    if (!r.ok) throw new Error(d.error || "Erro ao pedir o orçamento");
+    fechar();
+    avisarOk(`Pedido ${d.numero || ""} enviado ao escritório.`);
+    carregarSolicitados();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Pedir orçamento";
+    if (msg) msg.textContent = e.message;
+  }
+}
+
+/* ── Responder o que apurou ────────────────────────────────────────── */
+function dlgAprofundar(osId) {
+  const a = (SOLIC?.aprofundar || []).find((x) => x.os_id === osId);
+  if (!a) return;
+  abrirFundo(`<div class="ficha" style="width:min(640px,100%)" role="dialog" aria-label="Aprofundar o pedido">
+    <div class="ficha-cab">
+      <div><h2>Aprofundar o pedido</h2>
+        <div class="onde" style="margin-top:7px">
+          <b class="onde-nome">${escapar(a.condominio_nome || "Sem prédio vinculado")}</b>
+          <span class="num">${escapar(a.os_numero || "")}</span>
+        </div></div>
+      <button class="ficha-x" data-acao="fechar" aria-label="Fechar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+    <div class="form">
+      <p class="dica" style="grid-column:1 / -1"><b>${escapar(a.tecnico_nome || "O técnico")} escreveu:</b>
+        ${a.orcamento_observacoes ? escapar(a.orcamento_observacoes) : "nada além de marcar que precisa de orçamento."}
+        ${a.orcamento_revisao_motivo ? `<br><b>O escritório quer saber:</b> ${escapar(a.orcamento_revisao_motivo)}` : ""}</p>
+      <div class="campo largo">
+        <label for="apResp">O que você apurou</label>
+        <textarea id="apResp" rows="7" maxlength="4000"
+          placeholder="Ex.: falei com o técnico. É a bomba 2 do recalque, rolamento fazendo barulho; precisa trocar rolamento e selo mecânico.">${escapar(a.orcamento_revisao_resposta || "")}</textarea>
+      </div>
+    </div>
+    <div class="ficha-pe">
+      <p id="apMsg"></p>
+      <button class="btn btn-fio" data-acao="fechar">Cancelar</button>
+      <button class="btn" data-acao="salvar-aprofundar" data-id="${a.os_id}">Mandar ao escritório</button>
+    </div>
+  </div>`);
+}
+
+async function salvarAprofundar(osId, btn) {
+  const resposta = (document.getElementById("apResp")?.value || "").trim();
+  const msg = document.getElementById("apMsg");
+  if (resposta.length < 10) { if (msg) msg.textContent = "Escreva o que você apurou."; return; }
+  btn.disabled = true; btn.textContent = "Enviando…";
+  if (msg) msg.textContent = "";
+  try {
+    const r = await fetch(`/operador/orcamentos/aprofundar/${osId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({ resposta }),
+    });
+    const d = await lerJson(r, "Aprofundar");
+    if (!r.ok) throw new Error(d.error || "Erro ao enviar");
+    fechar();
+    avisarOk("Enviado ao escritório.");
+    carregarSolicitados();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Mandar ao escritório";
+    if (msg) msg.textContent = e.message;
+  }
+}
+
+// Confirmação sem ação: a `avisar` só pinta de confirmação quando há ação.
+function avisarOk(texto) {
+  document.getElementById("aviso")?.remove();
+  document.body.insertAdjacentHTML("beforeend",
+    `<div class="aviso" id="aviso" data-t="ok" role="status">${escapar(texto)}</div>`);
+  setTimeout(() => document.getElementById("aviso")?.remove(), 6000);
 }
 
 /* ── O diálogo ────────────────────────────────────────────────────────
@@ -1055,6 +1368,20 @@ document.addEventListener("click", (e) => {
     if (a === "ver-os") return verOS(Number(b.dataset.id), b);
     if (a === "chamado") return dlgChamado(Number(b.dataset.id));
     if (a === "salvar-chamado") return salvarChamado(Number(b.dataset.id));
+    if (a === "aba") {
+      ABA = b.dataset.aba === "solicitados" ? "solicitados" : "aprovados";
+      history.replaceState(null, "", ABA === "solicitados" ? "#solicitados" : location.pathname + location.search);
+      if (ABA === "aprovados" && !APROV_OK) {
+        document.getElementById("tela").innerHTML = abas() +
+          `<div class="carregando">Carregando os orçamentos aprovados…</div>`;
+        return;
+      }
+      return render();
+    }
+    if (a === "pedir") return dlgPedir();
+    if (a === "salvar-pedido") return salvarPedido(b);
+    if (a === "aprofundar") return dlgAprofundar(Number(b.dataset.id));
+    if (a === "salvar-aprofundar") return salvarAprofundar(Number(b.dataset.id), b);
   }
   const prio = e.target.closest(".prio");
   if (prio) {
@@ -1120,7 +1447,12 @@ _barraRolada();
 // 30s existe porque a fila muda sozinha e atrasar é perder prazo; aqui a
 // lista só muda quando alguém aprova um orçamento, e uma tela que se redesenha
 // sob a mão de quem está lendo é ruído, não frescor.
+// Os solicitados vêm junto: a contagem "para aprofundar" aparece na aba
+// mesmo para quem entra em Aprovados.
+if (ABA === "solicitados") render();
+carregarSolicitados();
 carregar().catch((e) => {
-  document.getElementById("tela").innerHTML =
+  if (ABA !== "aprovados") return;
+  document.getElementById("tela").innerHTML = abas() +
     `<div class="carregando">${escapar(e.message || "Erro ao carregar.")}</div>`;
 });

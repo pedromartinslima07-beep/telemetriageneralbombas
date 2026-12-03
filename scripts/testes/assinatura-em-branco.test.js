@@ -92,9 +92,9 @@ const ok = (nome, cond, extra) => {
       lixo.ch.push(ch.id);
       const os = (await pool.query(
         `INSERT INTO ordens_servico
-           (numero, chamado_id, condominio_id, tecnico_id, tipos_servico, servico_realizado,
+           (numero, chamado_id, condominio_id, tecnico_id, tipos_servico, servico_realizado, observacoes,
             recebido_nome, chegada_em, assinatura_b64)
-         VALUES ($1, $2, $3, $4, ARRAY['visita_tecnica']::text[], 'resolvido', 'Zelador TESTE', NOW(), $5)
+         VALUES ($1, $2, $3, $4, ARRAY['visita_tecnica']::text[], 'resolvido', 'Troca do selo e teste da bomba', 'Zelador TESTE', NOW(), $5)
          RETURNING id, numero`,
         ["OS-AS-" + sufixo + "-" + lixo.os.length, ch.id, condo.id, tec.id, extra.assinatura ?? null])).rows[0];
       lixo.os.push(os.id);

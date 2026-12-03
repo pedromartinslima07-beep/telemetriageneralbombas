@@ -14,6 +14,19 @@ telemetria, o WhatsApp e o telefone abrem, decide o que pede alguém agora e
 despacha. Substituiu o painel admin com itens escondidos — o destino do
 `operador` no login mudou em 27/08/2026 (`public/login.js`, `PAINEL_POR_ROLE`).
 
+### O operador não fica no admin (30/11/2026)
+
+Mudar o destino do login não bastou: o `/admin/painel` não conferia o perfil,
+e o admin legado ainda tem o modo operador (`_isOperador`, menu lateral com
+itens escondidos). Quem chegava por favorito antigo, ícone instalado antes de
+27/08, autocompletar do navegador ou pelo link do e-mail de orçamento
+respondido (`/admin/painel?orcamento=N`) caía nele — e a queixa chegava como
+"minha tela mudou". Hoje `public/painel-escolha.js`, que roda síncrono no
+`<head>` das duas versões do admin, lê o role do token e faz `location.replace`
+para `/operador/painel`, ou para Aprovados quando o link traz `?orcamento=`.
+É só o desvio de tela; quem barra continua sendo a API. O código `_isOperador`
+do admin ficou — ninguém mais chega nele, mas removê-lo é outra decisão.
+
 Arquivos: `public/operador.html` · `public/operador.css` · `public/operador.js`
 · `src/routes/operador.routes.js`.
 
@@ -60,7 +73,7 @@ admin** (seria o mesmo painel com menos itens) e a **parede de instrumentos**.
 
 | Região | O que é |
 |---|---|
-| Barra | Marca · **Aprovados · Ajuda** (texto, como a landing) · `+ Novo chamado` (âmbar) · **o nome de quem está logado**, que abre a gaveta de conta (trocar senha · sair) |
+| Barra | **Menu fixo** (01/12/2026), igual nas quatro telas: Marca · **Turno · Aprovados · Preventivas · Agenda · Ajuda** (texto, como a landing; a tela atual sublinhada) · `+ Novo chamado` (âmbar) · **o nome de quem está logado**, que abre a gaveta de conta (trocar senha · sair). Ver [Menu fixo](#menu-fixo-nas-quatro-telas-01122026) |
 | Coluna principal | **Esperando alguém** (sem técnico) e, abaixo, **Já tem técnico** — cada cabeçalho conta os seus, inclusive os fora do prazo |
 | Trilho | Mapa do turno; **Equipe agora** (nome + estado) e **Despachados hoje** |
 
@@ -176,7 +189,7 @@ feito nada, que foi exatamente o relato.
    |---|---|
    | Peça | Barra no pé, **nunca um segundo `<dialog>`** — modal sobre modal empilha dois `showModal()` e rouba o mapa da vista |
    | A linha | Fica **marcada** (material + chip preenchido) enquanto a pergunta está no pé: o erro a pegar é ter clicado no vizinho |
-   | Foco | Vai para **"Voltar"**. Enter armado no botão que grava devolveria o problema pelo teclado |
+   | Foco | Vai para **"Cancelar"** (era "Voltar" até 26/11/2026). Enter armado no botão que grava devolveria o problema pelo teclado |
    | Esc / clique no fundo | Cancelam **a pergunta**, não o diálogo — fecha-se de dentro para fora |
    | `[hidden]` | ⚠️ `.ficha-pe[hidden]{display:none}` é obrigatório: `display:flex` na classe ganha do `[hidden]` do navegador, e as duas barras apareciam juntas |
 
@@ -678,6 +691,46 @@ A busca **atravessa a troca de mês**, ao contrário da seleção, que `carregar
 zera: quem chega aqui com um prédio na cabeça costuma precisar olhar o mês
 anterior também.
 
+### Menu fixo nas quatro telas (01/12/2026)
+
+Relato do Pedro: *"qnd clica mts vezes o menu muda e so fica coisas
+especificas"*. Cada tela montava a própria nav **tirando o link de si mesma**:
+no Turno a nav era Aprovados · Preventivas · Agenda; em Aprovados, "A fila do
+turno" ocupava a casa de Aprovados; e assim por diante — a cada clique os itens
+andavam uma casa. O "+ Novo chamado" só existia no Turno.
+
+Agora a barra é a mesma nas quatro telas (`operador.html`,
+`operador-orcamentos.html`, `operador-preventivas.html`,
+`operador-agenda.html`):
+
+| Peça | Como ficou |
+|---|---|
+| Nav | `Turno · Aprovados · Preventivas · Agenda · Ajuda`, sempre nessa ordem. A tela atual leva `aria-current="page"`: texto branco e sublinhado âmbar aceso (`operador.css`). "A fila do turno" virou **"Turno"** em todas as larguras (o par `.nav-longo`/`.nav-curto` saiu do HTML) |
+| `+ Novo chamado` | Fixo. Fora do Turno é `<a class="btn btn-novo" href="/operador/painel?novo=1">`: o diálogo (`dlgNovo`) monta a lista de prédios a partir da fila, então só existe no Turno. O `operador.js` lê `?novo=1`, tira o parâmetro da URL na hora (`history.replaceState`, senão um F5 reabriria) e abre o formulário **depois da primeira carga** |
+| Rótulo ao lado da marca ("TURNO", "AGENDA"…) | Sai quando a nav marca a tela atual (`.barra:has(.barra-nav a[aria-current]) .marca span`). Dizia o mesmo que o sublinhado, e nas telas sem trilho, a 1900px, "Turno" pintava por cima de "AGENDA". A barra do técnico (Equipamentos), que não tem nav, segue com o rótulo |
+
+⚠️ **Mexeu na nav de uma tela, mexa nas quatro** — é o contrato do menu fixo.
+
+**Larguras (medidas no navegador, telas Turno, Aprovados, Preventivas, Agenda):**
+
+| Faixa | Como a barra se arranja |
+|---|---|
+| > 1000px | Tudo por extenso, uma linha |
+| 761–1000px | **Ações viram ícone** (`+`, `?`, silhueta) e os quatro links continuam escritos. Por extenso a barra pede ~960px: a 900 "Turno" pintava 51px por cima da marca, a 800, 143 |
+| 521–760px | Uma linha, como antes |
+| ≤ 520px | **Duas linhas**: marca · `+` · conta em cima, as quatro telas + `?` embaixo. Em uma linha a barra pede ~490px — a 390 a marca cobria "Turno" e a conta saía 13px da tela |
+| ≤ 360px | A linha da nav aperta (`gap` 12, recuo 6) para o `?` caber a 320 |
+
+⚠️ **Isto muda a regra de 10/09** ("de 390 a 420px: uma linha", pedido do Pedro
+— ver abaixo): com cinco itens na nav mais o botão e a conta, uma linha a 390
+só caberia trocando palavra por ícone, que é o que a calibragem de 28/08
+proíbe. **Aprovado pelo Pedro em 01/12/2026** ("Está bom assim"): duas linhas
+no celular substituem a regra de 10/09.
+
+⚠️ **O `scripts/medir-barra.js` deu "estouro 0" em todas as larguras para o caso
+que o navegador mostrou quebrado a 390.** A tela Agenda entrou na lista dele,
+mas confira no navegador, não só no script.
+
 ### ⚠️ O terceiro link reabriu o defeito da barra no celular
 
 Com Preventivas a nav passou a ter três itens, e a 390px o wordmark voltou a
@@ -691,6 +744,11 @@ barra** abaixo de 760px — a mesma troca que o painel do turno já tinha feito,
 pelo mesmo motivo: no celular o nome é conferência, não operação. Fecha com
 **zero sobreposição de 360px para cima** nas três telas. 320px segue fora, limite
 conhecido.
+
+**27/11/2026 — o quarto link (Agenda).** A barra de cada tela lista as
+outras três. Medido no Turno a 375px: a nav vai de 10 a 281px (Aprovados ·
+Preventivas · Agenda · ?), sem estourar a página (`scrollWidth` = 375). Não
+foi medido a 320px.
 
 ### A marca volta à barra no celular (10/09/2026)
 
@@ -887,7 +945,7 @@ chamados do mês e grava histórico em cada um, tudo numa transação. Por isso 
 pergunta diz **quantas** e **para quem** — é o número que ninguém confere antes
 de clicar.
 
-⚠️ **"Voltar" repõe o técnico escolhido.** Devolver o HTML da barra recria o
+⚠️ **"Cancelar" (era "Voltar") repõe o técnico escolhido.** Devolver o HTML da barra recria o
 `<select>`, e este arquivo já avisava que isso "apagaria o técnico que a pessoa
 já escolheu" — o valor é reposto à mão logo depois.
 ⚠️ **Marcar outro prédio cancela a pergunta.** Ela diz "Enviar 24 para X?";
@@ -928,6 +986,23 @@ despacho mexe na fixture, então o ciclo inteiro (marcar → enviar → ver o es
 mudar) se testa ali.
 
 ---
+
+## A quarta tela: Agenda (`/operador/painel/agenda`, 27/11/2026)
+
+Pedido do Pedro: o operador pode ter a agenda, *"mas só com as visitas"* — e
+os chamados. É a mesma agenda do admin (`GET /agenda`), que a rota filtra para
+o operador: visita ligada a chamado e retorno de O.S. Quadro com arrastar no
+computador (técnicos × dias, fila "A agendar" e "Atrasados"), lista por dia no
+celular, círculo de feito, Desfazer em tudo. `operador-agenda.html` +
+`operador-agenda.js`, bloco `.oa-*` do `operador.css`; não importa nada do
+admin. O "Hoje na agenda" do trilho ganhou o link "Ver a semana".
+
+**Agenda-se no Turno** (27/11/2026): o "Despachar" e o "Novo chamado"
+perguntam **Quando: Agora / Outro dia**. "Outro dia" atribui o técnico e
+já põe a visita na agenda; o item da fila mostra "visita sex 28/11 às 09:00"
+(`visita` no `GET /operador/fila`). A Agenda do turno ficou para ver e
+ajustar; a fila dela é só "Esperando alguém" (sem técnico e sem visita). Detalhe em
+[agenda.md](agenda.md#agenda-do-turno-operador-27112026).
 
 ## A segunda tela: Aprovados (`/operador/painel/orcamentos`)
 
@@ -1184,6 +1259,58 @@ helpers de sessão, o `lerJson`, o `escapar` e o bloco inteiro do diálogo
 de aviso) são **cópia deliberada**. É a mesma regra que mantém esta superfície
 independente do `admin.js` — foi compartilhando helper que o painel do cliente
 virou refém do admin até 13/08/2026.
+
+## Solicitados: a segunda aba de Orçamentos (30/11/2026, migration 116)
+
+Pedido do Pedro: *"uma parte em orçamentos na tela de operador para orçamentos
+solicitados"*, com duas portas — o operador pedir ao escritório, e o admin
+mandar para ele os pedidos de técnico genéricos demais ("às vezes eles colocam
+coisas muito genéricas e quero mandar pra ele aprofundar").
+
+A tela `/operador/painel/orcamentos` ganhou duas abas no campo marinho,
+**Aprovados | Solicitados**. A aba fica no hash (`#solicitados`) para o F5 não
+devolver a pessoa a Aprovados, e o nome na barra acompanha a aba.
+
+⚠️ **É aba da mesma tela, não uma quinta tela na barra.** A barra do celular
+está no limite medido (ver o comentário da marca no HTML), e "Aprovados"
+continua sendo a palavra que leva até aqui — a calibragem de 28/08 protege
+justamente ela.
+
+| Bloco | De onde vem | O que o operador faz |
+|---|---|---|
+| **Para aprofundar** | O.S. com `orcamento_revisao_pedida_em` (o admin mandou) | Lê o que o técnico escreveu e o que o escritório quer saber, liga, e **Responder** → `PUT /operador/orcamentos/aprofundar/:os_id` |
+| **Pedidos ao escritório** | `orcamentos.origem = 'operador'` (rascunho/enviado, ou decididos há até 30 dias) | Acompanha: Com o escritório · Com o cliente · Aprovado · Recusado · Arquivado |
+| **Pedir orçamento** | botão no cabeçalho | Prédio (mesmo `condo-picker.js` do Novo chamado) + o que precisa ser orçado → rascunho no admin, "via operador" |
+
+⚠️ **A resposta do operador NÃO reescreve o texto do técnico.** Ela vai para
+`orcamento_revisao_resposta`, e quem orça vê as duas vozes lado a lado: no
+painel do pedido (lista de Orçamentos do admin, "O que o operador apurou") e no
+trilho do orçamento já criado. Sobrescrever apagaria o que o técnico viu no
+prédio — e a O.S. é documento dele.
+
+⚠️ **O selo âmbar cheio é só o "Aprofundar"** (Regra do Selo: preenchido pede
+ação de quem olha). O estado dos pedidos que o operador fez é todo de fio — ali
+quem age é o escritório ou o cliente. Na primeira versão "Esperando orçamento"
+saiu âmbar e dizia ao operador que era com ele.
+
+⚠️ **O número na barra do Turno.** Sem ele o pedido mandado pelo admin
+esperaria alguém abrir a tela de orçamentos por acaso. `GET /operador/fila`
+traz `orcamentos_aprofundar` (uma contagem; falhar não derruba a fila), e o
+link "Aprovados" ganha o número e passa a abrir em `#solicitados`. Só no Turno:
+as outras telas têm a barra estática.
+
+⚠️ **Sem valor**, como Aprovados: o `GET /operador/orcamentos/solicitados` não
+devolve dinheiro (o teste confere).
+
+No admin: no painel do pedido do técnico (lista de Orçamentos), o link
+"Genérico demais? Mandar ao operador para aprofundar" abre o campo do motivo
+ali mesmo; enviado, vira o aviso "Com o operador desde …" com **Cancelar**, e a
+linha diz "com o operador para aprofundar". Só pedido de O.S. — o da bancada
+não tem O.S. e quem pediu está na oficina. Rotas em [`../api.md`](../api.md),
+colunas em [`../banco-de-dados.md`](../banco-de-dados.md).
+
+Teste: `node scripts/testes/orcamentos-solicitados.test.js` (rotas + JWT +
+banco de teste).
 
 ## O mapa: três camadas (31/08/2026)
 
@@ -2039,6 +2166,15 @@ aberto**, lida de `historico_chamados` (`campo_alterado = 'devolvido'`, migratio
   `.fala`: relato de pessoa ganha bloco citado; frase de sistema, não.
 - **Sem repetir o nome** quando quem devolveu é quem continua escalado — em duas
   linhas seguidas, leria como dois técnicos diferentes.
+- ⚠️ **Mês futuro não herda o chamado aberto (30/11/2026).** Em dezembro, a
+  preventiva do Collori aparecia "Devolvida" por uma devolução feita em
+  novembro. O plano está em dezembro porque o job rolou o `proxima_em` ao abrir
+  o chamado de novembro, e o `LATERAL` do chamado aberto pegava esse chamado sem
+  olhar o mês. Agora, com o mês olhado depois do corrente, o chamado aberto é
+  ignorado. A devolução e o estado (escalada/a caminho/em campo) ficam no mês
+  dele, e o mês futuro mostra "a fazer". O mesmo corte vale para a lista de
+  Preventivas do admin (`GET /planos-manutencao`). Mês corrente e passados não
+  mudam: chamado antigo aberto continua sendo dívida.
 
 ### No app do técnico
 

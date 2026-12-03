@@ -151,6 +151,24 @@ async function faturarContrato(nCodCtr) {
   return chamar("servicos/contratofat/", "FaturarContrato", { nCodCtr });
 }
 
+// ── Cadastro do contrato (servicos/contrato/, lido na doc 30/11/2026) ───────
+// Não existe "EncerrarContrato": a situação muda pelo AlterarContrato, com
+// `cabecalho.cCodSit` ("00" em elaboração · "10" ativo · "90" suspenso ·
+// "99" cancelado/encerrado). A doc não diz se o Alterar aceita só o campo
+// que muda — o exemplo manda o contrato inteiro —, então quem encerra lê o
+// contrato com o Consultar e devolve ele todo (omie-lote.service.encerrar).
+
+// Só leitura: o contrato inteiro ({ cabecalho, itensContrato, infAdic, ... }).
+async function consultarContrato(nCodCtr) {
+  const j = await chamar("servicos/contrato/", "ConsultarContrato", { contratoChave: { nCodCtr } });
+  return j.contratoCadastro || j;
+}
+
+// ⚠️ GRAVA NO OMIE. Devolve `{ nCodCtr, cCodStatus, cDescStatus }`.
+async function alterarContrato(contratoCadastro) {
+  return chamar("servicos/contrato/", "AlterarContrato", contratoCadastro);
+}
+
 // ── Boleto do título (financas/contareceberboleto/, lido na doc 20/11/2026) ──
 // `nCodTitulo` = codigo_lancamento_omie do ListarContasReceber. A resposta
 // traz cNumBoleto, cNumBancario (o nosso número), dDtEmBol, cCodBarras e
@@ -246,9 +264,32 @@ async function incluirContaPagar(payload) {
   return j;
 }
 
+// ⚠️ GRAVA NO OMIE: a baixa (pagamento) de uma conta a pagar. Lido na doc em
+// 30/11/2026: `codigo_lancamento`, `codigo_baixa_integracao` (string20, não
+// repete), `codigo_conta_corrente`, `valor`, `desconto`, `juros`, `multa`,
+// `data` (dd/mm/aaaa), `observacao`. Responde `codigo_baixa`, `liquidado`
+// ("S" quitou), `valor_baixado`, `codigo_status` ("0" = ok).
+async function lancarPagamentoContaPagar(payload) {
+  const j = await chamar("financas/contapagar/", "LancarPagamento", payload);
+  if (j && j.codigo_status != null && String(j.codigo_status) !== "0") {
+    throw new OmieErro(String(j.descricao_status || `LancarPagamento recusou (status ${j.codigo_status}).`).trim(), { call: "LancarPagamento" });
+  }
+  return j;
+}
+
+// ⚠️ GRAVA NO OMIE: desfaz uma baixa (`codigo_baixa` ou `codigo_baixa_integracao`).
+async function cancelarPagamentoContaPagar(payload) {
+  const j = await chamar("financas/contapagar/", "CancelarPagamento", payload);
+  if (j && j.codigo_status != null && String(j.codigo_status) !== "0") {
+    throw new OmieErro(String(j.descricao_status || `CancelarPagamento recusou (status ${j.codigo_status}).`).trim(), { call: "CancelarPagamento" });
+  }
+  return j;
+}
+
 // ⚠️ GRAVA NO OMIE: anexa um arquivo a um registro (geral/anexo/). A doc pede
 // o arquivo "compactado (zip) e convertido em base 64" e o MD5 "do arquivo
-// enviado na tag cArquivo" — quem chama manda o zip e o MD5 do zip.
+// enviado na tag cArquivo" — quem chama manda o zip em base64 e o MD5 DESSE
+// TEXTO base64 (o MD5 do zip é recusado; conferido em 30/11/2026).
 // `cTabela` da conta a pagar é "conta-pagar" (com hífen).
 async function incluirAnexo({ cCodIntAnexo, cTabela, nId, cNomeArquivo, cTipoArquivo, cArquivo, cMd5 }) {
   const j = await chamar("geral/anexo/", "IncluirAnexo", { cCodIntAnexo, cTabela, nId, cNomeArquivo, cTipoArquivo, cArquivo, cMd5 });
@@ -353,12 +394,16 @@ module.exports = {
   nfsePorOs,
   contratosPendentesDeFaturar,
   faturarContrato,
+  consultarContrato,
+  alterarContrato,
   listarContasReceber,
   obterBoleto,
   gerarBoleto,
   consultarContaPagarPorIntegracao,
   listarContasPagarDoFornecedor,
   incluirContaPagar,
+  lancarPagamentoContaPagar,
+  cancelarPagamentoContaPagar,
   incluirAnexo,
   listarCategorias,
   listarContasCorrentes,

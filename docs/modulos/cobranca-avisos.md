@@ -85,6 +85,21 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
 - **Uma vez só**: `UNIQUE (omie_titulo, etapa, vencimento)`. O aviso pendente
   cuja etapa passou, ou cujo título foi baixado no Omie ou marcado pago aqui,
   vira `expirado` e não sai atrasado.
+  Desde 30/11/2026 o motivo fica em `cobranca_avisos.erro` ("o título não
+  está mais em aberto" ou "a etapa passou sem envio"), e a tela mostra
+  **"pago antes de enviar"** ou **"passou da hora, não enviado"** (antes era
+  "não foi (passou)" para os dois). Aviso antigo sem motivo: título fora dos
+  abertos conta como pago.
+- **Não expira entre estados** (30/11/2026): título a vencer com a data já
+  passada e sem "VENCE HOJE" é a cópia do Omie no meio da virada do boleto do
+  fim de semana. Não é etapa, mas o pendente fica pendente até a próxima cópia
+  dizer "vence hoje" ou "atrasado". Antes ele expirava e, como o aviso nasce uma
+  vez só, nunca voltava (NF 90, vencimento no domingo 29/11).
+- **"Todos" é uma linha por nota** (título + vencimento), desde 30/11/2026:
+  o aviso na fila, se houver, senão o da etapa mais adiante, com "· N avisos"
+  ao lado. O painel do lado traz "Avisos desta nota", com o histórico das
+  etapas; clicar abre aquele aviso. "Para enviar" e "Enviados" seguem um aviso
+  por linha.
 
 ### A fila e o envio
 
@@ -95,7 +110,7 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   boleto. Se essa leitura falhar, os atrasados seguem copiados.
 - O job `cobranca-avisos.job.js` (a cada 30 min, `cobranca.avisos_intervalo_min`)
   monta a fila do dia. A tela também refaz a fila quando abre.
-- **Financeiro → Avisos** (só o admin, só o painel novo, `#/financeiro/avisos`):
+- **Financeiro → Avisos** (desde 30/11/2026 **A receber → Avisos de cobrança**, `#/financeiro/receber/avisos`; o endereço antigo leva lá; só o admin, só o painel novo):
   chips Para enviar · Sem e-mail · Enviados · Todos; envio em lote pela
   seleção ou "Enviar N avisos"; no painel, "Ver o e-mail" (a prévia exata),
   o destinatário editável, "Enviar este", "Tirar da fila"; "Regras" abre os

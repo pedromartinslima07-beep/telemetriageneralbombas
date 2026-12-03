@@ -139,7 +139,12 @@ async function sincronizar({ forcar = false } = {}) {
       if (ns.length) await client.query(
         `INSERT INTO omie_contrato_notas (omie_nfse, omie_contrato, numero_nfse, competencia, emitida_em, valor, status, omie_os, atualizado_em)
          SELECT *, NOW() FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::text[], $5::date[], $6::numeric[], $7::text[], $8::bigint[])
+         -- ⚠️ O NÚMERO TAMBÉM ATUALIZA (02/12/2026): a prefeitura devolve a nota
+         -- "F" sem número por um tempo; sem esta linha, a nota copiada nesse
+         -- intervalo ficava sem número para sempre e o lote mostrava
+         -- "aguardando a prefeitura" com a nota já emitida (68 de 78 no 1º lote).
          ON CONFLICT (omie_nfse) DO UPDATE SET status = EXCLUDED.status, valor = EXCLUDED.valor,
+           numero_nfse = COALESCE(NULLIF(EXCLUDED.numero_nfse, ''), omie_contrato_notas.numero_nfse),
            omie_os = COALESCE(EXCLUDED.omie_os, omie_contrato_notas.omie_os), atualizado_em = NOW()`,
         [ns.map(x => x.n.Cabecalho.nCodNF), ns.map(x => x.ctr), ns.map(x => String(x.n.Cabecalho?.nNumeroNFSe || "")),
          ns.map(x => x.emitida.slice(0, 7)), ns.map(x => x.emitida),
@@ -217,6 +222,8 @@ async function retratoDoMes(competencia) {
           ORDER BY emitida_em LIMIT 1
        ) n ON TRUE
       WHERE c.situacao = '10'
+        -- oculto do lote à mão (migration 112) não é esperado, salvo se teve nota
+        AND (n.numero_nfse IS NOT NULL OR NOT EXISTS (SELECT 1 FROM omie_contratos_ocultos o WHERE o.omie_contrato = c.omie_codigo))
       ORDER BY (n.numero_nfse IS NULL) DESC, c.numero`,
     [competencia]
   ), ultimaSincronizacao()]);

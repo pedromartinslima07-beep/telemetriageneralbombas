@@ -98,6 +98,16 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 103 | orcamento_vencido_arquivado | `orcamentos.arquivado_em`/`arquivado_por` (o enviado vencido sem resposta sai da fila; status continua `enviado`) e a tabela **`orcamento_lembretes`** (o lembrete antes de vencer, um por orçamento/validade). ✅ **Aplicada em teste e em produção em 23/11/2026**; os 111 vencidos de produção arquivados no mesmo dia. Ver a entrada de 23/11/2026 abaixo |
 | 102 | cobranca_avisos | `orcamentos.nota_emails`; tabelas **`omie_cliente_emails`** (para quem o Omie manda a nota de cada cliente), **`omie_receber_avencer`** (títulos do sistema a vencer) e **`cobranca_avisos`** (a fila e o histórico dos avisos, um por título/etapa/vencimento). **Aplicada em teste e em produção em 23/11/2026** (conferida no `information_schema`). Ver a entrada de 23/11/2026 abaixo |
 | 106 | reservatorio_extravasor | `reservatorios.altura_extravasor_m` (altura do ladrão, liga a detecção de extravasamento), `extravasor_desde` e `extravasor_bomba_desde` (o relógio da regra de tempo). ✅ **Aplicada em teste e em produção em 24/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 24/11/2026 abaixo |
+| 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
+| 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 117 | orcamento_cobrado_fora | `orcamentos.cobrado_fora_em`, `cobrado_fora_por`, `cobrado_fora_obs`: aprovado cobrado pelo Omie fora do sistema sai da fila de sem nota. ✅ Teste e ✅ **produção** (02/12/2026, antes do push). Ver a entrada de 02/12/2026 abaixo |
+| 116 | orcamento_solicitados_operador | `orcamentos.origem` aceita `'operador'` (o operador pede orçamento ao escritório) e `ordens_servico.orcamento_revisao_*` (o admin manda o pedido do técnico ao operador para aprofundar; a resposta grava à parte do texto do técnico). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver [painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116) |
+| 115 | os_correcao | `ordens_servico.correcao_pedida_em`, `correcao_motivo`, `correcao_pedida_por`, `correcao_feita_em` (devolver a O.S. finalizada ao técnico para corrigir). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
+| 114 | guias_pagamento | `guias_tributos.pago_*` (o pagamento da guia e a baixa no Omie). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver a entrada de 30/11/2026 abaixo |
+| 113 | nota_sem_orcamento | `orcamentos.origem` aceita `'nota'` (a nota sem orçamento, NT-…). ✅ Teste e produção (30/11/2026) |
+| 112 | lote_ocultos_encerrar | tabelas **`omie_contratos_ocultos`** ("Ocultar do lote", só no sistema) e **`omie_contratos_alteracoes`** (rastro do "Encerrar no Omie"). ✅ Teste e ✅ **produção** (30/11/2026, antes do push; conferida no `information_schema`). Ver a entrada de 30/11/2026 abaixo |
+| 111 | agenda_ocorrencias | tabelas **`compromisso_ocorrencias`** (o que muda numa vez só da série, achada pelo início original, e o feito de qualquer compromisso) e **`agenda_feitos`** (feito do retorno de O.S. e do contrato). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 107 | guias_emissores | `guias_tributos.emissor_chave` (quem cobra: `cnpj:` / `arr:` / `bol:`) e a tabela **`guias_emissores`** (fornecedor/categoria/conta do Omie por emissor, para conta que não é tributo). ✅ **Aplicada em teste e em produção em 24/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 24/11/2026 abaixo |
 | 108 | whatsapp_contas | tabela **`whatsapp_contas`** (número conectado pelo cadastro incorporado, token cifrado, coexistência, sincronização), `conversas_whatsapp.phone_number_id` e `ia_pausada_ate`, `mensagens_whatsapp.origem`. ✅ **Aplicada em teste em 25/11/2026 e em produção em 26/11/2026**, antes do merge (conferida no `information_schema`: colunas, 3 índices, `whatsapp_contas` vazia). Ver a entrada de 25/11/2026 abaixo |
 | 090 | nota_fiscal_omie | `orcamento_linhas.natureza` (`servico`/`peca`/NULL); em `orcamentos`: `nota_tipo`, `nota_status`, `nota_numero`, `nota_url`, `nota_valor`, `nota_erro`, `nota_solicitada_em`, `nota_emitida_em`, `nota_emitida_por` (SET NULL), `omie_os_codigo`; `condominios.omie_cliente_codigo`. **Aplicada em teste em 17/11/2026. ⏳ Falta produção — rodar ANTES do push** (o GET da lista de orçamentos lê as colunas novas). Ver a entrada de 17/11/2026 abaixo |
@@ -18990,3 +19000,900 @@ Redeploy ok (`/login` 200). O envio continua desligado enquanto
 - Empresa **Verificada** (02/12). Número da equipe Pendente por falta de
   registro; decidido refazer em coexistência, sem `/register`. Ver
   [Meta Tech Provider](modulos/meta-tech-provider.md#situação-na-meta-conferida-no-painel-em-03122026).
+## 2026-11-26 — Admin: um "voltar" só nas páginas de registro, e o CSS que tinha sumido
+
+Pedido do Pedro: varrer as telas atrás de inconsistência visual, a começar
+pelo botão de voltar, que mudava de uma tela para outra. Eram seis jeitos:
+"← Voltar" em botão com borda no cabeçalho (chamado, orçamento, contrato),
+"Voltar" no fim da fila de ações à direita (O.S.), trilha "Condomínios ›
+nome" (condomínio) e trilha de três níveis (nota fiscal). Agora é um
+componente só, `.pg-voltar` (`_pgVoltarHtml` em `public/admin.js`): primeira
+linha da página, acima da caixa e alinhado à borda dela, dizendo para onde
+leva ("← Hoje", "← Residencial Ipê", "← CH-1317"). A origem mora no
+`history.state` da entrada (`{ pgDe }`), então sobrevive a F5 e ao
+voltar/avançar; sem origem (link colado) leva à lista e diz o nome dela. O
+condomínio e a nota passaram a voltar para onde a pessoa estava (antes iam
+sempre para a lista).
+
+**Conserto junto:** a limpeza de CSS de 20/11 (`6d35b75`) tinha apagado o
+estilo das páginas de **chamado** e **contrato** e da lista de **Notas
+fiscais** do Financeiro (as classes nascem em template literal no JS, e não
+foram achadas). Os blocos voltaram, adaptados ao voltar novo. Títulos "Ordem
+de Serviço"/"Ordens de Serviço" passam para a caixa de frase das outras telas.
+
+Sem migration, sem endpoint novo. Conferido no banco de teste (1440×900 e
+375px): as seis páginas, rótulo pela origem e pelo link colado, clique
+voltando ao lugar certo. `admin.css?v=391`, `admin.js?v=432`,
+`admin-condominio.js?v=17`, `admin-nota.js?v=4`, `admin-orc-doc.js?v=3`. Ver
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#o-voltar-das-páginas-de-registro-26112026).
+
+**Segunda rodada, mesmo dia** (o Pedro pediu as outras melhorias da varredura):
+número do documento não quebra mais nas listas com o painel aberto
+(`.ls-tab .ls-mono` sem quebra); um botão amarelo só na página do chamado
+("Vincular condomínio" virou botão comum); o cifrão em caixinha saiu do
+cabeçalho do orçamento; as páginas de registro em **duas larguras centradas**
+(documento 1180 px: chamado, O.S., contrato; larga 1320 px: orçamento, nota,
+condomínio), no lugar de cinco, com nota e condomínio encostados à esquerda;
+no Financeiro a troca Notas | Em atraso | Avisos | Guias vai para a esquerda,
+como a de Contratos; o botão de comentários do Monitoramento ganhou
+`aria-label`; "Voltar" que era cancelar virou **"Cancelar"** (marcar para o
+turno no chamado, e as barras de confirmação do painel do operador e das
+Preventivas dele) e, no diálogo "Cancelar chamado", **"Manter chamado"**;
+página que não abre (chamado ou condomínio inexistente, erro na O.S. ou na
+nota) mostra a mesma caixa (`_pgVazioHtml`). Conferido em 1440×900 e
+1920×1080. `admin.css?v=392`, `admin.js?v=433`, `admin-condominio.js?v=18`,
+`admin-nota.js?v=5`, `admin-monitoramento.js?v=7`, `operador.js?v=88`,
+`operador-preventivas.js?v=14`.
+
+## 2026-11-26 — Orçamento e nota com estrutura nova
+
+Pedido do Pedro, a partir de uma maquete aprovada
+(`/dev/_documentos-preview.html`). **Orçamento:** uma linha por item (abre
+ao clicar, com ficha técnica e produto do Omie), Enter adiciona item, cliente
+numa linha no cabeçalho ("trocar" abre o bloco do cliente e do tipo), a ação
+da vez no topo (Enviar / Registrar resposta / Preparar a nota) no lugar do
+seletor de situação (que virou "Corrigir situação à mão"), **salva sozinho**
+("Salvo às", sem botão Salvar), condições comerciais no trilho em "Para o
+cliente". O total continua no topo do trilho, como antes. **Nota:** a nota é
+a coluna principal, com o que falta marcado onde falta; "Faltam N coisas" ao
+lado do Emitir; "Para emitir" no trilho junta bloqueio, pendências e
+impostos; o trilho rola com a página. Antes disso, no mesmo dia, o
+acabamento das duas: página branca no orçamento, selo e títulos em frase,
+números à direita, um amarelo só, a linha do tempo da nota igual à das
+outras páginas. Sem migration, sem endpoint novo. Ver
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#orçamento-e-nota-a-estrutura-nova-26112026).
+
+## 2026-11-26 — Escolher a peça no Omie escreve o nome na descrição
+
+Ao escolher um produto na lista do Omie (item novo ou item existente do
+orçamento), o nome dele entra no campo da descrição, que continua editável.
+Pedido do Pedro. Só front (`admin-orc-pecas.js?v=8`). Ver
+[modulos/pecas-no-orcamento.md](modulos/pecas-no-orcamento.md#escolher-no-omie-escreve-o-nome-26112026).
+
+## 2026-11-26 — Modal de envio do orçamento redesenhado, mensagem com os dados
+
+Modos em cartões que dizem o que fazem, rótulos em frase, assinatura com
+"Trocar", o pé dizendo para quantos vai. A mensagem sugerida já vem com o
+número, o condomínio, o valor e a validade; o padrão salvo de cada um guarda
+marcadores e serve para qualquer orçamento. Só front. Ver
+[modulos/orcamentos-envio.md](modulos/orcamentos-envio.md#o-modal-redesenhado-e-a-mensagem-com-os-dados-26112026).
+
+## 2026-11-26 — Páginas de registro sem tela em branco ao carregar
+
+Chamado, nota, O.S., orçamento e condomínio abrem com a estrutura na hora
+(voltar, caixa, cabeçalho com o que já se sabe, linha do tempo) e um esboço
+no formato final no que falta, depois de 150 ms. O orçamento não mostra mais
+R$ 0,00 enquanto os itens não chegam; o "Editar" da O.S. fica desligado
+até carregar. Uma peça só (`_esq`). Só front. Ver
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#o-carregamento-das-páginas-de-registro-26112026).
+
+## 2026-11-26 — App: a O.S. para de perder campo e assinatura, e confere antes de fechar
+
+Três defeitos do app achados na auditoria das 277 O.S. de produção: a
+corrente com vírgula ia como vazia (121 de 124 O.S. com tipo marcado estavam
+sem valor); um envio antigo do auto-save podia passar por cima do novo (a
+assinatura ficava só com a primeira letra); e o toque cancelado pelo Android
+não gravava o último traço. Agora o campo de corrente aceita vírgula, o
+auto-save manda um PATCH por vez (com corte de 30 s), nenhum pendente passa
+de uma O.S. para outra, e o `touchcancel` fecha o traço. Antes de finalizar, o
+técnico vê a assinatura salva e escolhe entre finalizar e assinar de novo. Só
+app, sem migration. **Exige APK novo.** Ver
+[modulos/app-mobile.md](modulos/app-mobile.md#preenchi-certo-e-gravou-só-uma-parte-26112026).
+
+## 2026-11-26 — App do técnico com estrutura nova (versão 1.1)
+
+Revisão de UX do app, com maquete aprovada. Abas Hoje · Mês · Histórico ·
+Conta (saiu "Próximos", que repetia Hoje); o atendimento em curso em destaque;
+fila com problema e prazo; Histórico por dia com busca; Mês com progresso e
+seções Atrasados · A fazer · Feitos; Conta com versão do app. O chamado abre
+pelo problema, com contato, última visita e equipamentos do prédio. A O.S.
+virou quatro etapas (Chegada, Serviço, Resultado, Entrega) sem mudar campos nem
+salvamento. Defeitos: faixa de GPS cobria o cabeçalho, quatro mensagens de GPS
+diferentes, botão vazio enquanto carrega. Backend: campos novos em
+`GET /chamados/meus`, `/meus/:id` e `/planos-manutencao/meu-roteiro`, sem
+migration. **Exige APK novo.** Ver
+[modulos/app-mobile.md](modulos/app-mobile.md#a-estrutura-nova-do-app-26112026).
+
+## 2026-11-26 — Orçamento de limpeza de reservatório com robô aspirador
+
+O modelo de limpeza de reservatório só descrevia a limpeza manual. No
+orçamento de "Limpeza de reservatório" e de "Limpeza + dedetização" entrou o
+campo **Método da limpeza** (Manual | Robô aspirador), logo abaixo do tipo.
+Com robô, o PDF troca as três cláusulas do reservatório: limpeza por sistema
+robotizado de aspiração subaquática, sem esvaziamento e sem interromper o
+abastecimento; escopo com inspeção, aspiração, descarte do material e
+desinfecção; mesmas normas, periodicidade e laudo com ART. No combo, o
+cabeçalho vira "Limpeza de Reservatório de Água Potável (Robô Aspirador)".
+Migration 108 (`orcamentos.metodo_reservatorio`). Ver
+[modulos/ordens-servico.md](modulos/ordens-servico.md).
+
+## 2026-11-27 — O contrato do Omie ligado à preventiva, os avisos do lote e o escopo da visita
+
+Levantamento feito no mesmo dia, só com leitura no Omie e cruzando com a
+planilha "NF PREV NOVEMBRO" do Dropbox. Três achados: o contrato antigo do
+Bradesco JF e o do RPS, que o substituiu, **faturaram os dois em outubro**;
+quase todo item de contrato no Omie diz "CONSERTO", e o que a visita cobre só
+está no texto da O.S. do faturamento; e o sistema não sabia qual contrato paga
+qual preventiva.
+
+- **Contrato → preventiva** (migration 109): por padrão, a preventiva ativa do
+  prédio quando ele tem uma só. Em Contratos, o painel do contrato ganhou o
+  bloco **Preventiva**, com a escolha à mão (para o prédio com dois serviços)
+  e "Não é de preventiva". Visão nova **Sem preventiva**. Rotas `PUT`/`DELETE
+  /contratos/omie/:codigo/plano`.
+- **Avisos no lote do faturamento**: possível **nota em dobro** (mesma
+  preventiva, mesmo valor, outro contrato cobrado no mês), contrato que cobra
+  prédio **sem preventiva ativa**, prédio com **duas preventivas sem escolha**,
+  contrato **sem prédio**. Aviso não tira ninguém do lote; aparece na linha,
+  no topo e na confirmação. Seção nova **Preventivas sem contrato no Omie**.
+- **"Baixar a lista do mês"** no lote: o CSV que substitui a planilha
+  "NF PREV" feita à mão (prédio, cliente, contrato, valor, o que houve no mês,
+  preventiva, avisos).
+- **O que a visita cobre** (migration 110): lista fixa de 12 sistemas, com as
+  caixas no formulário da preventiva, a linha "Cobre" no painel, o texto na
+  tela de Preventivas do operador e no roteiro do app (o app só com APK novo).
+  `GET /planos-manutencao/sistemas`. O primeiro preenchimento sai do texto das
+  notas do Omie por `scripts/escopo-preventivas-omie.js`.
+
+Testes novos: `lote-avisos-preventiva.test.js` 28/28, `plano-sistemas.test.js`
+15/15; os de preventivas e do Omie seguem passando. Ver
+[modulos/omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-11-27 — Aviso de sensor recusado não cria conversa vazia
+
+`_notificarClienteWhatsApp` (`offline.job.js`) criava a conversa nova antes de
+enviar; com `WHATSAPP_TEMPLATE_SENSOR` no Railway desde 27/11 e o número ainda
+sem registro, cada aviso fora das 24 h que a Meta recusa (ou que nem sai, sem
+`WHATSAPP_PHONE_NUMBER_ID`) deixaria uma conversa vazia na central. Agora a
+conversa só nasce depois do envio aceito. `whatsapp-falhas.test.js` 14/14 (o
+caso novo falha no código antigo). Ver
+[modulos/whatsapp-ia.md](modulos/whatsapp-ia.md).
+
+## 2026-11-27 — Hoje: uma linha por problema, grupos honestos e sem redesenho à toa
+
+Revisão da tela Hoje (`public/admin-carteira.js`, `admin.css`, `admin.html`),
+sem endpoint nem migration novos. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#a-tela-hoje).
+
+- **Redesenho só quando muda.** O polling de 7 s trocava o HTML inteiro: o
+  menu Novo fechava sozinho e o foco do teclado voltava ao começo da página.
+  Agora compara com o último desenho, espera o menu fechar e devolve o foco.
+  O menu também fecha com Esc.
+- **Água por prédio.** Quatro caixas sem sinal no mesmo prédio viram uma linha
+  ("4 reservatórios sem sinal"), com o chamado [AUTO] daquele prédio dentro
+  dela (a ação passa a "Atribuir técnico" quando ele está sem ninguém). Na
+  atividade, alertas iguais do mesmo prédio também viram uma linha. No banco
+  de teste a fila caiu de 22 para 18 linhas.
+- **Grupos:** Agora · Para resolver · Parado há mais de 30 dias · Nos
+  próximos dias. Antes, um chamado de julho aparecia em "Agora" e um aprovado
+  de agosto em "Hoje". A idade tem um formato só ("3 meses", não "30/07").
+- **Equipe hoje** junta "Em campo agora" e "Agenda de hoje": cada técnico com
+  as visitas dele embaixo (pelo técnico do chamado ou pelo responsável do
+  compromisso), e o que não é de técnico em "Sem técnico na agenda". O "sem
+  GPS" repetido saiu (só aparece "visto há…" quando há posição).
+- "Aconteceu há pouco" mostra só os últimos 7 dias.
+- **Celular:** linha mais baixa (título em até 2 linhas, detalhe numa só,
+  botão ao lado da idade), 8 itens antes do "Mostrar mais"; a página do Hoje
+  caiu de 3.419 para 2.277 px. A barra de baixo troca Alertas e Chamados
+  por **Monitoramento** e **Atendimento**, as telas do menu novo.
+- A busca dos dados não se repete mais em carteira sem orçamento nenhum.
+- `admin.css?v=403`, `admin-carteira.js?v=15`.
+
+## 2026-11-27 — Atendimento: o chamado na língua da fila
+
+Redesenho da tela Atendimento (`public/admin-atendimento.js`, `admin.js`,
+`admin.css`, `admin.html`), sem endpoint nem migration. Maquete em
+`/dev/_atendimento-preview.html`. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#atendimento-o-chamado-na-língua-da-fila-27112026).
+
+- **O chamado ganhou desenho próprio no palco** (`gbAtChDetalhe`), no lugar
+  do painel da tela Chamados transplantado: título grande, ação principal
+  depois do contexto, o resto no menu ⋯, o prazo numa faixa só, linha do
+  tempo numa linha, coluna lateral com quem, onde e o prédio agora. As ações
+  e os ids são os mesmos de antes; a tela Chamados e a página do chamado não
+  mudaram.
+- **Fila mais calma:** saiu a frase que repetia os chips; visões de consulta
+  no "Mais"; ícone de canal só quando informa; só o P1 preenchido; técnico
+  pelo nome; tempo num formato só.
+- **Histórico com nome:** "Técnico: Carlos Técnico → Marina Técnica", não
+  "#1 → #2" (em todas as telas que mostram o histórico do chamado).
+- **Histórico atualiza na hora:** resolver, reabrir, cancelar e trocar
+  técnico ou prédio passaram a buscar o histórico de novo (antes só as marcas
+  do turno faziam isso; o resto só aparecia depois do F5).
+- **Chamado reaberto não aparece mais com "Resolvido" feito** na linha do
+  tempo (o `fechado_em` continua no banco depois de reabrir).
+- `admin.css?v=404`, `admin.js?v=444`, `admin-atendimento.js?v=11`.
+
+## 2026-11-27 — Atendimento: a conversa do WhatsApp no mesmo desenho
+
+`public/admin-atendimento.js`, `admin.js`, `admin.css`, `admin.html`; sem
+endpoint nem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#atendimento-a-conversa-do-whatsapp-no-mesmo-desenho-27112026).
+
+- No palco do Atendimento, cabeçalho e informações da conversa ganham o
+  desenho do chamado (`gbAtWaCabecalho`, `gbAtWaInfo`): estado em palavras
+  ("A IA está atendendo", "Assumida por…"), uma ação principal, sem emoji.
+  Mensagens e caixa de escrever restilizadas. Mesmas ações e ids de antes; a
+  tela WhatsApp não muda.
+- Corrigido: caixa de escrever aparecendo em conversa encerrada; conversa sem
+  condomínio listando chamados sem prédio de outros clientes (no palco).
+- `admin.css?v=406`, `admin.js?v=446`, `admin-atendimento.js?v=13`.
+
+## 2026-11-27 — Orçamento: o que estava passando despercebido
+
+`public/admin.js`, `admin-orc-pecas.js`, `admin.css`, `admin.html`; sem
+endpoint nem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#orçamento-o-que-estava-passando-despercebido-27112026).
+
+- Validade vencida (ou a 5 dias de vencer) avisa no trilho, com "renovar".
+- Envio sem e-mail leva ao campo: "preencher o e-mail" ou "cadastrar o e-mail".
+- Peça | Serviço direto na linha do item; a caixa de explicação some.
+- Ficha técnica inteira, sem itálico; menos fios; "Adicionar" com cara de
+  botão; constatação em letra maior.
+- `admin.css?v=408`, `admin.js?v=447`, `admin-orc-pecas.js?v=9`.
+
+## 2026-11-27 — Orçamento: hierarquia
+
+`public/admin.js`, `admin.css`, `admin.html`; sem endpoint nem migration.
+Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#orçamento-hierarquia-27112026).
+
+- Três níveis de leitura na página do orçamento: número (mono), cliente,
+  itens e total na frente; constatação e condições no meio; linha do tempo,
+  fotos e histórico recuados. Mais espaço entre seções que dentro delas.
+- Sem e-mail para enviar, o aviso sai do meio do trilho e fica logo abaixo
+  do total, em âmbar (`#avEnvioSec.is-falta`).
+- `admin.css?v=410`, `admin.js?v=448`.
+- Correção: em 34px o total quebrava em duas linhas a partir de
+  "R$ 1.000,00". Agora fica numa linha e a fonte desce conforme o número de
+  caracteres até caber no trilho (`--av-total-n` + `cqi`, teto 34px).
+  `admin.css?v=411`, `admin.js?v=449`.
+
+## 2026-11-27 — Lembrete do orçamento perto de vencer leva o PDF
+
+`src/services/orcamento-vencimento.service.js`, `src/services/email.js`;
+sem endpoint, sem migration, sem mexer no front. Pedido do Pedro: o aviso
+"podemos seguir?" precisa levar o orçamento junto. Detalhe em
+[modulos/orcamentos-vencimento.md](modulos/orcamentos-vencimento.md).
+
+- O lembrete gera o PDF com o mesmo `gerarPdfAvulso` do envio e anexa com o
+  mesmo nome de arquivo (`orcamento-<numero>.pdf`). O corpo ganha "O
+  orçamento segue em anexo." (texto e HTML).
+- Se o PDF falhar (Puppeteer), o lembrete sai **sem anexo** e o log diz
+  `[orcamento-lembrete] FALHA=pdf orcamento=<id> motivo=…`. Cada envio loga
+  `[orcamento-lembrete] OK … anexo_kb=N`.
+- Vale com ou sem o botão do painel — diferente do envio, que com painel não
+  anexa (25/08/2026).
+- `scripts/testes/orcamento-vencimento.test.js`: +4 conferências (anexo e
+  nome, PDF que falha, corpo com e sem anexo), 48 ✅. Ponta a ponta no banco
+  de teste com o Puppeteer de verdade e o Resend em dublê: PDF de 778 KB
+  anexado, HTML de 31 KB.
+
+## 2026-11-27 — Agenda: concluir, "só esta" e a agenda do turno
+
+Migration 111. `src/routes/agenda.routes.js`, `src/routes/operador.routes.js`,
+`src/app.js`, `public/admin-agenda.js`, `public/admin-despacho.js`,
+`public/admin.css`, `public/operador-agenda.{html,js}`, `public/operador.css`,
+`public/operador.js` e as três páginas irmãs do operador. Pedido do Pedro:
+"não dá para editar as coisas, não dá para marcar que foi feito, veja como
+agendas profissionais fazem". Maquete aprovada antes (`/dev/_agenda-preview.html`).
+Detalhe em [modulos/agenda.md](modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
+
+- **Feito:** círculo em todo item; a visita de chamado se marca sozinha com a
+  O.S. finalizada no dia. O que passou sem ser feito é ATRASADO (reunião não)
+  e vai para a aba Atrasados do Quadro e o "Passou da data" da Lista.
+- **Cartão** ao clicar no item: feito, editar, remarcar, abrir, apagar.
+- **"Só esta / esta e as próximas / todas"** ao mexer em compromisso que
+  repete. Rotas novas `POST /agenda/compromissos/:id/ocorrencia`,
+  `POST /agenda/compromissos/:id/dividir`, `POST /agenda/feitos`.
+- Criar rápido clicando no espaço vazio; Semana, Mês e Lista redesenhadas no
+  molde do Quadro.
+- **Operador:** a rota `/agenda` deixa o operador entrar só com visita de
+  chamado e retorno de O.S. Tela nova `/operador/painel/agenda` (Quadro com
+  arrastar no computador, lista no celular), link "Agenda" na barra do
+  operador e "Ver a semana" no trilho do Turno. `GET /operador/fila` passa a
+  mandar `usuario_id` de cada técnico; o "Hoje na agenda" respeita a vez
+  apagada ou remarcada.
+- **Agenda-se no Turno** (mesmo dia, pedido do Pedro: "não está meio
+  redundante?"): "Despachar" e "Novo chamado" ganharam **Quando: Agora /
+  Outro dia**; "Outro dia" atribui o técnico e cria a visita na agenda. O
+  item da fila mostra a visita marcada (`visita` no `GET /operador/fila`). A
+  fila da Agenda do turno virou "Esperando alguém" (sem técnico e sem visita).
+- `scripts/testes/agenda.test.js`: 49/49 no banco de teste.
+- `admin.css?v=414`, `admin-agenda.js?v=11`, `admin-despacho.js?v=5`,
+  `operador.css?v=118`, `operador.js?v=90`, `operador-agenda.js?v=6`. Sem
+  endpoint fora de `/agenda` (já é network-first no `sw.js`).
+
+## 2026-11-30 — Financeiro pelo caminho do dinheiro
+
+`public/admin-financeiro.js` (reescrito), `public/admin-faturamento-lote.js`
+(o lote virou página), `public/admin-cobranca.js` (A receber, com os a
+vencer), `public/admin-guias.js` (`doMes`), `public/admin.css`,
+`public/admin.html`; backend `src/services/financeiro.service.js` (novo),
+`src/services/omie-receber.service.js` (`listar({ avencer })`, boleto e pago
+também no a vencer), `src/routes/cobranca.routes.js`. **Sem migration.**
+Pedido do Pedro: não achou como emitir as notas dos contratos e pediu a tela
+"como os sistemas profissionais". Maquete aprovada antes
+(`/dev/_financeiro-preview.html`). Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+- **Cinco abas:** Visão geral · Faturar · Notas · A receber · A pagar, com o
+  mês (‹ › ) à esquerda. Endereços antigos (`notas`, `atraso`, `avisos`,
+  `guias`, `contratos`) levam ao lugar novo.
+- **Visão geral:** faturado, a receber em 30 dias, vencido e a pagar, em R$;
+  a fila "Para fazer" (o antigo "Pede ação") com um botão por linha, e
+  "Faturar os contratos de <mês>" em primeiro, em amarelo, no dia do lote.
+- **Faturar:** o lote dos contratos saiu da janela e virou página, com o
+  rodapé grudado (total, bancos, "Faturar N"); os orçamentos aprovados sem
+  nota ficam ao lado. A Agenda leva até lá. Nada mudou no que grava.
+- **Notas:** passa a listar as notas de contrato do mês (cópia do Omie), não
+  só as de orçamento.
+- **A receber:** Em atraso + Avisos numa aba; os títulos **a vencer** entram
+  na lista. Rota nova `GET /admin/financeiro/resumo`; `GET /admin/cobranca`
+  aceita `?avencer=1`. Ambas em `/admin` (já network-first no `sw.js`).
+- Testes: `omie-lote` 48/48, `omie-cobranca` 27/27, `cobranca-avisos` 40/40;
+  tela no banco de teste (computador e celular).
+- `admin.css?v=418`, `admin-financeiro.js?v=7`, `admin-faturamento-lote.js?v=6`,
+  `admin-cobranca.js?v=4`, `admin-guias.js?v=4`.
+
+## 2026-11-30 — Lote: ocultar, encerrar no Omie e dobro desmarcado
+
+`src/services/omie.service.js` (`consultarContrato`, `alterarContrato`),
+`src/services/omie-lote.service.js` (`ocultar`, `encerrar`, `ocultos` no
+`montar`), `src/services/omie-faturamento.service.js` (oculto fora do
+retrato), `src/routes/agenda.routes.js`, `public/admin-faturamento-lote.js`,
+`public/admin.css`, `public/admin.html`; **migration 112**. Pedido do Pedro:
+Iconyc e Praça 144 não são mais clientes e aparecem todo mês no "Fora do
+lote" — resolver sem abrir o Omie. Detalhe em
+[modulos/omie-integracao.md](modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
+- **Ocultar** (só no sistema) e **Encerrar no Omie** (`AlterarContrato` com
+  `cCodSit: "99"`, contrato inteiro de volta) nas linhas do lote.
+- Contrato com aviso de **nota em dobro** chega desmarcado.
+- O grupo "Pedem conferência · ninguém sai do lote sozinho" virou "Confira antes de faturar (N): leia o aviso embaixo do nome" (o Pedro não entendeu a frase, e ela ficou errada com o dobro desmarcado).
+- Rotas `POST /agenda/faturamento/lote/ocultar` e `/encerrar`.
+- `omie-lote.test.js` 60/60; `agenda` 49/49, `lote-avisos-preventiva` 28/28,
+  `omie-contratos` 22/22, `omie-cobranca` 27/27, `painel-novo` 35/35.
+- `admin.css?v=419`, `admin-faturamento-lote.js?v=7`.
+
+## 2026-11-30 — Financeiro: notas de orçamento sumiam da aba Notas
+
+`src/routes/admin.routes.js` (`GET /admin/orcamentos/avulsos`). A aba Notas e o
+"Faturado" da Visão geral filtram pelo mês da emissão (`nota_emitida_em`), e a
+lista de orçamentos não mandava essa coluna: a nota de orçamento não caía em
+mês nenhum. Em produção eram duas, de 24/11 (NF-e 803 do OR-000329 e NFS-e 90
+do OR-000314). A rota passa a mandar `nota_emitida_em`, `nota_solicitada_em` e
+`nota_valor`. Sem migration.
+
+## 2026-11-30 — Financeiro: os três mais graves da segunda revisão
+
+`public/admin-financeiro.js`, `public/admin-faturamento-lote.js`,
+`public/admin.css`, `public/admin.html`, `src/services/financeiro.service.js`,
+`src/services/omie-lote.service.js`, `src/routes/cobranca.routes.js`,
+`scripts/testes/financeiro.test.js` (novo), `scripts/testes/omie-lote.test.js`.
+Sem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#os-três-mais-graves-da-segunda-revisão-30112026).
+
+- "A receber" e "Vencido" dizem que contam só as notas emitidas pelo sistema.
+- "Faturar os contratos" conta só os prontos; os com aviso viram "pedem
+  conferência". Aviso novo no lote: primeira cobrança (chega desmarcado).
+- Notas ganhou o painel ao lado: NFS-e de contrato abre pelo link do Omie
+  (rota nova `GET /admin/financeiro/notas-contrato/:omie_nfse/link`), com o
+  recebimento quando a nota saiu pelo lote.
+- `admin.css?v=420`, `admin-financeiro.js?v=8`, `admin-faturamento-lote.js?v=9`.
+
+## 2026-11-30 — Financeiro: os itens 4 a 9 da revisão
+
+`public/admin-financeiro.js`, `public/admin-faturamento-lote.js`,
+`public/admin-cobranca.js` (`titulosDe`, `carregado`), `public/admin.css`,
+`public/admin.html`. Sem backend, sem migration. Detalhe em
+[modulos/redesenho-admin.md](modulos/redesenho-admin.md#os-itens-4-a-9-da-mesma-revisão-30112026).
+
+- "Tirar" → "Não faturar este mês"; "Devolver" → "Faturar este mês"; Ocultar e
+  Encerrar explicam ao passar o mouse.
+- Orçamento aprovado sem data de resposta mostra "criado em".
+- Abas do Financeiro em duas linhas no celular.
+- Coluna Recebimento nas Notas.
+- Nome do Omie em caixa alta vira nome normal.
+- A seta do próximo mês explica por que está desligada.
+- `admin.css?v=422`, `admin-financeiro.js?v=10`, `admin-faturamento-lote.js?v=10`,
+  `admin-cobranca.js?v=5`.
+
+## 2026-11-30 — Nota sem orçamento
+
+**Migration 113.** `src/routes/admin.routes.js` (`origem: 'nota'` no POST de
+orçamento), `src/routes/cliente.routes.js` (o cliente não vê),
+`src/services/nota-fiscal.service.js` (informação adicional vazia),
+`public/admin.js` (o editor em modo nota e o "mora no Financeiro"),
+`public/admin-orc-doc.js`, `public/admin-orc-lista.js`, `public/admin-nota.js`,
+`public/admin-nav.js`, `public/admin-condominio.js` (rota
+`#/financeiro/notas/<id>`), `public/admin-financeiro.js` ("Nova nota"),
+`public/admin.css`, `public/admin.html`, `scripts/testes/nota-sem-orcamento.test.js`
+(11/11). Detalhe em
+[modulos/nota-fiscal.md](modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+
+- "Nova nota" no Financeiro: escolhe o condomínio, lança peça ou serviço e
+  vai para a página da nota de sempre. Tudo dentro do Financeiro (menu,
+  barra, endereço). Não vai ao cliente nem aparece em Orçamentos.
+- `admin.js?v=452`, `admin.css?v=425`, `admin-financeiro.js?v=11`,
+  `admin-nota.js?v=11`, `admin-orc-doc.js?v=7`, `admin-orc-lista.js?v=6`,
+  `admin-nav.js?v=18`, `admin-condominio.js?v=20`.
+
+## 2026-11-30 — Avisos de cobrança: rótulo do aviso que não saiu
+
+O selo "não foi (passou)" juntava dois casos. Agora o aviso `expirado` diz
+qual foi: **"pago antes de enviar"** (o título saiu dos abertos) ou **"passou
+da hora, não enviado"** (a etapa mudou sem ninguém enviar). O motivo é gravado
+em `cobranca_avisos.erro` quando a fila expira o aviso (`montarFila`); sem
+migration. O painel do título em "Em atraso" usa o mesmo rótulo. Detalhe em
+[cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — Avisos de cobrança: uma linha por nota em "Todos"
+
+A mesma nota aparecia até quatro vezes (uma por etapa: antes, no dia, 1ª e 2ª
+cobrança) e parecia duplicada. Em "Todos" a lista agrupa por título e
+vencimento e mostra o aviso que importa (o da fila, senão o mais adiante); o
+painel lista as etapas em "Avisos desta nota". Só front
+(`public/admin-cobranca-avisos.js`, `.ca-hist` no `admin.css`). Detalhe em
+[cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — Avisos de cobrança: o aviso do dia não morre no fim de semana
+
+Boleto que vence no fim de semana: o Omie o mostra como "VENCE HOJE" no dia
+útil seguinte, mas na virada a cópia pode trazer a data passada sem essa marca.
+`montarFila` lia isso como "nenhuma etapa" e expirava o aviso do dia, que não
+voltava mais (aconteceu com a NF 90, vencida no domingo 29/11). Agora esse
+estado não expira nada. Teste em `scripts/testes/cobranca-avisos.test.js`
+(42/42). Detalhe em [cobranca-avisos.md](modulos/cobranca-avisos.md).
+
+## 2026-11-30 — A receber: chips de atraso com "Atraso" no nome
+
+"Até 30 dias" era lido como "vence nos próximos 30 dias" (ao lado de "A
+vencer" e do card "A receber em 30 dias"). Os recortes dos vencidos viraram
+**Atraso até 30 dias · Atraso 31 a 90 · Atraso acima de 90**. Só o texto
+(`public/admin-cobranca.js`); filtros iguais.
+
+## 2026-11-30 — Orçamento: "dar desconto" e "definir total à mão" voltam a responder
+
+O clique dos dois links do trilho era ligado em `#avModalBody` a cada
+`_avRenderPainel`, e o elemento sobrevive aos renders (só o conteúdo troca).
+Com dois listeners, o clique ligava e desligava no mesmo instante e nada
+acontecia. Agora liga uma vez só (`data-av-total-ligado`). Só front
+(`public/admin.js`).
+
+## 2026-11-30 — Nota: editar os itens só na nota
+
+"Editar na nota" no papel da nota fiscal: descrição, lista de serviços,
+quantidade e unitário mudam na nota, e o orçamento aprovado fica como está.
+Grava em `nota_rascunho.itens_editados` (`PUT /nota/rascunho { itens }`); a
+prévia, o total, a cobrança, os impostos e a emissão usam os itens editados.
+Se o orçamento mudar os itens depois, a edição deixa de valer e a página avisa.
+DANFE: só quantidade e unitário. Sem migration. Teste
+`scripts/testes/nota-itens-editados.test.js` (14/14). Detalhe em
+[nota-fiscal.md](modulos/nota-fiscal.md).
+
+## 2026-11-30 — Nota: e-mail do cliente novo do Omie antes da primeira nota
+
+O código do cliente no Omie só ia para o prédio na emissão, e os e-mails só
+eram lidos com ele: cliente cadastrado no Omie à mão aparecia "Nenhum e-mail
+achado no Omie" na primeira nota (LK2). A página da nota agora procura o
+cliente pelo CPF/CNPJ (`ListarClientes`, só leitura), grava o código no prédio
+e traz os e-mails. Sem migration. Teste
+`scripts/testes/nota-cliente-omie.test.js` (7/7). Detalhe em
+[nota-fiscal.md](modulos/nota-fiscal.md#cliente-no-omie).
+
+## 2026-11-30 — O.S.: descrever o que foi feito é obrigatório
+
+`POST /ordens-servico/:id/finalizar` recusa (400) quando `observacoes` tem
+menos de 10 caracteres; o app marca Observações como obrigatória e leva até
+ela antes de finalizar. O APK antigo só vê a mensagem do servidor ao
+finalizar. Testes que finalizam O.S. passam a gravar a descrição. Detalhe em
+[ordens-servico.md](modulos/ordens-servico.md).
+
+## 2026-11-30 — Guias: o anexo do PDF passa no Omie
+
+O `IncluirAnexo` recusava o anexo de toda guia ("MD5 [...] é inválido"): o
+MD5 ia calculado sobre o zip, e o Omie quer o do texto base64 de `cArquivo`.
+Conferido com as três guias de 30/11 em produção. A conta a pagar já estava
+criada; "Anexar de novo" resolve. Sem migration. Detalhe em
+[guias-tributos.md](modulos/guias-tributos.md#o-md5-do-anexo-30112026).
+
+## 2026-11-30 — Guias: registrar o pagamento (a baixa no Omie)
+
+A guia lançada pelo sistema ganha "Registrar pagamento": data, valor pago,
+conta e observação. O sistema dá a baixa no Omie (`LancarPagamento`), com o
+valor do documento e a diferença como juros ou desconto; "Desfazer pagamento"
+cancela a baixa (`CancelarPagamento`). Antes de baixar, consulta o título:
+já pago no Omie (conciliação), só marca aqui. Filtro "Falta pagar" na lista.
+Migration **114**. Teste `scripts/testes/guias-tributos.test.js` (79/79).
+Detalhe em [guias-tributos.md](modulos/guias-tributos.md#o-pagamento-30112026).
+
+## 2026-11-30 — Operador: o /admin/painel devolve para o Turno
+
+O login manda o operador para o Turno desde 27/08, mas a página do admin não
+conferia o perfil: quem chegava por favorito antigo, ícone instalado antes de
+27/08, autocompletar ou pelo link do e-mail de orçamento respondido caía no
+admin legado com menu lateral (o modo `_isOperador`), e a queixa era "minha
+tela mudou". `public/painel-escolha.js` (síncrono no `<head>` das duas versões
+do admin) agora lê o role do token e faz `location.replace` para
+`/operador/painel` — ou para Aprovados quando o link traz `?orcamento=`.
+Admin e gerente seguem iguais. Sem migration. Detalhe em
+[painel-operador.md](modulos/painel-operador.md#o-operador-não-fica-no-admin-30112026).
+
+## 2026-11-30 — O.S.: devolver ao técnico para corrigir
+
+A O.S. finalizada sem a descrição do que foi feito não tinha volta: o pedido de
+nova assinatura era a única porta para o técnico. Agora a ficha (admin novo e
+legado) tem "Devolver ao técnico para corrigir", com o motivo escrito
+(`POST/DELETE /ordens-servico/:id/devolver`). O chamado volta para a aba Hoje do
+técnico com "Corrigir a O.S."; ele lê o motivo e reescreve só as observações
+(`PUT /:id/correcao`, mínimo 10 caracteres), o PDF é invalidado. Enquanto a
+devolução está aberta, o envio ao cliente (individual e lote) recusa a O.S. e o
+botão some da ficha. Migration **115**. No app, só com APK novo — até lá, pelo
+`/app/` na web. Testado no banco de teste (rotas, app no celular, os dois
+admins). Detalhe em
+[ordens-servico.md](modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+## 2026-11-30 — Orçamentos solicitados na tela do operador
+
+A tela de orçamentos do operador (`/operador/painel/orcamentos`) ganha a aba
+**Solicitados**, ao lado de Aprovados (a aba fica no hash `#solicitados`). Duas
+portas:
+
+- **O operador pede orçamento ao escritório** ("Pedir orçamento": prédio com
+  busca + o que precisa ser orçado). Vira rascunho com `origem = 'operador'`
+  (`POST /operador/orcamentos/pedir`) e aparece na lista de Orçamentos do admin
+  como "via operador". Na aba, o operador acompanha em que pé está (com o
+  escritório · com o cliente · aprovado · recusado), sem valor.
+- **O admin manda ao operador o pedido de técnico genérico demais** ("trocar
+  bomba"), com o que quer saber — no painel do pedido, "Genérico demais?
+  Mandar ao operador para aprofundar" (`POST/DELETE
+  /admin/orcamentos/:os_id/aprofundar`). O operador vê em "Para aprofundar",
+  liga para o técnico ou para o prédio e responde
+  (`PUT /operador/orcamentos/aprofundar/:os_id`). A resposta grava **à parte**
+  do texto do técnico e aparece para quem orça ("O que o operador apurou") no
+  painel do pedido e no trilho do orçamento. O link "Aprovados" da barra do
+  Turno mostra o número de pedidos para aprofundar e abre direto na aba.
+
+Migration **116**. Teste `scripts/testes/orcamentos-solicitados.test.js`
+(21/21) + as duas telas conferidas no navegador (banco de teste). Detalhe em
+[painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
+
+## 2026-11-30 — App do técnico: não cai mais da conta; "Failed to fetch" na primeira vez
+
+- **Token de técnico vale 365 dias** (`_expiracaoDoToken` em
+  `src/routes/auth.routes.js`); os outros papéis seguem em 7. Vale para o APK
+  instalado. Em troca, o `authRequired` confere se o técnico ainda existe
+  (cache 60 s): apagado no admin, cai em até um minuto. Ver
+  [autenticacao.md](modulos/autenticacao.md#o-técnico-não-cai-da-conta-30112026).
+- **"Failed to fetch" na primeira requisição** (aba Mês, login): o `api()` do
+  app repete uma vez a falha de rede em `GET` e no login (**só com APK novo**),
+  e o `server.js` passa a segurar a conexão ociosa por 75 s (no deploy). Ver
+  [app-mobile.md](modulos/app-mobile.md#failed-to-fetch-na-primeira-vez-e-o-login-de-7-dias-30112026).
+
+Sem migration. Testado no banco de teste: login de técnico (365 dias) e de
+admin (7), técnico apagado recebendo 401, e a aba Mês carregando com a
+primeira chamada derrubada de propósito.
+
+## 2026-11-30 — Admin: o menu antigo piscava no F5
+
+No painel novo, a cada F5 o menu lateral antigo (umas 20 opções) aparecia por
+um instante antes do menu novo. O aside antigo continua no HTML (fonte dos
+badges e do nome do usuário) e só era escondido pelo `admin-nav.js` no
+`DOMContentLoaded`, depois de todos os scripts com `defer`; a tela de
+carregamento sumia antes, assim que o `/admin/me` respondia. Agora o
+`admin.css` esconde o `#sidebar` desde o primeiro desenho quando a página é a
+do painel novo (`html[data-painel="novo"]`), e o `_ocultarLoader` do
+`admin.js` espera o `DOMContentLoaded`. O admin legado não muda. Sem migration.
+
+## 2026-11-30 — Admin: a logo só sai com a tela de abertura pronta
+
+Mesmo com o menu certo, a tela de carregamento (a logo) saía antes dos dados:
+o Hoje aparecia em esqueleto ("Boa noite, Painel", fila cinza, menu sem os
+números) e se rearrumava 1-2 s depois, à vista. Agora o `_ocultarLoader`
+(`public/admin.js`) espera também a seção ativa não ter nada `aria-busy="true"`
+nem texto "Carregando…" visível, com teto de 7 s contado do início da página
+(rede lenta ou endpoint travado não prendem ninguém na logo). Vale para
+qualquer tela de abertura (`#/orcamentos`, `#/agenda`…). Medido no banco de
+teste: Hoje sai em ~1,6 s já com fila, saudação com nome e badges; as outras
+telas entre 0,8 e 3 s. Admin legado sem mudança.
+
+## 2026-11-30 — Preventivas: mês futuro não herda a devolução do mês corrente
+
+Em `/operador/painel/preventivas`, olhando dezembro, a preventiva do Collori
+aparecia "Devolvida" por uma devolução de novembro. O job rola `proxima_em`
+para o ciclo seguinte quando abre o chamado. Por isso o plano entra em dezembro,
+e o `LATERAL` do chamado aberto (`cha`), que alimenta o estado e a devolução,
+pegava o chamado de novembro sem olhar a competência. Agora o `cha` só existe
+quando a competência é a corrente ou uma passada, em `GET /operador/preventivas`
+e em `GET /planos-manutencao`. Testado nas duas rotas no banco de teste:
+dezembro passou de 1 "escalada" herdada para 3 "a fazer", e novembro ficou
+igual. Sem migration. Ver
+[painel-operador.md](modulos/painel-operador.md#a-devolução-no-selo-e-na-linha).
+
+### F5 numa página (orçamento, nota, O.S., chamado, contrato, prédio)
+
+Faltava um caso: no F5 em `#/orcamentos/58` a página só é aberta quando os
+dados chegam, e até lá a seção ativa é o Hoje do HTML, vazio, sem nada
+`aria-busy`. A logo saía e a tela ficava em branco. O `_telaAbrindo` agora lê
+o endereço (`_rotaLer`) e, se ele pede uma página (`*-detalhe` ou
+`condominio`), espera essa seção ficar ativa; e não libera seção ativa sem
+texto nenhum. Telas de lista ficam de fora da comparação: o `admin-nav.js`
+pode trocar uma por outra do grupo. Medido: orçamento ~1,6 s, nota ~3 s,
+prédio ~0,9 s, todos já desenhados.
+## 2026-12-01 — A nota guarda a hora da emissão no Omie, não a da consulta
+
+`nota_emitida_em` (o "autorizada em" da página da nota, a data do espelho e o
+faturamento do mês nos Relatórios) era o `now()` do primeiro **Atualizar** que
+via a nota emitida. A DANFE 808 (OR-000342), autorizada pela SEFAZ em
+**30/11 às 16h25**, aparecia "autorizada em 01/12, 12:46": o prazo de 24 h para
+cancelar foi lido errado e a nota caía em dezembro nos Relatórios.
+- `atualizar` (`src/services/nota-fiscal.service.js`) grava a data do Omie:
+  NFS-e `dDtFat`/`cHrFat` do `StatusOS`; DANFE `ide.dEmi`/`hEmi` do
+  `ConsultarNF`. As duas vêm no horário de Brasília (`-03:00`). Sem data do
+  Omie, fica a hora da descoberta, como antes.
+- Produção corrigida pelo Omie (só leitura lá): 4 notas emitidas, 3 mudaram
+  (a 808 em 20 h; as NFS-e 90 e 91 em 2 min).
+
+Sem migration. Teste: `nota-fiscal-danfe.test.js` **100/100** (mais as duas
+horas, DANFE e NFS-e). Ver [Nota fiscal](modulos/nota-fiscal.md#depois-do-faturamento).
+
+## 2026-12-01 — "Atualizar catálogo" na busca de peça do orçamento
+
+A peça cadastrada no Omie no mesmo dia não aparecia na busca do orçamento: a
+cópia do catálogo só se renova sozinha depois de 24 h, e o botão de atualizar
+existia só na página da nota.
+- O fim da lista de sugestões (`public/admin-orc-pecas.js`) tem sempre
+  "Não achou? … **Atualizar catálogo** · cópia de dd/mm hh:mm"; o clique chama
+  `POST /admin/omie/produtos/sincronizar` e refaz a busca quando acaba.
+- A lista passa a caber na janela (altura pelo espaço livre, descontando a
+  `.mob-nav` no celular); antes o fim dela ficava fora da tela.
+- Cache: `admin.css?v=392`, `admin-orc-pecas.js?v=9`.
+
+Sem rota nova nem migration. Conferido na tela (banco de teste, Omie só
+lendo): a PRD00554 apareceu depois do clique, a 1900 px e 390 px. Ver
+[Peças no orçamento](modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
+
+## 2026-12-01 — Rodapé do site mostra razão social, CNPJ e endereço
+
+- `public/index.html`: a linha final do rodapé passou de "General Engenharia da
+  Manutenção" para a razão social, o CNPJ 26.427.361/0001-02 e o endereço da
+  Receita (Rua Bananal, 41 · CEP 03073-080). Serve à verificação da empresa na
+  Meta, que foi rejeitada com o portfólio sem detalhes cadastrados. Ver
+  [Meta Tech Provider](modulos/meta-tech-provider.md).
+
+## 2026-12-01 — Portfólio da Meta com os dados da Receita
+
+Sem código. No Business Suite: e-mail de contato do portfólio confirmado e
+Detalhes da empresa preenchidos (razão social, endereço e telefone da
+Receita), que estavam em branco e são a causa provável da verificação
+rejeitada. O reenvio da verificação ainda falta. Ver
+[Meta Tech Provider](modulos/meta-tech-provider.md).
+
+## 2026-12-01 — Menu fixo no topo do cliente e do operador
+
+O menu mudava a cada clique: cada tela tirava o link de si mesma e os outros
+andavam uma casa. Agora é o mesmo em todas as telas do perfil, com a tela atual
+sublinhada (`aria-current="page"`).
+- **Cliente** (`cliente.html`, `cliente-orcamentos.html`): `Meu prédio ·
+  Orçamentos` (selo no link) · nome e prédio em duas linhas · Sair. A tela de
+  orçamentos ganhou nome e Sair, que não tinha. `pintarBarra()` no
+  `cliente-orcamentos.js` mostra nome/Sair só com sessão.
+- **Operador** (as quatro telas): `Turno · Aprovados · Preventivas · Agenda ·
+  Ajuda` + `Novo chamado` + conta. "A fila do turno" virou "Turno". Fora do
+  Turno, "Novo chamado" é link para `/operador/painel?novo=1`, e o
+  `operador.js` abre o formulário depois da primeira carga e limpa a URL. O
+  rótulo ao lado da marca sai onde a nav marca a tela.
+- Larguras do operador: ações em ícone de 761 a 1000px; duas linhas no celular
+  até 520px (antes 389); nav mais apertada até 360px.
+- `scripts/medir-barra.js` passa a medir a Agenda — e deu "estouro 0" num caso
+  que o navegador mostrou quebrado a 390px.
+- Cache: `cliente.css?v=50`, `cliente.js?v=46`, `cliente-orcamentos.js?v=18`,
+  `operador.css?v=120`, `operador.js?v=92`.
+
+Sem rota nova nem migration. Conferido no navegador (banco de teste): 1900,
+1440, 1280, 1001, 1000, 900, 762, 521, 520, 390, 361 e 320px; "Novo chamado"
+da Agenda abre o formulário no Turno. Ver
+[Painel do cliente](modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
+e [Painel do operador](modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).
+
+## 2026-12-02 — Rodapé do site: Rua Bananal, 37
+
+- `public/index.html`: o número do endereço no rodapé passou de 41 para **37**.
+  O 41 veio da entrada de 01/12 e estava errado (confirmado pelo usuário); a
+  verificação da empresa na Meta foi reenviada em 02/12 com o Bananal 37, e o
+  site precisa bater com ela. Ver
+  [Meta Tech Provider](modulos/meta-tech-provider.md).
+
+Sem rota nova nem migration.
+## 2026-12-02 — RPS 2026/00020 encerrado no Omie (dados, sem código)
+
+Primeiro "Encerrar no Omie" de verdade (`omie-lote.service.js` → `encerrar`):
+o contrato do RPS foi de 90 para 99, conferido por consulta seguinte (itens,
+valor e vigência iguais) e registrado em `omie_contratos_alteracoes`. A marca
+"deixar para outro mês" de dezembro dele foi desfeita, então sai do "Fora do
+lote". O Joaquim Floriano fatura pelo 2024/00099. Ver
+[omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Lote: a nota volta ao item pelo contrato, não pela OS
+
+Primeiro lote real (78 contratos, R$ 58.175,16): todos faturados, mas a
+conciliação (`omie-lote.service.js` → `conciliar`) não ligou nenhuma nota. O
+`nCodOS` que o `FaturarContrato` devolve não existe como OS no Omie; a nota
+vem com outra. Agora liga por contrato + competência (nota emitida no dia do
+envio ou depois, ou com a mesma OS), só nota com número, e o item passa a
+guardar a OS da nota — a que o título traz e a cobrança
+(`omie-receber.service.js`) usa. O incerto também só liga nota com número.
+`omie-lote.test.js` 64/64 com a nota de OS diferente e a nota sem número. Ver
+[omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Aprovado "cobrado pelo Omie" sai da fila de sem nota (migration 117)
+
+Desde a emissão de nota pelo sistema (24/11), todo orçamento aprovado sem
+`nota_status` aparecia como "aprovado sem nota" — 48 deles de julho a outubro,
+já cobrados à mão pelo Omie. Agora há uma marca própria (`cobrado_fora_*`), que
+não é nota: a aba Notas e a cobrança não a enxergam.
+
+- Regra única no front, `_orcFaltaNota` (`public/admin.js`), usada pelo
+  Financeiro, pela carteira (Hoje), pela ficha do prédio e pela lista de
+  orçamentos; o contador do Relatórios (`relatorios.routes.js`) também exclui.
+- Financeiro → Faturar → Orçamentos aprovados sem nota: botão **"Já cobrado"**
+  na linha, com confirmação.
+- Ficha do orçamento: bloco "Cobrado pelo Omie… marcado por X em DD/MM" com
+  **Desfazer** (no molde da baixa); sem a marca, o botão para marcar.
+- Lista de orçamentos: a etapa Nota fiscal diz "cobrado pelo Omie".
+- Os 48 aprovados antes de 24/11/2026 marcados em lote em produção
+  (`cobrado_fora_por` NULO, com o porquê em `cobrado_fora_obs`).
+
+Ver [nota-fiscal.md](modulos/nota-fiscal.md) e
+[banco-de-dados.md](banco-de-dados.md).
+
+## 2026-12-02 — Nota sem orçamento em uma página
+
+Maquete `/dev/_nota-avulsa-preview.html`, aprovada pelo Pedro. Sem migration.
+
+- "Nova nota" abre a página da nota em branco (`#/financeiro/notas/nova`,
+  `public/admin-nota-nova.js`): prédio e itens (Serviço | Peça, produto do
+  Omie) escolhidos ali; nada é gravado até "Salvar rascunho" ou "Continuar para
+  emitir". Antes o clique já criava o NT-… vazio e abria o editor de orçamento.
+- `POST /admin/orcamentos/avulsos` com `origem: "nota"` exige prédio + itens e
+  grava tudo numa transação; `DELETE /admin/orcamentos/avulsos/:id` recusa
+  nota emitida ou processando.
+- Na página da nota salva, os itens da nota sem orçamento se editam no papel
+  (tabela compartilhada `GBNotaItens`), sem passar pelo editor de orçamento.
+- Rascunho (nota sem orçamento não emitida) vai para Financeiro → Notas →
+  Rascunhos e sai de "aprovados sem nota", do Hoje e do Relatórios.
+- `admin.css?v=433`, `admin.js?v=461`, `admin-financeiro.js?v=13`,
+  `admin-nota.js?v=13`, `admin-condominio.js?v=22`, `admin-nota-nova.js?v=3`.
+- Teste: `scripts/testes/nota-sem-orcamento.test.js` 26/26.
+
+Ver [nota-fiscal.md](modulos/nota-fiscal.md#em-uma-página-02122026).
+
+## 2026-12-02 — Condomínio de demonstração
+
+Sem migration. Para mostrar o painel do cliente a um síndico pelo celular.
+
+- `scripts/demo-reuniao.js` cria/apaga o "Residencial Jardim Botânico" (4
+  reservatórios, 7 dias de histórico, login de cliente); `--prod` para produção.
+- `src/jobs/demo.job.js` + `src/services/demo.service.js`: com a config nova
+  `demo.condominio_id` > 0, o servidor grava 1 leitura/min nele, direto em
+  `leituras` (sem e-mail nem chamado).
+- `offline.job.js` ignora esse condomínio.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Lote: o número da nota chega depois da prefeitura
+
+68 dos 78 itens do primeiro lote ficaram em "aguardando a prefeitura" com a
+nota já emitida no Omie. A sincronização (`omie-faturamento.service.js`)
+copiou as notas enquanto a prefeitura ainda não tinha devolvido o número, e o
+`ON CONFLICT` de `omie_contrato_notas` não atualizava `numero_nfse`: a nota
+ficava sem número para sempre, e a conciliação (que só liga nota com número)
+nunca a ligava ao item. Agora o número é atualizado quando chega (um vazio
+não apaga um número já gravado). Testado no banco de teste: 78 números
+apagados de propósito voltaram numa sincronização. Os 68 se resolvem na
+primeira sincronização depois do deploy, sem mexer nos dados à mão. Ver
+[omie-integracao.md](modulos/omie-integracao.md).
+
+## 2026-12-02 — Painel do cliente: instrumento grande
+
+Sem migration. Depois de mostrar o painel a uma síndica, a prova dos
+reservatórios foi redesenhada (estudo em
+[prova-reservatorios.html](comps/prova-reservatorios.html), direção 3).
+
+- A prova é **um** reservatório, o pior, com tubo maior e o `.mostrador`:
+  número enorme, frase de ritmo da última hora, linha da bomba (só se ela
+  reportou). No mudo, "Sem resposta há X".
+- Os outros saem em texto na faixa `.outros` no pé da placa (até 3, "mais N,
+  entre X% e Y%", "Ver todos"); `restoHTML` saiu.
+- `src/services/ritmo.service.js` (novo, função pura) + `GET /cliente/status`
+  com `reservatorios[].ritmo`: tendência, "dura cerca de" e "cheia em", com
+  regras conservadoras (na dúvida, `null`). Testes em
+  `scripts/testes/ritmo.test.js` (16/16).
+- `cliente.css?v=51`, `cliente.js?v=47`.
+
+Ver [painel-cliente.md](modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).
+
+## 2026-12-02 — Demonstração: esvaziar reservatório pelo admin + orçamentos
+
+Sem migration (config nova `demo.cenario`).
+
+- Configurações → Operacional → **Demonstração**: Normal · Baixo · Sem água por
+  reservatório (`GET /admin/demo`, `POST /admin/demo/cenario`). A água anda
+  4 pontos a cada 20 s; ao cruzar 45%/20% abre alerta e chamado `[AUTO]` como
+  a telemetria real, sem e-mail. De volta ao Normal, enche com a bomba e
+  resolve o alerta; o chamado fica para a equipe fechar.
+- `scripts/demo-reuniao.js` cria 3 orçamentos `DEMO-…` (dois aguardando
+  resposta, um aprovado marcado como cobrado pelo Omie); `--orcamentos` só
+  (re)cria eles; `--apagar` remove orçamentos e zera o cenário.
+- `admin.css?v=434`, `admin.js?v=462`. Teste: `scripts/testes/demo-cenario.test.js`.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Painel do cliente: "Baixar PDF" da ficha do reservatório
+
+O botão "Baixar PDF de N dias" da ficha do reservatório não fazia nada desde a
+reescrita do painel (14/08): o código trocava o rótulo, mas nenhum clique
+estava ligado a ele. Agora baixa o período escolhido. O endereço do arquivo
+deixa de ser revogado no mesmo instante do clique (no Safari do iPhone isso
+cancelava o download). `cliente.js?v=48`.
+
+## 2026-12-02 — Demonstração: o poço que extravasa
+
+Sem migration. No condomínio de demonstração a Reserva de Incêndio virou o
+**Reservatório do Poço** (enchido pela bomba do poço, ladrão a 95%). No cartão
+do admin ele tem **Normal · Extravasando**: a bomba não desliga, a água para no
+ladrão e, pela mesma regra da telemetria (3 min com a bomba ligada), abre o
+alerta de extravasamento e o chamado de vazamento P2. `demo-reuniao.js
+--reservatorios` refaz só os reservatórios. `admin.css?v=435`,
+`admin.js?v=463`. Teste: `scripts/testes/demo-poco.test.js`.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md).
+
+## 2026-12-02 — Demonstração revista do clique ao painel da síndica
+
+Sem migration. Seguindo o fluxo inteiro (admin esvazia a caixa → alerta →
+chamado → painel do cliente) e corrigindo o que confundia:
+
+- **Painel do cliente** (`cliente.js?v=53`): título `[AUTO]` traduzido
+  (`tituloParaCliente`: "Nível baixo — Caixa Superior Torre A"); chamado do
+  sistema diz "Abrimos um chamado e a equipe já foi avisada"; o apoio do baixo
+  virou "Abaixo de 45% abrimos um chamado e nossa equipe atende" (a frase "a
+  bomba costuma repor sozinha" foi recusada); "Voltou a subir: a bomba está
+  enchendo" no lugar de "Caiu 62 pontos" quando a caixa já está enchendo de
+  volta (`ritmo.subida_recente_pts`, últimos 10 min).
+- **Chamado automático que escala** de P3 para P2 troca também o título
+  (`abrirChamadoAuto`).
+- **Demonstração:** enchendo de volta, o `nivel_muito_baixo` desce para
+  `nivel_baixo` aos 25%; tudo anda mais rápido para caber na reunião (leitura a cada 10 s, desce 7 e sobe 10 pontos por leitura, extravasamento com 1 min no ladrão: do clique ao chamado em menos de 1,5 min); a
+  Cisterna fica em 64–76% (não mais 31–39%, que punha "abaixo de 45%" no
+  painel de quem não clicou nada). Rodar `demo-reuniao.js --reservatorios
+  --prod` depois do deploy para a curva nova valer em produção.
+- **Cartão do admin** (`admin.css?v=436`, `admin.js?v=465`): cada
+  reservatório diz o que está acontecendo e o que vem a seguir; o botão muda
+  na hora e confirma "Aplicado"; o rodapé dá número e prioridade do chamado.
+  `GET /admin/demo` devolve `alerta` e `extravasor_bomba_desde` por
+  reservatório.
+
+Ver [condominio-demonstracao.md](modulos/condominio-demonstracao.md) e
+[painel-cliente.md](modulos/painel-cliente.md).

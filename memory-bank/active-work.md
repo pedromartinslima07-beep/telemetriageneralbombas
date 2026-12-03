@@ -13,6 +13,69 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
+> 🟡 **Nota sem orçamento em uma página (02/12/2026) — no código, sem commit.**
+> Sem migration. `admin-nota-nova.js` (novo), `admin-nota.js`, `admin-financeiro.js`,
+> `admin-condominio.js`, `admin.js/.css`, `admin.routes.js`, `relatorios.routes.js`.
+> Teste `scripts/testes/nota-sem-orcamento.test.js` 26/26 e tela no painel local.
+> Falta: commit/push e a primeira nota real por ela. Ver
+> [nota-fiscal.md](../docs/modulos/nota-fiscal.md#em-uma-página-02122026).
+
+> 🟢 **Orçamentos solicitados na tela do operador (30/11/2026) — no ar (acbd3c0).**
+> Migration **116** ✅ teste e ✅ produção (30/11, antes do push; colunas conferidas). `operador.routes.js`, `admin.routes.js`,
+> `operador-orcamentos.js/.html`, `operador.js/.css`, `admin-orc-lista.js`, `admin.js/.css`.
+> Teste `scripts/testes/orcamentos-solicitados.test.js` 21/21. Ver
+> [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
+
+> 🟢 **Devolver a O.S. ao técnico para corrigir (30/11/2026) — na main e no ar.**
+> Migration **115** ✅ teste e produção (30/11, antes do push). `ordens-servico.routes.js`,
+> `chamados.routes.js`, `admin.js`, `legado/admin.js`, `legado/admin.css`, `app.js`, `app.css`.
+> Testado no banco de teste. Falta: APK novo (até lá, `/app/` na web). Ver
+> [ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+> 🟢 **Lote: ocultar e encerrar no Omie (30/11/2026) — na main e no ar.**
+> Migration **112** ✅ em teste e produção (30/11, antes do push). "Ocultar" (só no
+> sistema), "Encerrar no Omie" (`AlterarContrato`, `cCodSit 99`; nunca chamado
+> de verdade até 02/12) e o aviso de nota em dobro desmarcado. Joaquim Floriano volta a
+> ser cobrado direto pelo 2024/00099: RPS 2026/00020 encerrado em 02/12 pelo
+> botão (1ª chamada real, Omie conferido). Ver
+> [omie-integracao.md](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
+> 🟢 **Financeiro pelo caminho do dinheiro (30/11/2026) — na main e no ar**
+> (`f3aef97`). Cinco abas (Visão geral · Faturar · Notas · A receber · A pagar) e
+> o mês; o lote dos contratos virou página; notas de contrato na lista; a
+> vencer no A receber. Sem migration. `admin-financeiro.js`,
+> `admin-faturamento-lote.js`, `admin-cobranca.js`, `admin-guias.js`,
+> `admin.css`, `admin.html`, `financeiro.service.js`, `omie-receber.service.js`,
+> `cobranca.routes.js`. Testado no banco de teste. Falta: ver com títulos reais. Ver
+> [redesenho-admin.md](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+> 🟢 **Agenda: concluir, "só esta" e a agenda do turno (27/11/2026) — na
+> main e no ar** (`a7e2fbe`). Migration **111 ✅ em produção** (27/11, conferida). `agenda.routes.js`, `operador.routes.js`, `app.js`,
+> `admin-agenda.js`, `admin-despacho.js`, `admin.css`, `operador-agenda.*`,
+> `operador.css`, `operador.js` e as páginas do operador. Teste 49/49 e tela
+> (admin e operador, computador e celular) no banco de teste. Falta: olhar com
+> agenda real depois do deploy. Maquete em `/dev/_agenda-preview.html`. Ver
+> [agenda.md](../docs/modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
+
+> 🟢 **Hoje do admin revisado (27/11/2026) — na main e no ar** (`e146220`).
+> `admin-carteira.js`, `admin.css`, `admin.html` (barra de baixo do celular).
+> Sem migration. Só vale para os logins da `PAINEL_NOVO`. Não testado com
+> agenda real nem contrato a vencer (o banco de teste não tem). Ver
+> [redesenho-admin.md](../docs/modulos/redesenho-admin.md#a-tela-hoje).
+
+> 🟢 **Chat do WhatsApp no Atendimento (27/11/2026) — no ar** (`0e92b15`).
+> Cabeçalho e informações no desenho do chamado; mensagens restilizadas.
+> Testado com conversa simulada. Ver
+> [redesenho-admin.md](../docs/modulos/redesenho-admin.md).
+
+> 🟢 **Atendimento redesenhado (27/11/2026) — no ar** (`80eb5cb`).
+> O chamado no palco ganhou desenho próprio, na língua da fila; fila mais
+> calma; histórico com nomes. `admin-atendimento.js`, `admin.js`, `admin.css`,
+> `admin.html`. Sem migration. Testado no banco de teste, gravando (resolver,
+> reabrir, cancelar, trocar técnico, turno) e com WhatsApp simulado; falta o
+> perfil operador. Ver
+> [redesenho-admin.md](../docs/modulos/redesenho-admin.md).
+
 > 🎯 **Foco: Meta Tech Provider (desde 24/11/2026).** Base na Meta pronta
 > (número +55 na WABA General Bombas, usuário do sistema, webhook assinado).
 > Próximo: configuração do Login do Facebook para Empresas e vídeo 2; em
@@ -36,6 +99,16 @@ aliases:
 > Plano em fases no
 > [roadmap](roadmap.md);
 > detalhes em [meta-tech-provider.md](../docs/modulos/meta-tech-provider.md).
+
+> 🟢 **Contrato do Omie ligado à preventiva — no ar (27/11/2026).**
+> Avisos no lote (nota em dobro, sem preventiva), lista do mês em CSV e o que
+> a visita cobre. Testes 28/28 e 15/15. 109 e 110 em produção; escopo gravado
+> em 72 preventivas; 3 preventivas de contrato encerrado desativadas; Bem
+> Moema e Maison acertados. Regra: um prédio, uma preventiva (Air Club e Atua
+> ficam com uma só; For You, Nex One Vila Nova e Edge juntados). ⏳ **Falta:**
+> no Omie, encerrar o 2024/00099 (Bradesco JF) antes do lote de
+> dezembro (é o único aviso do lote hoje). Ver
+> [omie-integracao.md](../docs/modulos/omie-integracao.md).
 
 > 🟠 **Bot sem silêncio + aviso fora das 24h + telas antigas — no ar em
 > 24/11/2026.** Testes: falhas 12/12, confirmação 41/41, alertas
@@ -110,6 +183,13 @@ aliases:
 > o campo do modal da nota não foi visto na tela. Ver
 > [cobranca-avisos.md](../docs/modulos/cobranca-avisos.md).
 
+> 🟡 **Pagamento da guia — 30/11/2026.** "Registrar pagamento" dá a baixa
+> no Omie (`LancarPagamento`), "Desfazer" cancela. Teste 79/79, tela vista no
+> banco de teste com o Omie simulado. Migration 114 ✅ em produção
+> (30/11, antes do push). ⏳ **Conferir no Omie a primeira baixa com juros** (vai valor do
+> documento + juros; a doc não deixa 100% claro). Ver
+> [o pagamento](../docs/modulos/guias-tributos.md#o-pagamento-30112026).
+>
 > 🟠 **Guias de tributos → contas a pagar do Omie — no código em 23/11/2026,
 > commitado.** Financeiro → "Guias": o PDF do Onvio é lido, conferido e
 > lançado no Omie. Teste 46/46 e tela conferida no banco de teste. Commit

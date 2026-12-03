@@ -2,7 +2,7 @@
 <html lang="pt-br" data-painel="novo">
 <head>
   <meta charset="utf-8" />
-  <script src="/static/painel-escolha.js?v=1"></script>
+  <script src="/static/painel-escolha.js?v=2"></script>
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <title>GENERAL • Telemetria Admin</title>
   <link rel="icon" type="image/png" href="/static/favicon.png?v=3" />
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/static/leaflet.css">
   <!-- ⚠️ Ao mexer em admin.js ou admin.css, bumpe o ?v=N aqui E no <script>
        lá embaixo. Ver CLAUDE.md raiz. -->
-  <link rel="stylesheet" href="/static/admin.css?v=390">
+  <link rel="stylesheet" href="/static/admin.css?v=436">
 </head>
 <body>
   <div id="appLoader">
@@ -1498,6 +1498,22 @@
               </div>
             </div>
 
+            <!-- 3. Condomínio de demonstração (02/12/2026): só aparece com
+                 demo.condominio_id ligado. Cada botão vale na hora (não usa o
+                 Salvar da seção). Ver docs/modulos/condominio-demonstracao.md -->
+            <div class="card cfg-card cfg-card-wide" id="cfgDemoCard" hidden>
+              <div class="cfg-card-head">
+                <svg class="cfg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                <div>
+                  <h3>Demonstração: <span id="cfgDemoNome"></span></h3>
+                  <p>Para mostrar ao vivo: escolha como cada reservatório está. Vale na hora, sem Salvar. A água anda aos poucos e o alerta e o chamado abrem como na telemetria de verdade (sem e-mail para a equipe): abaixo de 45%, ou no poço, 3 minutos no ladrão com a bomba ligada.</p>
+                </div>
+              </div>
+              <div class="demo-lista" id="cfgDemoLista"></div>
+              <p class="cfg-hint" id="cfgDemoChamados"></p>
+              <span id="cfgDemoMsg" class="cfg-msg"></span>
+            </div>
+
           </div>
 
           <div class="cfg-actions" style="margin-top:12px;">
@@ -1792,7 +1808,7 @@
           placeholder="Ex.: duplicado do CH-0042 · aberto por engano · cliente desistiu"></textarea>
       </label>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button class="btn btn-sm" id="btnDesistirCancelarChamado">Voltar</button>
+        <button class="btn btn-sm" id="btnDesistirCancelarChamado">Manter chamado</button>
         <button class="btn btn-sm btnAccent" id="btnConfirmarCancelarChamado">Cancelar chamado</button>
       </div>
       <div id="ccErr" style="margin-top:12px;font-size:12px;color:var(--danger);display:none;"></div>
@@ -2121,12 +2137,14 @@
     </svg>
     <span>Início</span>
   </button>
-  <button class="mob-nav-item" data-mob-section="alertas">
+  <!-- 27/11/2026: Alertas deixou de ser tela no redesenho (virou Monitoramento)
+       e Chamados virou Atendimento. O badge continua o mesmo: o navBadgeAlertas
+       é o número que acende o Monitoramento no menu lateral. -->
+  <button class="mob-nav-item" data-mob-section="monitoramento">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-      <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
     </svg>
-    <span>Alertas</span>
+    <span>Monitoramento</span>
     <span class="mob-nav-badge" id="mobBadgeAlertas"></span>
   </button>
   <button class="mob-nav-item" data-mob-section="cadastros">
@@ -2142,7 +2160,7 @@
       <polyline points="14 2 14 8 20 8"/>
       <line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/>
     </svg>
-    <span>Chamados</span>
+    <span>Atendimento</span>
     <span class="mob-nav-badge" id="mobBadgeChamados"></span>
   </button>
   <button class="mob-nav-item" id="mobBtnSair">
@@ -2407,32 +2425,33 @@
 </div>
 
 
-<script src="/static/admin.js?v=431" defer></script>
-<script src="/static/admin-condominio.js?v=16" defer></script>
+<script src="/static/admin.js?v=465" defer></script>
+<script src="/static/admin-condominio.js?v=22" defer></script>
 <script src="/static/lucide.min.js" defer></script>
-<script src="/static/admin-nav.js?v=17" defer></script>
+<script src="/static/admin-nav.js?v=18" defer></script>
 <script src="/static/admin-busca.js?v=5" defer></script>
-<script src="/static/admin-monitoramento.js?v=6" defer></script>
-<script src="/static/admin-atendimento.js?v=5" defer></script>
-<script src="/static/admin-carteira.js?v=14" defer></script>
-<script src="/static/admin-agenda.js?v=8" defer></script>
-<script src="/static/admin-despacho.js?v=3" defer></script>
-<script src="/static/admin-financeiro.js?v=6" defer></script>
+<script src="/static/admin-monitoramento.js?v=7" defer></script>
+<script src="/static/admin-atendimento.js?v=13" defer></script>
+<script src="/static/admin-carteira.js?v=16" defer></script>
+<script src="/static/admin-agenda.js?v=11" defer></script>
+<script src="/static/admin-despacho.js?v=5" defer></script>
+<script src="/static/admin-financeiro.js?v=13" defer></script>
 <script src="/static/admin-lista.js?v=2" defer></script>
 <script src="/static/admin-os-lista.js?v=3" defer></script>
-<script src="/static/admin-orc-lista.js?v=5" defer></script>
-<script src="/static/admin-orc-pecas.js?v=6" defer></script>
-<script src="/static/admin-orc-doc.js?v=2" defer></script>
-<script src="/static/admin-nota.js?v=3" defer></script>
+<script src="/static/admin-orc-lista.js?v=8" defer></script>
+<script src="/static/admin-orc-pecas.js?v=10" defer></script>
+<script src="/static/admin-orc-doc.js?v=7" defer></script>
+<script src="/static/admin-nota.js?v=13" defer></script>
+<script src="/static/admin-nota-nova.js?v=3" defer></script>
 <script src="/static/admin-condo-lista.js?v=8" defer></script>
-<script src="/static/admin-prev-lista.js?v=3" defer></script>
+<script src="/static/admin-prev-lista.js?v=4" defer></script>
 <script src="/static/admin-eq-lista.js?v=2" defer></script>
 <script src="/static/admin-colab-lista.js?v=2" defer></script>
-<script src="/static/admin-omie-contratos.js?v=4" defer></script>
-<script src="/static/admin-cobranca.js?v=3" defer></script>
-<script src="/static/admin-cobranca-avisos.js?v=1" defer></script>
-<script src="/static/admin-guias.js?v=3" defer></script>
-<script src="/static/admin-faturamento-lote.js?v=3" defer></script>
+<script src="/static/admin-omie-contratos.js?v=5" defer></script>
+<script src="/static/admin-cobranca.js?v=7" defer></script>
+<script src="/static/admin-cobranca-avisos.js?v=3" defer></script>
+<script src="/static/admin-guias.js?v=6" defer></script>
+<script src="/static/admin-faturamento-lote.js?v=10" defer></script>
 <script src="/static/admin-config.js?v=1" defer></script>
 <script src="/static/admin-relatorios.js?v=3" defer></script>
 <script src="/static/mob-sidebar.js" defer></script>

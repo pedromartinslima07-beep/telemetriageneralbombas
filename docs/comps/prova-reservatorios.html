@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estudo — como mostrar os reservatórios</title>
+<!--
+  Estudo de 02/12/2026, segunda rodada. A primeira (tubo + leituras + traço
+  de 24 h + lista no pé) foi recusada pelo Pedro pelo VISUAL, não pelo
+  conteúdo. Aqui o conteúdo é o mesmo — o pior reservatório, para onde ele
+  está indo, quanto tempo dura, e os outros — em três formas bem diferentes:
+
+    1  O tanque conta o dia   a superfície da água É o gráfico das 24 h
+    2  O prédio em corte      cada reservatório no lugar real, ligados pela bomba
+    3  Instrumento grande     a coluna de hoje, maior, e o resto em frase
+
+  Tokens de public/cliente.css. Dados de exemplo (condomínio de demonstração).
+-->
+<style>
+@font-face{font-family:"Archivo";src:url("../../public/fonts/archivo.woff2") format("woff2");font-weight:400 900;font-stretch:62% 125%;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("../../public/fonts/martianmono.woff2") format("woff2");font-weight:400 700;font-display:swap}
+
+:root{
+  --mar-900:#030a26; --mar-800:#050f38; --mar-700:#071b5c; --mar-600:#0d2775; --mar-500:#1a3a9e;
+  --crista:#8fb6ff; --amarelo:#fbb329; --risco:#ff5a4d; --sobre-2:#a6b5dc;
+  --fio:rgba(255,255,255,.14); --fio-fraco:rgba(255,255,255,.07); --fio-forte:rgba(255,255,255,.34);
+  --rasgo:rgba(2,6,22,.55); --luz:rgba(255,255,255,.10);
+  --fonte:"Archivo",ui-sans-serif,system-ui,sans-serif;
+  --mono:"Martian Mono",ui-monospace,monospace;
+  --ch:10px;
+  --corte:polygon(var(--ch) 0,100% 0,100% calc(100% - var(--ch)),calc(100% - var(--ch)) 100%,0 100%,0 var(--ch));
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:clip}
+body{background:var(--mar-900);color:#fff;font-family:var(--fonte);font-size:1.0625rem;line-height:1.55;
+  -webkit-font-smoothing:antialiased;font-synthesis-weight:none;padding-top:52px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+svg{display:block}
+::selection{background:var(--amarelo);color:var(--mar-900)}
+:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--amarelo)}
+
+/* ─── Andaime (não é produto) ─── */
+.andaime{position:fixed;top:0;left:0;right:0;z-index:99;display:flex;gap:6px 16px;align-items:center;
+  padding:9px 14px;background:#11131a;border-bottom:1px solid #2a2e3a;
+  font-family:var(--mono);font-size:11px;color:#7c8496;flex-wrap:wrap}
+.andaime .grupo{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.andaime b{color:#c9cfdd;font-weight:400;margin-right:4px}
+.andaime button{padding:5px 11px;border:1px solid #2f3542;color:#9aa3b8;font-family:var(--mono);font-size:11px}
+.andaime button[aria-pressed="true"]{background:#2f3542;color:#fff}
+
+.campo{max-width:1180px;margin:0 auto;padding:0 clamp(16px,5vw,56px)}
+
+/* ─── A resposta (de cliente.css) ─── */
+.resposta{position:relative;padding:32px 0 clamp(30px,3.4vw,44px)}
+.resposta::after{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);
+  width:100vw;height:6px;background:repeating-linear-gradient(-45deg,var(--amarelo) 0 18px,var(--mar-900) 18px 36px);opacity:.9}
+.placa{--ch:16px;position:relative;clip-path:var(--corte);background:var(--fio);padding:1.5px;
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.placa::before{content:"";position:absolute;inset:1.5px;clip-path:var(--corte);
+  background:linear-gradient(168deg,var(--mar-700) 0%,var(--mar-900) 100%)}
+.placa>*{position:relative;z-index:1}
+.placa-topo{grid-column:1/-1;padding:clamp(18px,2.2vw,26px) clamp(30px,4.2vw,54px);
+  background:linear-gradient(var(--luz),var(--luz)) bottom/100% 1px no-repeat,
+             linear-gradient(var(--rasgo),var(--rasgo)) bottom/100% 2px no-repeat}
+.placa-topo .predio{font-size:1.32rem;font-weight:800;font-stretch:106%;letter-spacing:-.018em;line-height:1.2}
+.placa-cel{padding:clamp(26px,4vw,50px);display:flex;flex-direction:column;justify-content:center;min-width:0}
+.placa-topo+.placa-cel{container-type:inline-size}
+.placa-cel+.placa-cel{border-left:1px solid var(--rasgo);box-shadow:inset 1px 0 0 var(--luz)}
+body[data-d="hoje"] .placa{grid-template-columns:minmax(0,1fr) max-content}
+
+.frase{font-size:clamp(2rem,13cqi,4.4rem);font-weight:800;font-stretch:112%;line-height:1.04;
+  letter-spacing:-.032em;max-width:14ch;text-wrap:balance}
+.frase em{font-style:normal;color:var(--amarelo)}
+.frase.risco em{color:var(--risco)}
+.apoio{margin-top:22px;font-size:1.16rem;line-height:1.55;color:var(--sobre-2);max-width:42ch}
+.rodape-resposta{margin-top:36px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+.ajuda{--ch:10px;clip-path:var(--corte);background:var(--amarelo);color:var(--mar-900);font-weight:700;font-stretch:106%;
+  padding:15px 28px;min-height:54px;display:inline-flex;align-items:center}
+.ajuda:hover{background:#ffcb60}
+.desde{font-size:.95rem;color:var(--sobre-2)}
+
+/* nome do reservatório mostrado: título + subtítulo (nunca etiqueta acima) */
+.qual b{display:block;font-size:1.09rem;font-weight:800;font-stretch:106%;letter-spacing:-.015em;line-height:1.25}
+.qual small{display:block;margin-top:3px;font-size:.87rem;color:var(--sobre-2);line-height:1.45}
+
+/* leituras: mono grande + unidade pequena */
+.lt dt{font-family:var(--mono);font-size:.62rem;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--sobre-2)}
+.lt dd{display:flex;align-items:baseline;gap:4px;margin-top:3px;font-family:var(--mono);font-size:1.6rem;font-weight:700;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1}
+.lt dd i{font-style:normal;font-size:.72rem;color:var(--sobre-2)}
+.lt .sub{display:block;margin-top:5px;font-family:var(--fonte);font-size:.85rem;font-weight:500;color:var(--sobre-2);line-height:1.35}
+.lt.baixo .num,.num.baixo{color:var(--amarelo)}
+.lt.critico .num,.num.critico{color:var(--risco)}
+.lt .bomba{font-family:var(--fonte);font-size:1.09rem;font-weight:800;letter-spacing:-.015em}
+.lamp{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto;align-self:center;
+  background:var(--crista);box-shadow:0 0 0 4px color-mix(in srgb,var(--crista) 22%,transparent)}
+.off .lamp,.lamp.off{background:none;box-shadow:inset 0 0 0 1.5px var(--sobre-2)}
+
+/* ═══ 1 · O TANQUE CONTA O DIA ═════════════════════════════════════════
+   Um reservatório largo, de chapa, e a água dentro dele tem a forma das
+   últimas 24 h: a superfície é a linha do nível, a borda direita é agora.
+   Não existe gráfico separado — o tanque É o gráfico. */
+.d1 .qual{margin-bottom:18px}
+.tq{position:relative;height:clamp(190px,22vw,250px);--ch:12px;clip-path:var(--corte);
+  background:var(--mar-900);box-shadow:inset 0 0 0 1px var(--fio)}
+.tq svg{position:absolute;inset:0;width:100%;height:100%}
+.tq .sup{fill:none;stroke:var(--crista);stroke-width:2.5;stroke-linejoin:round;
+  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--crista) 60%,transparent))}
+.tq.critico .sup{stroke:var(--risco);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--risco) 60%,transparent))}
+.tq .lim{position:absolute;left:0;right:0;border-top:1px dashed var(--fio-forte);pointer-events:none}
+.tq .lim i{position:absolute;left:10px;top:3px;font-style:normal;font-family:var(--mono);font-size:.58rem;font-weight:700;opacity:.8}
+.tq .lim.c{border-top-color:color-mix(in srgb,var(--risco) 60%,transparent)}
+.tq .agora{position:absolute;right:14px;width:12px;height:12px;border-radius:50%;transform:translateY(50%);
+  background:#fff;box-shadow:0 0 0 5px color-mix(in srgb,#fff 18%,transparent)}
+.tq-horas{display:flex;justify-content:space-between;margin-top:8px;font-family:var(--mono);font-size:.6rem;letter-spacing:.06em;color:var(--sobre-2)}
+.tq-horas span:last-child{color:#fff;font-weight:700}
+.d1 .lts{display:grid;grid-template-columns:repeat(3,minmax(0,auto));justify-content:space-between;gap:18px;margin-top:22px}
+
+/* ═══ 2 · O PRÉDIO EM CORTE ════════════════════════════════════════════
+   Cada reservatório no lugar dele — caixas no telhado, reserva no térreo,
+   cisterna enterrada — ligados pela bomba. A linha da bomba acende quando
+   ela está ligada. No crítico, caixa vazia em cima e cisterna cheia embaixo
+   contam sozinhas que o problema é a bomba. */
+.corte{width:100%;height:auto;max-height:480px}
+.corte .predio{fill:none;stroke:rgba(255,255,255,.22);stroke-width:1.5}
+.corte .piso{stroke:rgba(255,255,255,.07);stroke-width:1}
+.corte .rua{stroke:rgba(255,255,255,.32);stroke-width:1.5}
+.corte .terra{stroke:rgba(255,255,255,.08);stroke-width:1}
+.corte .fundo{fill:var(--mar-900)}
+.corte .borda{fill:none;stroke:rgba(255,255,255,.34);stroke-width:1.5}
+.corte .tubo{fill:none;stroke:rgba(255,255,255,.22);stroke-width:2;stroke-dasharray:5 5}
+.corte .tubo.on{stroke:var(--crista);stroke-dasharray:none;filter:drop-shadow(0 0 4px color-mix(in srgb,var(--crista) 60%,transparent))}
+.corte .bomba{fill:var(--mar-900);stroke:rgba(255,255,255,.4);stroke-width:1.5}
+.corte .bomba-luz{fill:none;stroke:var(--sobre-2);stroke-width:1.5}
+.corte .bomba-luz.on{fill:var(--crista);stroke:none}
+.corte .crista{fill:var(--crista)}
+.corte .baixo .crista{fill:var(--amarelo)}
+.corte .critico .crista{fill:var(--risco)}
+.corte .nm{fill:#fff;font-family:var(--fonte);font-size:16px;font-weight:700}
+.corte .pc{fill:#fff;font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-.02em}
+.corte .baixo .pc{fill:var(--amarelo)}
+.corte .critico .pc{fill:var(--risco)}
+.corte .eti{fill:var(--sobre-2);font-family:var(--mono);font-size:9.5px;letter-spacing:.14em}
+.corte .destaque .borda{stroke:#fff;stroke-width:2.2}
+.d2 .linha-pior{margin-top:18px;font-size:1rem;color:var(--sobre-2);line-height:1.5}
+.d2 .linha-pior b{color:#fff;font-weight:800}
+
+/* ═══ 3 · INSTRUMENTO GRANDE ═══════════════════════════════════════════
+   A coluna da landing de hoje, maior, com o número enorme ao lado. Tendência
+   e autonomia viram uma frase. Os outros, numa faixa de texto no pé. */
+.d3 .inst{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,3.4vw,40px);align-items:end}
+.col{display:block;position:relative;--ch:10px;clip-path:var(--corte);width:112px;height:330px;
+  background:var(--mar-900);box-shadow:inset 0 0 0 1px var(--fio);overflow:hidden}
+.col .faixa{position:absolute;left:0;right:0}
+.col .fb{bottom:20%;height:25%;background:color-mix(in srgb,var(--amarelo) 11%,transparent)}
+.col .fc{bottom:0;height:20%;background:color-mix(in srgb,var(--risco) 13%,transparent)}
+.col .agua{position:absolute;inset:0;background:linear-gradient(180deg,var(--mar-500) 0%,var(--mar-600) 55%,var(--mar-700) 100%);
+  transform:translateY(calc(100% - var(--n,0%)));transition:transform 1.15s cubic-bezier(.16,1,.3,1)}
+.col.critico .agua{background:linear-gradient(180deg,#7a1e2c 0%,#4a1220 100%)}
+.col .cr{position:absolute;left:0;right:0;top:0;height:3px;background:var(--crista);box-shadow:0 0 14px 1px color-mix(in srgb,var(--crista) 55%,transparent)}
+.col.baixo .cr{background:var(--amarelo);box-shadow:0 0 14px 1px color-mix(in srgb,var(--amarelo) 55%,transparent)}
+.col.critico .cr{background:var(--risco);box-shadow:0 0 14px 1px color-mix(in srgb,var(--risco) 60%,transparent)}
+.col .lim{position:absolute;left:0;right:0;border-top:1px dashed var(--fio-forte)}
+.col .lim i{position:absolute;right:6px;top:3px;font-style:normal;font-family:var(--mono);font-size:.6rem;font-weight:700;opacity:.8}
+.col .lim.c{border-top-color:color-mix(in srgb,var(--risco) 60%,transparent)}
+.d3 .grande{font-family:var(--mono);font-weight:700;font-size:clamp(3.4rem,7vw,5.2rem);line-height:.95;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.d3 .grande i{font-style:normal;font-size:.36em;color:var(--sobre-2);margin-left:4px;letter-spacing:0}
+.d3 .frase-pior{margin-top:14px;font-size:1.06rem;line-height:1.5;color:var(--sobre-2);max-width:26ch}
+.d3 .frase-pior b{color:#fff;font-weight:700}
+.d3 .bomba-linha{margin-top:16px;display:flex;align-items:center;gap:9px;font-weight:800;font-size:1rem}
+.d3 .qual{margin-top:20px}
+
+/* faixa dos outros (1 e 3) */
+.placa-pe{grid-column:1/-1;display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap;
+  padding:12px clamp(30px,4.2vw,54px) 14px;
+  background:linear-gradient(var(--rasgo),var(--rasgo)) top/100% 2px no-repeat,
+             linear-gradient(var(--luz),var(--luz)) 0 2px/100% 1px no-repeat}
+.placa-pe:empty{display:none}
+.placa-pe h3{font-size:.95rem;font-weight:700;font-stretch:104%;color:var(--sobre-2)}
+.placa-pe ul{list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;flex:1 1 auto}
+.outro{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px;--ch:8px;clip-path:var(--corte)}
+.outro:hover{background:color-mix(in srgb,var(--mar-700) 80%,transparent)}
+.outro .nm{font-weight:700;font-stretch:104%;font-size:1rem;line-height:1.2}
+.outro .nm small{display:flex;align-items:center;gap:7px;margin-top:2px;font-size:.8rem;font-weight:500;color:var(--crista)}
+.outro .nm small .lamp{width:7px;height:7px;box-shadow:0 0 0 3px color-mix(in srgb,var(--crista) 22%,transparent)}
+.outro .vl{font-family:var(--mono);font-weight:700;font-size:1.15rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.outro .vl i{font-style:normal;font-size:.68rem;color:var(--sobre-2);margin-left:2px}
+
+/* hoje (para comparar) */
+.hoje .prova-in{display:grid;grid-template-columns:auto minmax(0,1fr);gap:30px;align-items:start}
+.hoje .col{width:82px;height:268px;--ch:8px}
+.hoje .lts{display:flex;flex-direction:column;gap:20px}
+.hoje .qual{margin-top:24px}
+.resto{--ch:10px;clip-path:var(--corte);margin-top:18px;display:inline-flex;align-items:center;min-height:46px;padding:11px 20px;
+  background:var(--fio-forte);font-size:.95rem;font-weight:700;position:relative;isolation:isolate;align-self:flex-start}
+.resto::before{content:"";position:absolute;inset:1.5px;z-index:-1;clip-path:var(--corte);background:var(--mar-900)}
+
+/* ─── Celular ─── */
+@media (max-width:760px){
+  .placa,body[data-d="hoje"] .placa{grid-template-columns:minmax(0,1fr)}
+  .placa-cel+.placa-cel{border-left:0;box-shadow:none;
+    background:linear-gradient(var(--rasgo),var(--rasgo)) top/100% 2px no-repeat,
+               linear-gradient(var(--luz),var(--luz)) 0 2px/100% 1px no-repeat}
+  .frase{font-size:clamp(2rem,11cqi,3rem)}
+  .apoio{font-size:1.05rem;margin-top:14px}
+  .rodape-resposta{margin-top:22px}
+  .d1 .lts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .col{width:88px;height:250px}
+  .placa-pe{padding:12px 20px;flex-direction:column;align-items:stretch}
+  .placa-pe ul{flex-direction:column;gap:0}
+  .placa-pe li+li{border-top:1px solid var(--fio-fraco)}
+  .outro{width:100%;padding:6px 2px;clip-path:none;justify-content:space-between}
+}
+
+/* ─── Notas ─── */
+.notas{max-width:1180px;margin:0 auto;padding:clamp(36px,5vw,60px) clamp(16px,5vw,56px) 90px}
+.nota{max-width:70ch}
+.nota h2{font-size:1.2rem;font-weight:800;font-stretch:106%;letter-spacing:-.018em;margin-bottom:10px}
+.nota p{color:var(--sobre-2);font-size:1rem}
+.nota p+p{margin-top:10px}
+.nota b{color:#fff;font-weight:700}
+.nota[hidden]{display:none}
+</style>
+</head>
+<body data-d="d1" data-e="baixo">
+
+<div class="andaime" role="toolbar" aria-label="Controles do estudo">
+  <div class="grupo"><b>visual</b>
+    <button data-d="d1">1 · o tanque conta o dia</button>
+    <button data-d="d2">2 · o prédio em corte</button>
+    <button data-d="d3">3 · instrumento grande</button>
+    <button data-d="hoje">hoje</button>
+  </div>
+  <div class="grupo"><b>estado</b>
+    <button data-e="baixo">atenção</button>
+    <button data-e="ok">tudo normal</button>
+    <button data-e="critico">crítico</button>
+  </div>
+</div>
+
+<main class="campo">
+  <section class="resposta">
+    <div class="placa">
+      <div class="placa-topo"><h1 class="predio">Residencial Jardim Botânico</h1></div>
+      <div class="placa-cel">
+        <h2 class="frase" id="frase"></h2>
+        <p class="apoio" id="apoio"></p>
+        <div class="rodape-resposta">
+          <button class="ajuda" type="button">Preciso de ajuda</button>
+          <span class="desde">Última leitura agora mesmo</span>
+        </div>
+      </div>
+      <div class="placa-cel" id="prova"></div>
+      <div class="placa-pe" id="pe"></div>
+    </div>
+  </section>
+</main>
+
+<section class="notas">
+  <div class="nota" data-nota="d1">
+    <h2>1 · O tanque conta o dia</h2>
+    <p>Um reservatório só, largo, e a água dentro dele tem o formato das últimas 24 horas: a superfície sobe e desce como o nível subiu e desceu, e a borda direita é agora. Em vez de um tubo e um gráfico separados, <b>o desenho do reservatório e o histórico viram uma peça só</b>.</p>
+    <p>Embaixo, três leituras em linha: nível com a tendência, quanto tempo dura e a bomba. Os outros reservatórios ficam na faixa do pé.</p>
+  </div>
+  <div class="nota" data-nota="d2" hidden>
+    <h2>2 · O prédio em corte</h2>
+    <p>O prédio desenhado em corte, com cada reservatório onde ele fica de verdade: caixas no telhado, reserva de incêndio no térreo, cisterna enterrada, e a bomba ligando uma coisa na outra. A linha da bomba acende quando ela está ligada.</p>
+    <p>É a única das três em que <b>os quatro aparecem juntos sem virar gráfico de barras</b>, porque não estão lado a lado. No crítico, caixa vazia em cima e cisterna cheia embaixo mostram sozinhas que o problema é a bomba. O custo: o sistema precisa saber onde cada reservatório fica (campo novo no cadastro), e acima de uns cinco reservatórios o desenho aperta.</p>
+  </div>
+  <div class="nota" data-nota="d3" hidden>
+    <h2>3 · Instrumento grande</h2>
+    <p>A mais próxima de hoje: a mesma coluna da landing, só que maior, e o número enorme ao lado, como um mostrador. Tendência e autonomia viram uma frase só, sem gráfico. Os outros ficam na faixa do pé.</p>
+    <p>É a mais quieta das três, e a que menos muda o painel que você já aprovou.</p>
+  </div>
+  <div class="nota" data-nota="hoje" hidden>
+    <h2>Hoje</h2>
+    <p>Como está no ar: a coluna estreita mostrando só o pior reservatório, e os outros atrás do botão.</p>
+  </div>
+</section>
+
+<script>
+const H = 3600e3;
+const horaSP = t => (((t / H - 3) % 24) + 24) % 24;
+
+// Curvas de 24 h do reservatório em destaque em cada estado.
+const CURVAS = {
+  cisterna: t => 35 + 4 * Math.sin(((horaSP(t) - 3) / 24) * 2 * Math.PI),
+  enchendo: t => { const h = (Date.now() - t) / H; if (h < .18) return 61 - h * 50;
+    const k = (h - .18) % 4; return k < 3.5 ? 52 + (k / 3.5) * 41 : 93 - ((k - 3.5) / .5) * 41; },
+  critico: t => { const h = (Date.now() - t) / H; if (h <= 7) return 14 + h * 9.3;
+    const k = (h - 7) % 4; return k < 3.5 ? 79 + (k / 3.5) * 14 : 93 - ((k - 3.5) / .5) * 14; },
+};
+
+// Os quatro reservatórios em cada estado.
+const ESTADOS = {
+  baixo: {
+    frase: 'A <em>Cisterna</em> está em 36%.',
+    apoio: 'Abaixo de 45% a bomba costuma repor sozinha, e acompanhamos de perto. Nossa equipe é avisada automaticamente quando o nível chega aqui.',
+    bomba: true, pior: 'cis',
+    res: { ta: 72, tb: 64, inc: 96, cis: 36 },
+    det: { curva: 'cisterna', motivo: 'abaixo de 45% — o que pede atenção',
+           tend: 'caiu 3 pontos em 3 h', durRot: 'Dura cerca de', dur: '14', durU: 'h', durSub: 'no ritmo de hoje' },
+  },
+  ok: {
+    frase: 'Seu prédio está abastecido.',
+    apoio: 'Os quatro reservatórios estão dentro do esperado e os sensores continuam medindo.',
+    bomba: true, pior: 'tb',
+    res: { ta: 72, tb: 61, inc: 96, cis: 78 },
+    det: { curva: 'enchendo', motivo: 'o mais baixo dos 4',
+           tend: 'subindo, a bomba está enchendo', durRot: 'Cheia em cerca de', dur: '40', durU: 'min', durSub: 'no ritmo da bomba' },
+  },
+  critico: {
+    frase: 'A <em>Caixa Superior Torre A</em> está em 14%.', risco: true,
+    apoio: 'Abaixo de 20% tratamos como urgência. Nossa equipe é avisada automaticamente quando o nível chega aqui.',
+    bomba: false, pior: 'ta',
+    res: { ta: 14, tb: 58, inc: 96, cis: 81 },
+    det: { curva: 'critico', motivo: 'abaixo de 20% — o mais urgente do prédio',
+           tend: 'caiu 28 pontos em 3 h', durRot: 'Dura cerca de', dur: '1,5', durU: 'h', durSub: 'no ritmo de hoje' },
+  },
+};
+const NOMES = { ta: 'Caixa Superior Torre A', tb: 'Caixa Superior Torre B', inc: 'Reserva de Incêndio', cis: 'Cisterna' };
+const CURTO = { ta: 'Torre A', tb: 'Torre B', inc: 'Incêndio', cis: 'Cisterna' };
+const ORDEM = ['ta', 'tb', 'cis', 'inc'];
+const cls = n => n < 20 ? 'critico' : n < 45 ? 'baixo' : 'ok';
+const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+function serie(curva, n, W, Hh, N = 160) {
+  const agora = Date.now(), pts = [];
+  for (let i = 0; i < N; i++) {
+    const t = agora - 24 * H + (i / (N - 1)) * 24 * H;
+    const v = i === N - 1 ? n : CURVAS[curva](t);
+    pts.push([(i / (N - 1)) * W, Hh - (Math.max(0, Math.min(100, v)) / 100) * Hh]);
+  }
+  return pts;
+}
+
+/* ── 1 ── */
+function d1(e) {
+  const k = e.pior, n = e.res[k], c = cls(n), d = e.det;
+  // a série termina 14px antes da borda (onde fica o ponto "agora")
+  const W = 600, Hh = 240, pts = serie(d.curva, n, W, Hh);
+  const linha = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+  const agua = c === 'critico'
+    ? '<stop offset="0" stop-color="#7a1e2c"/><stop offset="1" stop-color="#4a1220"/>'
+    : '<stop offset="0" stop-color="#1a3a9e"/><stop offset=".55" stop-color="#0d2775"/><stop offset="1" stop-color="#071b5c"/>';
+  const agora = Date.now();
+  const marcas = [0, 6, 12, 18].map(h => `<span>${h === 0 ? 'ontem, ' : ''}${hora(agora - (24 - h) * H)}</span>`).join('') + '<span>agora</span>';
+  return `<div class="d1">
+    <p class="qual"><b>${NOMES[k]}</b><small>${d.motivo}</small></p>
+    <div class="tq ${c}">
+      <svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">${agua}</linearGradient></defs>
+        <path d="${linha}L${W} ${Hh}L0 ${Hh}Z" fill="url(#g1)"/>
+        <path class="sup" d="${linha}" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="lim" style="bottom:45%"><i>45</i></span>
+      <span class="lim c" style="bottom:20%"><i>20</i></span>
+      <span class="agora" style="bottom:${n}%"></span>
+    </div>
+    <div class="tq-horas">${marcas}</div>
+    <dl class="lts">
+      <div class="lt ${c}"><dt>Nível</dt><dd><span class="num">${n}</span><i>%</i></dd><span class="sub">${d.tend}</span></div>
+      <div class="lt"><dt>${d.durRot}</dt><dd>${d.dur}<i>${d.durU}</i></dd><span class="sub">${d.durSub}</span></div>
+      <div class="lt"><dt>Bomba</dt><dd class="bomba${e.bomba ? '' : ' off'}"><span class="lamp"></span>${e.bomba ? 'Ligada' : 'Desligada'}</dd></div>
+    </dl>
+  </div>`;
+}
+
+/* ── 2 ── */
+function tanqueSVG(k, x, y, w, h, n, destaque) {
+  const c = cls(n), ch = 8;
+  const pts = `${x + ch},${y} ${x + w},${y} ${x + w},${y + h - ch} ${x + w - ch},${y + h} ${x},${y + h} ${x},${y + ch}`;
+  const ay = y + h - (n / 100) * h;
+  return `<g class="${c}${destaque ? ' destaque' : ''}">
+      <clipPath id="c-${k}"><polygon points="${pts}"/></clipPath>
+      <polygon class="fundo" points="${pts}"/>
+      <rect clip-path="url(#c-${k})" x="${x}" y="${ay}" width="${w}" height="${y + h - ay}"
+        fill="${c === 'critico' ? 'url(#g2c)' : 'url(#g2)'}"/>
+      <rect class="crista" clip-path="url(#c-${k})" x="${x}" y="${ay}" width="${w}" height="2.5"/>
+      <polygon class="borda" points="${pts}"/>
+    </g>`;
+}
+function rotulo(k, n, x, y, anchor = 'start') {
+  return `<g class="${cls(n)}">
+      <text class="nm" x="${x}" y="${y}" text-anchor="${anchor}">${CURTO[k]}</text>
+      <text class="pc" x="${x}" y="${y + 24}" text-anchor="${anchor}">${n}%</text>
+    </g>`;
+}
+function d2(e) {
+  const r = e.res, p = e.pior, d = e.det, on = e.bomba;
+  const pisos = [168, 214, 260, 306].map(y => `<line class="piso" x1="120" y1="${y}" x2="420" y2="${y}"/>`).join('');
+  const hach = Array.from({ length: 40 }, (_, i) => `<line class="terra" x1="${i * 18 - 140}" y1="500" x2="${i * 18}" y2="360"/>`).join('');
+  return `<div class="d2">
+    <svg class="corte" viewBox="66 0 450 490" role="img"
+      aria-label="Corte do prédio: Torre A ${r.ta}%, Torre B ${r.tb}% no telhado, Reserva de Incêndio ${r.inc}% no térreo, Cisterna ${r.cis}% enterrada, bomba ${on ? 'ligada' : 'parada'}.">
+      <defs>
+        <linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a3a9e"/><stop offset="1" stop-color="#071b5c"/></linearGradient>
+        <linearGradient id="g2c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a1e2c"/><stop offset="1" stop-color="#4a1220"/></linearGradient>
+        <clipPath id="c-terra"><rect x="0" y="360" width="560" height="140"/></clipPath>
+      </defs>
+      <g clip-path="url(#c-terra)">${hach}</g>
+      <line class="rua" x1="0" y1="360" x2="560" y2="360"/>
+      <text class="eti" x="72" y="378">NÍVEL DA RUA</text>
+
+      <polygon class="predio" points="120,130 120,360 420,360 420,130"/>
+      <line class="predio" x1="108" y1="122" x2="432" y2="122"/>
+      <line class="predio" x1="108" y1="130" x2="432" y2="130"/>
+      ${pisos}
+
+      <!-- sucção (cisterna → bomba) e recalque (bomba → caixas) -->
+      <path class="tubo${on ? ' on' : ''}" d="M396 430 H452 M488 420 H500 V78 H432 M300 78 H262"/>
+      <rect class="bomba" x="452" y="414" width="36" height="32"/>
+      <circle class="bomba-luz${on ? ' on' : ''}" cx="470" cy="430" r="5"/>
+      <text class="eti" x="470" y="466" text-anchor="middle">BOMBA ${on ? 'LIGADA' : 'PARADA'}</text>
+
+      ${tanqueSVG('ta', 150, 44, 112, 76, r.ta, p === 'ta')}
+      ${tanqueSVG('tb', 300, 44, 112, 76, r.tb, p === 'tb')}
+      ${tanqueSVG('inc', 140, 290, 110, 62, r.inc, p === 'inc')}
+      ${tanqueSVG('cis', 150, 394, 246, 82, r.cis, p === 'cis')}
+
+      ${rotulo('ta', r.ta, 150, 18)}
+      ${rotulo('tb', r.tb, 300, 18)}
+      ${rotulo('inc', r.inc, 264, 316)}
+      ${rotulo('cis', r.cis, 138, 424, 'end')}
+    </svg>
+    <p class="linha-pior"><b>${NOMES[p]}:</b> ${d.tend}. ${d.durRot} ${d.dur} ${d.durU}, ${d.durSub}.</p>
+  </div>`;
+}
+
+/* ── 3 ── */
+function colHTML(n) {
+  return `<span class="col ${cls(n)}" aria-hidden="true">
+      <span class="faixa fb"></span><span class="faixa fc"></span>
+      <span class="agua" style="--n:0%" data-n="${n}"><span class="cr"></span></span>
+      <span class="lim" style="bottom:45%"><i>45</i></span><span class="lim c" style="bottom:20%"><i>20</i></span>
+    </span>`;
+}
+function d3(e) {
+  const k = e.pior, n = e.res[k], d = e.det;
+  return `<div class="d3">
+    <div class="inst">
+      ${colHTML(n)}
+      <div>
+        <div class="grande"><span class="num ${cls(n)}">${n}</span><i>%</i></div>
+        <p class="frase-pior">${d.tend.charAt(0).toUpperCase() + d.tend.slice(1)}. <b>${d.durRot} ${d.dur} ${d.durU}</b> ${d.durSub}.</p>
+        <p class="bomba-linha${e.bomba ? '' : ' off'}"><span class="lamp"></span>Bomba ${e.bomba ? 'ligada' : 'desligada'}</p>
+      </div>
+    </div>
+    <p class="qual"><b>${NOMES[k]}</b><small>${d.motivo}</small></p>
+  </div>`;
+}
+
+/* ── hoje ── */
+function hoje(e) {
+  const k = e.pior, n = e.res[k], d = e.det;
+  return `<div class="hoje">
+    <div class="prova-in">${colHTML(n)}
+      <dl class="lts">
+        <div class="lt ${cls(n)}"><dt>Nível</dt><dd><span class="num">${n}</span><i>%</i></dd></div>
+        <div class="lt"><dt>Bomba</dt><dd class="bomba${e.bomba ? '' : ' off'}"><span class="lamp"></span>${e.bomba ? 'Ligada' : 'Desligada'}</dd></div>
+      </dl>
+    </div>
+    <p class="qual"><b>${NOMES[k]}</b><small>${d.motivo}</small></p>
+    <button class="resto" type="button">Ver os outros 3 reservatórios</button>
+  </div>`;
+}
+
+function peHTML(e) {
+  const outros = ORDEM.filter(k => k !== e.pior);
+  return `<h3>Os outros ${outros.length}</h3>
+    <ul>${outros.map(k => `<li><button class="outro" type="button">
+        <span class="nm">${NOMES[k]}${k === 'tb' && e.bomba ? '<small><span class="lamp"></span>enchendo</small>' : ''}</span>
+        <span class="vl"><span class="num ${cls(e.res[k])}">${e.res[k]}</span><i>%</i></span>
+      </button></li>`).join('')}</ul>`;
+}
+
+function render() {
+  const D = document.body.dataset.d, e = ESTADOS[document.body.dataset.e];
+  const frase = document.getElementById('frase');
+  frase.innerHTML = e.frase; frase.classList.toggle('risco', !!e.risco);
+  document.getElementById('apoio').textContent = e.apoio;
+  document.getElementById('prova').innerHTML = ({ d1, d2, d3, hoje })[D](e);
+  document.getElementById('pe').innerHTML = (D === 'd1' || D === 'd3') ? peHTML(e) : '';
+  const encher = () => document.querySelectorAll('.col .agua').forEach(a => a.style.setProperty('--n', a.dataset.n + '%'));
+  requestAnimationFrame(() => requestAnimationFrame(encher)); setTimeout(encher, 80);
+  document.querySelectorAll('.nota').forEach(n => n.hidden = n.dataset.nota !== D);
+  document.querySelectorAll('.andaime button').forEach(b => {
+    const k = b.dataset.d ? 'd' : 'e';
+    b.setAttribute('aria-pressed', String(document.body.dataset[k] === b.dataset[k]));
+  });
+}
+document.querySelector('.andaime').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.d) document.body.dataset.d = b.dataset.d;
+  if (b.dataset.e) document.body.dataset.e = b.dataset.e;
+  render();
+});
+render();
+</script>
+</body>
+</html>

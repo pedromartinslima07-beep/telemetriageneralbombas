@@ -18,7 +18,7 @@ const { getConfigInt } = require("../services/config.service");
 const { registrarCriacao, registrarMudancas } = require("../services/chamado-historico.service");
 const { resolverTecnico } = require("../services/chamado-atribuicao.service");
 const {
-  competenciaValida, competenciaDe, mesDe, estadoDa, origemDoTecnico,
+  competenciaValida, competenciaDe, mesDe, estadoDa, origemDoTecnico, rotulosSistemas,
 } = require("../services/preventivas.service");
 
 const router = express.Router();
@@ -56,7 +56,7 @@ const { OFFLINE_MINUTES } = require("../config");
    gravação recusa. */
 const SQL_EQUIPE = `
   SELECT
-    t.id, t.nome, t.disponivel,
+    t.id, t.nome, t.disponivel, t.usuario_id,
     tl.lat, tl.lng, tl.atualizada_em AS gps_em,
     COUNT(ch.id) FILTER (
       WHERE ch.status IN ('aberto','em_atendimento')
@@ -67,7 +67,7 @@ const SQL_EQUIPE = `
         AND tl.atualizada_em > NOW() - INTERVAL '30 minutes'
   LEFT JOIN chamados ch ON ch.tecnico_id = t.id
   WHERE t.ativo = true AND COALESCE(t.cargo, 'tecnico') = 'tecnico'
-  GROUP BY t.id, t.nome, t.disponivel, tl.lat, tl.lng, tl.atualizada_em
+  GROUP BY t.id, t.nome, t.disponivel, t.usuario_id, tl.lat, tl.lng, tl.atualizada_em
   ORDER BY t.disponivel DESC NULLS LAST, t.nome
 `;
 
@@ -98,12 +98,23 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
             (SELECT nome FROM usuarios WHERE id = ch.pede_escritorio_por) AS pede_escritorio_por_nome,
             c.nome, c.nome_fantasia, c.bairro, c.cidade, c.lat, c.lng,
             t.id AS tecnico_id, t.nome AS tecnico_nome,
+            vis.visita_em, vis.visita_dia_inteiro,
             sd.ttfr_min, sd.ttr_min, sd.sla_chegada_min,
             ROUND(EXTRACT(EPOCH FROM (NOW() - ch.criado_em)) / 60.0)::int AS minutos_abertos
           FROM chamados ch
           LEFT JOIN condominios    c  ON c.id  = ch.condominio_id
           LEFT JOIN tecnicos       t  ON t.id  = ch.tecnico_id
           LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade
+          -- A proxima visita marcada na agenda (27/11/2026): o item da fila
+          -- mostra "visita sex 28/11, 9h" sem o operador abrir a Agenda.
+          -- De hoje em diante, no relogio de Sao Paulo.
+          LEFT JOIN LATERAL (
+            SELECT cp.inicio AS visita_em, cp.dia_inteiro AS visita_dia_inteiro
+              FROM compromissos cp
+             WHERE cp.chamado_id = ch.id AND cp.apagado_em IS NULL
+               AND cp.inicio >= (date_trunc('day', NOW() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')
+             ORDER BY cp.inicio LIMIT 1
+          ) vis ON TRUE
           WHERE ch.status IN ('aberto', 'em_atendimento')
             -- ⚠️ A PREVENTIVA SO ENTRA NA FILA QUANDO ALGUEM COMECA (04/09/2026).
             -- (Sem crase nos comentarios desta query: template literal. CLAUDE.md.)
@@ -249,6 +260,8 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
           lng: c.lng == null ? null : Number(c.lng),
         } : null,
         tecnico: c.tecnico_id ? { id: c.tecnico_id, nome: c.tecnico_nome } : null,
+        // A próxima visita marcada na agenda (null = nenhuma).
+        visita: c.visita_em ? { inicio: c.visita_em, dia_inteiro: !!c.visita_dia_inteiro } : null,
         // As marcas da migration 098. O pedido do escritório é só selo: não
         // entra na ordenação logo abaixo.
         escritorio: c.escritorio_motivo
@@ -271,8 +284,23 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
       return a.sla.resta_min - b.sla.resta_min;
     });
 
+    // Pedidos de técnico que o escritório mandou para o operador aprofundar
+    // (116). Só a contagem: vira o número no link "Aprovados" da barra, para
+    // o pedido não esperar alguém abrir a tela por acaso. Falhar aqui não
+    // derruba a fila (null = não deu para ler).
+    let orcAprofundar = null;
+    try {
+      orcAprofundar = (await pool.query(
+        `SELECT count(*)::int AS n FROM ordens_servico
+          WHERE orcamento_revisao_pedida_em IS NOT NULL AND orcamento_necessario = TRUE`
+      )).rows[0].n;
+    } catch (e) {
+      console.error("[operador] /fila contagem para aprofundar:", e.message);
+    }
+
     return res.json({
       agora: new Date().toISOString(),
+      orcamentos_aprofundar: orcAprofundar,
       fila,
       tecnicos: tecnicosRes.rows.map((t) => ({
         id: t.id,
@@ -282,6 +310,9 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
         lng: t.lng == null ? null : Number(t.lng),
         gps_em: t.gps_em,
         abertos: Number(t.abertos) || 0,
+        // A Agenda do turno põe a visita na linha do técnico também pelo
+        // responsável do compromisso (usuário), como o Quadro do admin.
+        usuario_id: t.usuario_id ?? null,
       })),
       // O fundo do mapa. Nomes curtos porque a lista viaja a cada 30s: com a
       // carteira real (86 prédios) são ~4 KB por ciclo.
@@ -360,12 +391,26 @@ async function agendaDoDia() {
     ),
   ]);
   const itens = [];
+  // As exceções da série (migration 111, 27/11/2026): a vez apagada ou
+  // remarcada para outro dia some de hoje; a remarcada no próprio dia vem na
+  // hora nova. (A vez trazida de OUTRO dia para hoje não aparece aqui — a
+  // tela da Agenda do turno mostra; este é só o resumo do trilho.)
+  const ids = rc.rows.map((c) => c.id);
+  const rx = ids.length ? await pool.query(
+    `SELECT compromisso_id, ocorrencia_em, cancelada, inicio, fim, titulo
+       FROM compromisso_ocorrencias WHERE compromisso_id = ANY($1::int[])`, [ids]
+  ) : { rows: [] };
+  const exc = new Map(rx.rows.map((o) => [`${o.compromisso_id}|${new Date(o.ocorrencia_em).getTime()}`, o]));
   for (const c of rc.rows) {
     const dur = c.fim ? new Date(c.fim) - new Date(c.inicio) : 0;
-    for (const d of _ocorrencias(c, ini, fim)) {
+    for (const d0 of _ocorrencias(c, ini, fim)) {
+      const ex = exc.get(`${c.id}|${d0.getTime()}`);
+      if (ex?.cancelada) continue;
+      const d = ex?.inicio ? new Date(ex.inicio) : d0;
+      if (d < ini || d >= fim) continue;
       itens.push({
-        tipo: c.tipo, titulo: c.titulo, inicio: d.toISOString(),
-        fim: c.fim ? new Date(d.getTime() + dur).toISOString() : null,
+        tipo: c.tipo, titulo: ex?.titulo || c.titulo, inicio: d.toISOString(),
+        fim: ex?.fim ? new Date(ex.fim).toISOString() : c.fim ? new Date(d.getTime() + dur).toISOString() : null,
         dia_inteiro: !!c.dia_inteiro,
         condominio: c.condominio_id ? { id: c.condominio_id, nome: c.condominio_nome } : null,
         // Quem vai: o técnico do chamado ligado à visita; sem chamado, o
@@ -536,6 +581,153 @@ router.get("/orcamentos", authRequired, adminOnly, async (req, res) => {
   }
 });
 
+/* ══════════════════════════════════════════════════════════════════════
+   ORÇAMENTOS SOLICITADOS (migration 116, 30/11/2026)
+
+   A segunda parte da tela de orçamentos do operador. Duas listas, uma request:
+
+     aprofundar — pedidos de orçamento de TÉCNICO que o admin mandou ao
+                  operador porque vieram genéricos demais. O pedido mora na
+                  O.S. (`orcamento_necessario`), e a devolução também.
+     pedidos    — o que o próprio operador (qualquer um da equipe) pediu ao
+                  escritório: `orcamentos` com `origem = 'operador'`.
+
+   ⚠️ SEM VALOR, como o GET /orcamentos lá em cima: o operador acompanha O QUE
+   foi pedido e em que pé está, não quanto custa. Não traga `valor` nem soma
+   de linhas para cá.
+   ══════════════════════════════════════════════════════════════════════ */
+
+const PEDIDO_TEXTO_MIN = 10;
+const PEDIDO_TEXTO_MAX = 4000;
+
+router.get("/orcamentos/solicitados", authRequired, adminOnly, async (req, res) => {
+  try {
+    const [aprof, ped] = await Promise.all([
+      pool.query(`
+        SELECT os.id AS os_id, os.numero AS os_numero, os.chamado_id,
+               os.finalizada_em, os.criado_em AS os_criado_em,
+               COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
+               c.bairro, c.cidade,
+               t.nome AS tecnico_nome,
+               os.orcamento_observacoes,
+               os.orcamento_revisao_pedida_em, os.orcamento_revisao_motivo,
+               up.nome AS revisao_pedida_por_nome,
+               -- A resposta anterior, quando o admin mandou de novo: o campo
+               -- abre preenchido com ela.
+               os.orcamento_revisao_resposta
+          FROM ordens_servico os
+          LEFT JOIN condominios c ON c.id = os.condominio_id
+          LEFT JOIN tecnicos    t ON t.id = os.tecnico_id
+          LEFT JOIN usuarios   up ON up.id = os.orcamento_revisao_pedida_por
+         WHERE os.orcamento_revisao_pedida_em IS NOT NULL
+           AND os.orcamento_necessario = TRUE
+         ORDER BY os.orcamento_revisao_pedida_em ASC
+         LIMIT 200`),
+      // O pedido some da lista 30 dias depois de decidido; enquanto está em
+      // rascunho ou com o cliente, fica.
+      pool.query(`
+        SELECT o.id, o.numero, o.status, o.constatacao, o.criado_em,
+               o.enviado_em, o.respondido_em, o.aprovado_em, o.arquivado_em,
+               uc.nome AS criado_por_nome,
+               COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome) AS condominio_nome,
+               c.bairro, c.cidade
+          FROM orcamentos o
+          LEFT JOIN condominios c  ON c.id  = o.condominio_id
+          LEFT JOIN usuarios    uc ON uc.id = o.criado_por
+         WHERE o.origem = 'operador'
+           AND (o.status IN ('rascunho','enviado')
+                OR COALESCE(o.respondido_em, o.aprovado_em, o.criado_em) > NOW() - INTERVAL '30 days')
+         ORDER BY o.criado_em DESC
+         LIMIT 200`),
+    ]);
+    return res.json({ aprofundar: aprof.rows, pedidos: ped.rows });
+  } catch (err) {
+    console.error("[operador] GET /orcamentos/solicitados:", err);
+    return res.status(500).json({ error: "Erro ao listar os orçamentos solicitados" });
+  }
+});
+
+/**
+ * POST /operador/orcamentos/pedir — o operador pede orçamento ao escritório.
+ * Body: { condominio_id, texto }
+ *
+ * Vira um `orcamentos` em rascunho, origem 'operador', com o texto na
+ * constatação — a mesma forma do pedido que a IA registra pelo WhatsApp. No
+ * admin ele aparece na lista de Orçamentos como rascunho "via operador", e
+ * quem monta o documento reescreve a constatação para o cliente.
+ */
+router.post("/orcamentos/pedir", authRequired, adminOnly, async (req, res) => {
+  const condominioId = Number(req.body?.condominio_id);
+  const texto = String(req.body?.texto || "").trim();
+  if (!Number.isInteger(condominioId) || condominioId <= 0) {
+    return res.status(400).json({ error: "Escolha o prédio." });
+  }
+  if (texto.length < PEDIDO_TEXTO_MIN) {
+    return res.status(400).json({ error: "Descreva o que precisa ser orçado." });
+  }
+  if (texto.length > PEDIDO_TEXTO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${PEDIDO_TEXTO_MAX}).` });
+  }
+  try {
+    const c = await pool.query("SELECT id FROM condominios WHERE id = $1", [condominioId]);
+    if (!c.rows.length) return res.status(404).json({ error: "Prédio não encontrado." });
+    const num = (await pool.query(
+      "SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n"
+    )).rows[0].n;
+    const r = await pool.query(
+      `INSERT INTO orcamentos (numero, condominio_id, status, origem, constatacao, criado_por)
+       VALUES ($1, $2, 'rascunho', 'operador', $3, $4)
+       RETURNING id, numero, status, criado_em`,
+      [num, condominioId, texto, req.user.id || null]
+    );
+    console.log(`[operador] orçamento ${num} pedido por ${req.user.role}#${req.user.id}`);
+    return res.status(201).json(r.rows[0]);
+  } catch (err) {
+    console.error("[operador] POST /orcamentos/pedir:", err);
+    return res.status(500).json({ error: "Erro ao registrar o pedido de orçamento" });
+  }
+});
+
+/**
+ * PUT /operador/orcamentos/aprofundar/:os_id — o operador devolve ao
+ * escritório o que apurou sobre o pedido do técnico. Body: { resposta }
+ *
+ * ⚠️ SÓ COM O PEDIDO ABERTO: sem isto qualquer O.S. ganharia um "o operador
+ * apurou" que ninguém pediu. Grava a resposta e fecha a pendência.
+ * O texto do técnico (`orcamento_observacoes`) não é tocado.
+ */
+router.put("/orcamentos/aprofundar/:os_id", authRequired, adminOnly, async (req, res) => {
+  const osId = Number(req.params.os_id);
+  if (!Number.isInteger(osId) || osId <= 0) return res.status(400).json({ error: "O.S. inválida" });
+  const resposta = String(req.body?.resposta || "").trim();
+  if (resposta.length < PEDIDO_TEXTO_MIN) {
+    return res.status(400).json({ error: "Escreva o que você apurou." });
+  }
+  if (resposta.length > PEDIDO_TEXTO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${PEDIDO_TEXTO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET orcamento_revisao_resposta  = $1,
+              orcamento_revisao_feita_em  = NOW(),
+              orcamento_revisao_feita_por = $2,
+              orcamento_revisao_pedida_em = NULL
+        WHERE id = $3 AND orcamento_revisao_pedida_em IS NOT NULL
+        RETURNING id, orcamento_revisao_feita_em`,
+      [resposta, req.user.id || null, osId]
+    );
+    if (!r.rows.length) {
+      return res.status(409).json({ error: "Este pedido não está mais com o operador — o escritório pode ter cancelado." });
+    }
+    console.log(`[operador] OS#${osId}: pedido de orçamento aprofundado por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[operador] PUT /orcamentos/aprofundar/:os_id:", err);
+    return res.status(500).json({ error: "Erro ao gravar o que você apurou" });
+  }
+});
+
 /**
  * GET /operador/tecnicos
  *
@@ -645,7 +837,7 @@ router.get("/preventivas", authRequired, adminOnly, async (req, res) => {
     const r = await pool.query(
       `SELECT
          pm.id, pm.titulo, pm.descricao, pm.periodicidade_dias,
-         pm.proxima_em, pm.ultima_em,
+         pm.proxima_em, pm.ultima_em, pm.sistemas,
          c.id     AS condominio_id,
          COALESCE(NULLIF(c.nome_fantasia,''), c.nome) AS condominio_nome,
          c.nome   AS condominio_razao_social,
@@ -778,6 +970,14 @@ router.get("/preventivas", authRequired, adminOnly, async (req, res) => {
            FROM chamados ch
           WHERE ch.plano_manutencao_id = pm.id
             AND ch.status NOT IN ('fechado', 'cancelado')
+            -- ⚠️ MES FUTURO NAO HERDA O CHAMADO ABERTO (30/11/2026). O chamado
+            -- aberto de hoje e do ciclo corrente (ou divida); o plano so aparece
+            -- no mes seguinte porque o job ja rolou proxima_em. Sem este corte,
+            -- dezembro mostrava a devolucao de novembro do Collori. O Pedro:
+            -- "pq esta aparecendo em dezembro que foi devolvida".
+            -- Com cha nulo, a devolucao (dev) tambem some sozinha.
+            -- (Sem crase nos comentarios: template literal. Ver CLAUDE.md.)
+            AND $1::date <= date_trunc('month', CURRENT_DATE)::date
           ORDER BY ch.id DESC LIMIT 1
        ) cha ON TRUE
        -- ⚠️ DEPENDE DO cha E POR ISSO VEM DEPOIS DELE (mesma regra do ose com
@@ -874,6 +1074,8 @@ router.get("/preventivas", authRequired, adminOnly, async (req, res) => {
 
     const planos = r.rows.map((p) => ({
       ...p,
+      // O que a preventiva cobre, já em texto (migration 110).
+      sistemas_rotulos: rotulosSistemas(p.sistemas),
       estado: estadoDa(p),
       // ⚠️ UM OBJETO, NAO TRES CAMPOS SOLTOS: a tela pergunta "houve
       // devolucao?" uma vez so, e `devolucao && ...` e mais dificil de

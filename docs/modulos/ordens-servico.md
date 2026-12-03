@@ -124,6 +124,26 @@ PNG e exige **0,3% dos pixels com tinta e 15% de extensão** — corte medido na
 ⚠️ **O corte mora em dois lugares** — o serviço e o `_assinaturaTemTinta` do
 app. Mudou num, muda no outro.
 
+### O que foi feito é obrigatório (30/11/2026)
+
+Pedido do Pedro: a O.S. fechava só com o tipo marcado e "resolvido", sem uma
+linha sobre o serviço. Agora o `/finalizar` recusa com **400 "Descreva o que
+foi feito no serviço"** quando `observacoes` tem menos de **10 caracteres**
+(`OBS_MIN` na rota; "ok" e "feito" não passam). O app (`OS_OBS_MIN` em
+`app/public/app.js`, tem de bater com o da rota) marca a seção Observações
+como obrigatória, conta os caracteres que faltam e leva até ela no "Conferir e
+finalizar".
+
+⚠️ **APK antigo.** O app vai empacotado no APK, então quem não atualizou não vê
+o campo como obrigatório: só descobre ao finalizar, pela mensagem do servidor.
+Basta preencher Observações e finalizar de novo — a assinatura já está salva na
+O.S. Finalização feita **sem sinal** no APK antigo é recusada quando sobe; o app
+avisa ("A finalização desta O.S. não foi aceita…") e a O.S. fica aberta, para
+completar e finalizar.
+
+Prova: `scripts/testes/finalizar-historico-falha.test.js` (sem descrição e com
+"ok" → 400, O.S. aberta).
+
 ### ⚠️ O histórico do chamado não pode desfazer a finalização (18/11/2026)
 
 O `/finalizar` fecha o chamado e grava o `historico_chamados` **dentro da
@@ -166,6 +186,39 @@ há `assinatura_refeita_em`: o documento não finge que a assinatura foi dada na
 hora do serviço. Enquanto o pedido está aberto, o e-mail ao cliente espera.
 
 Prova: `scripts/testes/assinatura-em-branco.test.js` (39 checagens).
+
+### Devolver ao técnico para corrigir (migration 115)
+
+Nasceu em 30/11/2026: um técnico finalizou as O.S. do dia sem descrever o que
+fez, e o pedido de nova assinatura era a única porta de volta para ele. A
+devolução tem a mesma forma: a O.S. finalizada continua só leitura, e o
+escritório abre uma porta estreita para uma O.S. específica.
+
+1. Na ficha da O.S. (admin novo e legado), **"Devolver ao técnico para
+   corrigir"** abre o campo do motivo, que já vem com "Escreva o que foi feito
+   no serviço (observações)." selecionado. `POST /:id/devolver` (gestão) grava
+   `correcao_pedida_em`, `correcao_motivo` e `correcao_pedida_por`. A ficha
+   mostra a caixa "Devolvida ao técnico em …" com o motivo e "Cancelar
+   devolução" (`DELETE /:id/devolver`), e o botão "Enviar ao cliente" some.
+2. O chamado **fechado** volta para a aba **Hoje** do técnico com o selo
+   **"Corrigir a O.S."**, e o detalhe mostra o botão. Se assinatura e correção
+   estiverem pedidas ao mesmo tempo, a correção vem primeiro.
+3. O técnico lê o motivo e reescreve **só a descrição do que foi feito**, que
+   já vem preenchida com a atual. **Precisa de sinal**, pelo mesmo motivo da
+   assinatura.
+4. `PUT /:id/correcao` grava só `observacoes` (mínimo de 10 caracteres, a
+   mesma regra do `/finalizar`), limpa `correcao_pedida_em`, marca
+   `correcao_feita_em` e chama `invalidarPdfOS`. O técnico **só passa com
+   devolução aberta**; admin e gerente passam sempre; operador nunca.
+
+O que a porta **não** abre: peças, tipos de serviço, horários, fotos. Isso o
+admin corrige pelo Editar da ficha, como antes. Enquanto a devolução está
+aberta, `enviar-email` e o lote recusam a O.S. com o motivo (mesmo lugar da
+trava da assinatura, `_assinaturaImpedeEnvio`).
+
+⚠️ **O lado do técnico mora em `app/public/app.js`**: no APK só chega com APK
+novo. Até lá, o técnico corrige pelo app na web (`/app/` do mesmo domínio,
+entrando com o login dele) — a rota já está no ar com o backend.
 
 Uploads servidos em `/uploads` (estático, cacheável). Regerar PDFs em lote:
 `scripts/regenerar-pdfs-os.js`.
@@ -379,6 +432,14 @@ mesmo timbrado (`papel-timbrado.png`) e mesmo fluxo do admin (avulso).
   final, seção **"Valores dos Serviços"** lista cada `orcamento_linha`
   (descrição + valor) e soma o total — os valores continuam separados, não
   viram texto de cláusula.
+  - **Método da limpeza** (migration 108, `orcamentos.metodo_reservatorio`,
+    `manual` default | `robo`, 26/11/2026): nos tipos com reservatório, o
+    select "Método da limpeza" abaixo do tipo troca as cláusulas do
+    reservatório pelas do robô aspirador
+    (`clausulasLimpezaReservatorioRobo()`; quem escolhe é
+    `_clausulasReservatorio(os, itens)`). A especificação da linha entra igual
+    nas duas versões. O front só manda o campo quando o registro trouxe a
+    chave, para um select nascido em "Manual" não apagar um "Robô" gravado.
   - **Data do orçamento editável** (migration 061, `orcamentos.data_documento
     DATE`, nullable): a "Data" mostrada no PDF sempre veio de `criado_em`
     (timestamp automático, sem forma de ajustar). Agora tem um campo "Data do

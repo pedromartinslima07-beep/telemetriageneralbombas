@@ -24,6 +24,8 @@ const TIPOS_SERVICO = [
 
 const RECEBIDO_TIPOS = ["gestor", "sindico", "portaria"];
 const SERVICO_RESULTADOS = ["resolvido", "paliativo", "agravado"];
+// Mínimo da descrição do que foi feito (observacoes) para finalizar (30/11/2026).
+const OBS_MIN = 10;
 const FOTO_TIPOS = ["antes", "depois", "geral"];
 
 const UPLOAD_ROOT = path.join(__dirname, "../../uploads/os");
@@ -258,6 +260,8 @@ router.get("/:id", authRequired, osDonoOuAdmin(), async (req, res) => {
          -- Pedido de nova assinatura (088). O app do técnico e o modal do
          -- admin leem daqui.
          os.assinatura_refazer_em, os.assinatura_refeita_em,
+         -- Devolução para corrigir (115).
+         os.correcao_pedida_em, os.correcao_motivo, os.correcao_feita_em,
          -- A imagem só vem da O.S. FINALIZADA, e só para medir a tinta aqui
          -- dentro (sai do objeto antes da resposta). Na O.S. em preenchimento,
          -- que é a que o técnico abre no 4G, não vem.
@@ -372,6 +376,122 @@ router.delete("/:id/pedir-assinatura", authRequired, gestaoOnly, async (req, res
   } catch (err) {
     console.error("[ordens-servico] DELETE /:id/pedir-assinatura:", err);
     return res.status(500).json({ error: "Erro ao cancelar o pedido" });
+  }
+});
+
+// ── Devolver a O.S. finalizada ao técnico para corrigir (115, 30/11/2026) ────
+//
+// A mesma porta estreita do pedido de assinatura, para o outro defeito que
+// impede mandar a O.S.: a descrição do que foi feito. O escritório devolve com
+// o motivo escrito; o técnico dono vê o motivo no app e reescreve SÓ as
+// observações daquela O.S. fechada (PUT /:id/correcao). Peças, tipos e
+// horários o admin corrige pela edição da ficha, que ele já tinha.
+//
+// Enquanto a devolução está aberta a O.S. não sai por e-mail
+// (`_assinaturaImpedeEnvio`): o motivo de devolver é justamente não mandar.
+
+const CORRECAO_MOTIVO_MAX = 500;
+
+// POST /ordens-servico/:id/devolver — body { motivo }
+router.post("/:id/devolver", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  const motivo = String(req.body?.motivo || "").trim();
+  if (motivo.length < 5) {
+    return res.status(400).json({ error: "Escreva o que o técnico precisa corrigir." });
+  }
+  if (motivo.length > CORRECAO_MOTIVO_MAX) {
+    return res.status(400).json({ error: `Motivo muito longo (máx. ${CORRECAO_MOTIVO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET correcao_pedida_em  = NOW(),
+              correcao_motivo     = $1,
+              correcao_pedida_por = $2
+        WHERE id = $3 AND finalizada_em IS NOT NULL
+        RETURNING id, correcao_pedida_em, correcao_motivo`,
+      [motivo, req.user.id || null, id]
+    );
+    if (!r.rows.length) {
+      const existe = await pool.query("SELECT 1 FROM ordens_servico WHERE id = $1", [id]);
+      return existe.rows.length
+        ? res.status(400).json({ error: "A O.S. ainda está em preenchimento — o técnico ainda pode corrigir no próprio formulário." })
+        : res.status(404).json({ error: "O.S. não encontrada" });
+    }
+    console.log(`[ordens-servico] OS#${id}: devolvida ao técnico por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[ordens-servico] POST /:id/devolver:", err);
+    return res.status(500).json({ error: "Erro ao devolver a O.S." });
+  }
+});
+
+// DELETE /ordens-servico/:id/devolver — desiste da devolução.
+router.delete("/:id/devolver", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  try {
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET correcao_pedida_em = NULL, correcao_motivo = NULL, correcao_pedida_por = NULL
+        WHERE id = $1 RETURNING id`,
+      [id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "O.S. não encontrada" });
+    return res.json({ id, correcao_pedida_em: null });
+  } catch (err) {
+    console.error("[ordens-servico] DELETE /:id/devolver:", err);
+    return res.status(500).json({ error: "Erro ao cancelar a devolução" });
+  }
+});
+
+// PUT /ordens-servico/:id/correcao — o técnico manda a descrição corrigida.
+// Body: { observacoes }
+//
+// ⚠️ TÉCNICO SÓ COM DEVOLUÇÃO ABERTA, como no PUT /:id/assinatura. Sem isto
+// ele reescreveria, depois do serviço, a descrição de qualquer O.S. dele.
+router.put("/:id/correcao", authRequired, osDonoOuAdmin(), async (req, res) => {
+  const id = Number(req.params.id);
+  if (req.user.role === "operador") {
+    return res.status(403).json({ error: "O operador só lê a O.S." });
+  }
+  const obs = String(req.body?.observacoes || "").trim();
+  if (obs.length < OBS_MIN) {
+    return res.status(400).json({ error: `Descreva o que foi feito no serviço (pelo menos ${OBS_MIN} caracteres).` });
+  }
+  if (obs.length > 5000) {
+    return res.status(400).json({ error: "Descrição muito longa (máx. 5000)." });
+  }
+  try {
+    const atual = await pool.query(
+      "SELECT finalizada_em, correcao_pedida_em FROM ordens_servico WHERE id = $1",
+      [id]
+    );
+    if (!atual.rows.length) return res.status(404).json({ error: "O.S. não encontrada" });
+    const { finalizada_em, correcao_pedida_em } = atual.rows[0];
+    if (!finalizada_em) {
+      return res.status(400).json({ error: "A O.S. ainda está em preenchimento — corrija no próprio formulário." });
+    }
+    if (!correcao_pedida_em) {
+      return res.status(403).json({ error: "O escritório não devolveu esta O.S. para correção." });
+    }
+    const r = await pool.query(
+      `UPDATE ordens_servico
+          SET observacoes        = $1,
+              correcao_pedida_em = NULL,
+              correcao_feita_em  = NOW()
+        WHERE id = $2
+        RETURNING id, observacoes, correcao_feita_em`,
+      [obs, id]
+    );
+    // O PDF em disco tem a descrição antiga; o próximo download/e-mail regenera.
+    await invalidarPdfOS(id);
+    console.log(`[ordens-servico] OS#${id}: correção enviada por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[ordens-servico] PUT /:id/correcao:", err);
+    return res.status(500).json({ error: "Erro ao gravar a correção" });
   }
 });
 
@@ -875,6 +995,16 @@ router.post("/:id/finalizar", authRequired, osDonoOuAdmin({ forWrite: true }), a
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Resultado do serviço é obrigatório (resolvido / paliativo / agravado)" });
     }
+    // ⚠️ O QUE FOI FEITO É OBRIGATÓRIO (30/11/2026, pedido do Pedro). Antes a
+    // O.S. fechava só com o tipo marcado e "resolvido", sem uma linha sobre o
+    // serviço. Mínimo de 10 caracteres para "ok" e "feito" não passarem.
+    // O APK antigo não mostra o campo como obrigatório: o técnico só vê esta
+    // mensagem ao finalizar, preenche Observações e finaliza de novo (a
+    // assinatura já está salva na O.S.).
+    if (String(os.observacoes || "").trim().length < OBS_MIN) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: `Descreva o que foi feito no serviço (campo Observações, pelo menos ${OBS_MIN} caracteres).` });
+    }
     if (!os.assinatura_b64 || !os.recebido_nome) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "Assinatura e nome de quem recebeu são obrigatórios" });
@@ -1123,7 +1253,7 @@ router.get("/:id/pdf", authRequired, osDonoOuAdmin(), async (req, res) => {
 // que o outro não tem.
 const _SQL_OS_PARA_EMAIL = `
   SELECT os.id, os.numero, os.finalizada_em, os.chegada_em, os.condominio_id,
-         os.assinatura_b64, os.assinatura_refazer_em,
+         os.assinatura_b64, os.assinatura_refazer_em, os.correcao_pedida_em,
          COALESCE(NULLIF(c.nome_fantasia, ''), c.nome) AS condominio_nome,
          c.email AS condominio_email,
          t.nome AS tecnico_nome
@@ -1135,6 +1265,10 @@ const _SQL_OS_PARA_EMAIL = `
 // ⚠️ É a assinatura que faz o papel valer como comprovante; mandar o PDF com o
 // quadro vazio é entregar o defeito ao cliente — e com e-mail não há volta.
 function _assinaturaImpedeEnvio(os) {
+  // Devolvida ao técnico (115): ainda não é o documento que vai ao cliente.
+  if (os.correcao_pedida_em) {
+    return "Devolvida ao técnico para corrigir e a correção ainda não chegou — envie depois que ele corrigir.";
+  }
   if (os.assinatura_refazer_em) {
     return "Nova assinatura pedida ao técnico e ainda não colhida — envie depois que ela chegar.";
   }

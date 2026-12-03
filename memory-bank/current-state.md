@@ -91,6 +91,28 @@ Conversa amarrada ao número da empresa; token por número cifrado
 `/whatsapp/contas` (admin master); ronda `whatsapp-sync.job.js`; Graph v27.0.
 Falta a tela do cadastro incorporado no admin. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
+### ⚠️ Menu fixo no cliente e no operador (01/12/2026, sem migration, só front)
+
+A barra do topo deixou de mudar a cada clique: mesmos itens, mesma ordem e a
+tela atual sublinhada (`aria-current`) no painel e nos orçamentos do cliente
+(que ganharam nome e Sair) e nas quatro telas do operador (Turno · Aprovados ·
+Preventivas · Agenda · Ajuda + "Novo chamado" fixo, que fora do Turno abre o
+formulário via `?novo=1`). Celular do operador agora em duas linhas até 520px.
+Ver [painel-cliente.md](../docs/modulos/painel-cliente.md#menu-fixo-a-mesma-barra-no-painel-e-nos-orçamentos-01122026)
+e [painel-operador.md](../docs/modulos/painel-operador.md#menu-fixo-nas-quatro-telas-01122026).
+
+### ⚠️ "Atualizar catálogo" na busca de peça (01/12/2026, sem migration)
+
+A lista de sugestões do orçamento tem "Não achou? … Atualizar catálogo" no
+fim (a cópia do Omie só se renova sozinha em 24 h) e passou a caber na janela.
+Ver [pecas-no-orcamento.md](../docs/modulos/pecas-no-orcamento.md#peça-cadastrada-hoje-no-omie-atualizar-catálogo-na-busca-01122026).
+
+### ⚠️ Hora da nota = hora do Omie (01/12/2026, sem migration)
+
+`nota_emitida_em` passa a ser a emissão no Omie (NFS-e `dDtFat`/`cHrFat`,
+DANFE `dEmi`/`hEmi`), não a hora do Atualizar; produção corrigida (a DANFE 808
+mostrava 20 h de atraso). Ver
+[nota-fiscal.md](../docs/modulos/nota-fiscal.md#depois-do-faturamento).
 
 ### ⚠️ Webhook do WhatsApp assinado (24/11/2026, no ar em cbb0b8b; `WHATSAPP_APP_SECRET` no serviço web — teste da Meta 200, POST sem/falsa assinatura 403)
 
@@ -126,6 +148,57 @@ Gráfico do Monitoramento voltou a desenhar (`series`); a situação no admin e
 no cliente é o pior entre número e alerta aberto, e o extravasamento aparece.
 Faixas em `LIMIARES_NIVEL` (`src/config.js`). Ver
 [telemetria.md](../docs/modulos/telemetria.md#faixas-e-situação-na-tela-24112026).
+
+### 🟢 Agenda: concluir, "só esta" e a agenda do turno (27/11/2026, migration 111)
+
+No ar desde 27/11 (`a7e2fbe`); 111 ✅ em produção. Todo item da agenda tem círculo de feito (a O.S.
+fechada no dia marca a visita sozinha); o que passou sem ser feito é atrasado
+(reunião não); clicar abre um cartão; mexer em série pergunta "só esta / esta e
+as próximas / todas" (exceções em `compromisso_ocorrencias`). O **operador**
+tem a agenda em `/operador/painel/agenda`, só com visitas de chamado e
+retornos de O.S. (a rota `/agenda` filtra). Ver
+[agenda.md](../docs/modulos/agenda.md#concluir-e-mexer-numa-vez-só-27112026-migration-111).
+
+### 🟡 Preventivas: mês futuro sem a devolução do mês corrente (30/11/2026)
+
+Olhando dezembro, a preventiva devolvida em novembro aparecia como "Devolvida".
+O chamado aberto e a devolução agora só entram quando o mês olhado é o corrente
+ou um passado, na tela do operador e na lista do admin. Sem migration; falta
+push. Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#a-devolução-no-selo-e-na-linha).
+
+### 🟢 Orçamentos solicitados na tela do operador (30/11/2026, migration 116)
+
+Aba **Solicitados** em `/operador/painel/orcamentos`: o operador pede orçamento
+ao escritório (rascunho `origem = 'operador'`) e responde os pedidos de técnico
+que o admin mandou para aprofundar (resposta à parte do texto do técnico). No
+admin, "Mandar ao operador para aprofundar" no painel do pedido. Número na barra
+do Turno. 116 ✅ teste e produção (30/11/2026). Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
+
+### 🟡 App do técnico: sessão de 1 ano e repetição da 1ª falha de rede (30/11/2026)
+
+Token de técnico vale 365 dias (servidor, já vale para o APK instalado); o
+`authRequired` derruba técnico apagado em até 1 min. O "Failed to fetch" da
+primeira requisição (aba Mês, login) ganhou uma segunda tentativa no `api()`
+do app (só GET e login) — no **APK 1.3**, gerado 30/11, falta instalar — e `keepAliveTimeout` de 75 s no
+`server.js`. Ver
+[app-mobile.md](../docs/modulos/app-mobile.md#failed-to-fetch-na-primeira-vez-e-o-login-de-7-dias-30112026).
+
+### 🟢 Devolver a O.S. ao técnico para corrigir (30/11/2026, migration 115)
+
+Na ficha da O.S. finalizada, "Devolver ao técnico para corrigir" com motivo; o
+chamado volta para Hoje no app com "Corrigir a O.S." e ele reescreve só as
+observações. Envio ao cliente travado enquanto aberta. No ar 30/11; 115 ✅ em
+produção; app só com APK novo (ou `/app/` na web). Ver
+[ordens-servico.md](../docs/modulos/ordens-servico.md#devolver-ao-técnico-para-corrigir-migration-115).
+
+### 🟢 O operador não fica no admin (30/11/2026)
+
+Operador que abre `/admin/painel` (favorito antigo, ícone velho, link do e-mail
+de orçamento) volta para o Turno, ou para Aprovados com `?orcamento=`. O desvio
+está em `public/painel-escolha.js`. Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#o-operador-não-fica-no-admin-30112026).
 
 ### ⚠️ Agenda: editar e apagar pelo quadro (23/11/2026)
 
@@ -175,8 +248,11 @@ Ver [`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md).
 **Redesenho estrutural, etapa 1 (19/11/2026, mesma branch):** o menu lateral
 é um elemento novo (`admin-nav.js`, 11 itens + menu do usuário, recolhe pelo
 ícone do topo, gaveta no celular), a busca é o Ctrl+K (`admin-busca.js`) e o
-Início virou **Hoje** (fila única do que pede ação, em campo agora, agenda de
-hoje). O aside antigo continua escondido e é a fonte de perfil e badges.
+Início virou **Hoje** (fila única do que pede ação, equipe do dia, o que
+aconteceu nos últimos 7 dias). Desde 27/11 a fila tem uma linha por problema
+(a água por prédio, com o chamado [AUTO] dentro), os grupos são Agora · Para
+resolver · Parado há mais de 30 dias · Nos próximos dias, e a tela só é
+redesenhada quando o conteúdo muda. O aside antigo continua escondido e é a fonte de perfil e badges.
 **Limpeza (20/11):** os layouts antigos que as seis telas do molde guardavam
 escondidos no HTML saíram (Condomínios, O.S., Orçamentos, Preventivas,
 Equipamentos, Colaboradores), com as funções e o CSS que só serviam a eles; as
@@ -189,8 +265,24 @@ Condomínios e na página do prédio. Plano das outras fases em
 [`../docs/modulos/omie-integracao.md`](../docs/modulos/omie-integracao.md).
 **Omie, fase 2 (20/11):** o painel do faturamento do mês é o lote
 (`admin-faturamento-lote.js`): o sistema prepara, o Pedro confere e confirma,
-e só então o Omie fatura (`FaturarContrato`). Nenhuma nota real emitida ainda;
-migration 097.
+e só então o Omie fatura (`FaturarContrato`); migration 097. **Primeiro lote
+real em 02/12/2026:** 78 contratos, R$ 58.175,16, todos faturados; a nota volta
+ao item pelo contrato e mês (a OS devolvida pelo `FaturarContrato` não é a da
+nota — corrigido no mesmo dia). O número da nota também passou a ser
+atualizado na cópia (vinha vazio da prefeitura e não mudava mais; 68 itens
+presos em "aguardando a prefeitura").
+**Aprovado "cobrado pelo Omie" (02/12, migration 117 em prod):** o aprovado
+cobrado à mão no Omie sai da fila de sem nota ("Já cobrado" no Financeiro,
+desfazer na ficha). Os 48 de antes de 24/11 marcados em lote. Ver
+[nota-fiscal.md](../docs/modulos/nota-fiscal.md).
+**Contrato ligado à preventiva (27/11, ✅ no ar):** cada contrato do Omie
+sabe qual preventiva paga (automático pelo prédio ou escolha em Contratos,
+migration 109). O lote avisa nota em dobro, contrato sem preventiva, prédio com
+duas preventivas sem escolha e contrato sem prédio, sem tirar ninguém do lote;
+lista as preventivas sem contrato e baixa a lista do mês em CSV (no lugar da
+planilha "NF PREV"). A preventiva tem o que a visita cobre (12 sistemas,
+migration 110), no admin, no operador e no roteiro do app. 109 e 110 em
+produção. Ver [omie-integracao.md](../docs/modulos/omie-integracao.md).
 **Omie, fase 3 — cobrança (23/11):** Financeiro → "Em atraso" (só o admin,
 `admin-cobranca.js`): os títulos vencidos **das notas que o sistema emitiu**
 (orçamento por OS/pedido, contrato pelo lote), copiados de hora em hora com a
@@ -204,12 +296,21 @@ vencimento e tipo do texto), conferido e lançado no contas a pagar do Omie
 com o PDF anexado (`guias.service.js`, travas contra conta em dobro,
 `OMIE_EMISSAO=1`). Migration 100 (✅ produção, 23/11/2026). Ver
 [`../docs/modulos/guias-tributos.md`](../docs/modulos/guias-tributos.md).
+**Limpeza de reservatório com robô (26/11, no ar):** o orçamento de
+limpeza de reservatório (sozinho ou com dedetização) ganhou "Método da
+limpeza" — Manual ou Robô aspirador — e o PDF sai com as cláusulas de cada
+um. Migration 108 (✅ produção, 26/11/2026).
 **Guias para qualquer conta a pagar (24/11, commitado, sem push):** boleto de
 fornecedor, água, luz e telefone entram na mesma tela. O destino no Omie sai de
 quem cobra (`emissor_chave`: CNPJ do beneficiário, empresa Febraban ou
 agência/conta do boleto). O fornecedor vem da cópia do Omie, a categoria é
 sugerida pelo histórico dele, e "usar sempre" grava em `guias_emissores`.
 Migration 107 (✅ teste e produção, 24/11/2026).
+**Pagamento da guia (30/11):** a guia lançada ganha "Registrar pagamento"
+(data, valor pago, conta): o sistema dá a baixa no Omie (`LancarPagamento`),
+com a diferença como juros ou desconto, e "Desfazer" cancela a baixa. Já paga
+no Omie, só marca. Filtro "Falta pagar". Migration 114. Ver
+[o pagamento](../docs/modulos/guias-tributos.md#o-pagamento-30112026).
 **E-mail da nota e avisos de cobrança (23/11):** a nota emitida pelo sistema
 passa a levar o bloco de e-mail do Omie (os destinatários da nota mais recente
 do cliente lá, conferidos no modal); Financeiro → "Avisos" monta a fila do
@@ -226,7 +327,8 @@ No ar em 24/11; falta ver na primeira NFS-e real. Ver
 pelo job `orcamento-vencimento` (`orcamentos.arquivado_em`; o status continua
 `enviado`), vai para a visão "Arquivados" e volta com validade nova; lembrete
 "podemos seguir?" por e-mail `orcamento.lembrete_dias` (5) antes, para
-`enviado_para` (`ORCAMENTO_LEMBRETE_EMAIL=1`); o arquivado é apagado depois de
+`enviado_para` (`ORCAMENTO_LEMBRETE_EMAIL=1`), com o PDF do orçamento
+anexado desde 27/11 (sem anexo se o PDF falhar; no ar em ae79d81); o arquivado é apagado depois de
 `orcamento.apagar_dias` (90 dias; 0 = não apaga) com cópia na lixeira. Migration 103
 (✅ produção, 23/11/2026; os 111 vencidos já arquivados). Ver [`../docs/modulos/orcamentos-vencimento.md`](../docs/modulos/orcamentos-vencimento.md).
 **Etapa 2:** Monitoramento é uma tela só (`admin-monitoramento.js`):
@@ -234,7 +336,11 @@ Telemetria + Mapa + Alertas de telemetria, lista ou mapa e o reservatório ao
 lado; as telas antigas seguem alcançáveis por link.
 **Etapa 3:** Atendimento é uma caixa de entrada (`admin-atendimento.js`): fila
 de chamados e conversas, e o painel do chamado / chat do WhatsApp de sempre,
-movidos para a tela nova.
+movidos para a tela nova. Desde 27/11 o chamado no palco tem desenho próprio
+(`gbAtChDetalhe`, chamado por `renderChDetalhe` quando o bloco está no palco),
+com as mesmas ações e ids; a fila ficou mais calma (chips no "Mais", só o P1
+vermelho) e o histórico mostra nomes, não `#id`. A conversa do WhatsApp no
+palco segue o mesmo desenho (`gbAtWaCabecalho`, `gbAtWaInfo`).
 **Etapa 6 (20/11):** o molde de lista da maquete existe no código
 (`admin-lista.js`, `GBLista.criar`) e a lista de **O.S.** já está nele
 (`admin-os-lista.js`): chips, busca, Exportar, lote, ordem, paginação e a O.S.
@@ -260,6 +366,29 @@ QR lida no painel ao lado; o que se faz com a bomba segue na ficha).
 **Configurações** com o menu à esquerda. Todas as telas do redesenho estão no
 código; falta Relatórios (dashboard, a definir) e o teste com o operador.
 Ver [`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md).
+
+**Padronização do voltar (26/11/2026):** chamado, O.S., orçamento, nota,
+contrato e condomínio voltam pelo mesmo componente (`.pg-voltar`, primeira
+linha da página, diz para onde leva: "← Hoje", "← Ed. Bosque Verde"). A
+origem fica no `history.state` (`{ pgDe }`). As páginas de chamado e contrato
+voltaram a ter caixa: o CSS delas tinha saído por engano na limpeza de 20/11.
+Na mesma data: páginas de registro em duas larguras centradas (1180 e 1320),
+número sem quebra nas listas, um amarelo só no chamado, "Cancelar" no lugar
+do "Voltar" que cancelava (admin e operador) e a mesma caixa para página que
+não abre (`_pgVazioHtml`).
+
+**Orçamento e nota com estrutura nova (26/11/2026, maquete aprovada):** o
+orçamento tem uma linha por item (abre ao clicar), Enter adiciona, cliente
+numa linha no cabeçalho, a ação da vez no topo em vez do seletor de
+situação, e **salva sozinho** (sem botão Salvar). A nota mostra a própria
+nota na coluna principal, com o que falta marcado, e "Para emitir" no
+trilho. Ver a seção "Orçamento e nota: a estrutura nova" em
+[`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md).
+**Hierarquia (27/11):** a página do orçamento ganhou três níveis de leitura
+(cliente, itens e total na frente; histórico e linha do tempo recuados), e a
+falta de e-mail para enviar sobe para baixo do total, em âmbar.
+Ver a seção "O voltar das páginas de registro" em
+[`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md).
 
 O admin ganhou endereço por tela (`#/secao`, `#/condominios/ID/aba`) e uma
 **ficha do condomínio** que junta chamados, O.S., orçamentos, notas, contrato,
@@ -1613,3 +1742,80 @@ Commit `8f212a8` publicado, páginas de privacidade/exclusão HTTP 200 e links s
 janela de 7 dias para no fim do mês. Sem migration. Em produção, o roteiro do
 José Glebson cai de 22 para 3 prédios (os de novembro com chamado aberto).
 [Detalhe](../docs/modulos/app-mobile.md#o-roteiro-não-mostra-o-mês-que-vem-24112026).
+
+### App: O.S. sem perda de campo e com conferência da assinatura (26/11/2026)
+
+Corrente aceita vírgula (antes ia vazia); auto-save com um PATCH por vez e
+sem vazar pendente entre O.S.; `touchcancel` fecha o traço; antes de finalizar
+aparece a assinatura salva com "Está boa, finalizar" / "Assinar de novo". Só
+no APK novo. [Detalhe](../docs/modulos/app-mobile.md#preenchi-certo-e-gravou-só-uma-parte-26112026).
+
+### App do técnico com estrutura nova, versão 1.1 (26/11/2026)
+
+Abas Hoje · Mês · Histórico · Conta; chamado pelo problema com contato e última
+visita; O.S. em quatro etapas. Campos novos nas rotas do técnico, sem
+migration. Só no APK 1.1. [Detalhe](../docs/modulos/app-mobile.md#a-estrutura-nova-do-app-26112026).
+
+### Financeiro pelo caminho do dinheiro (30/11/2026)
+
+Visão geral · Faturar · Notas · A receber · A pagar, com o mês. O lote dos
+contratos virou página (Faturar), a lista de notas passou a ter as de
+contrato, e o A receber junta atrasados, a vencer e avisos. Sem migration;
+rota nova `GET /admin/financeiro/resumo`. No ar desde 30/11 (`f3aef97`).
+[Detalhe](../docs/modulos/redesenho-admin.md#financeiro-pelo-caminho-do-dinheiro-30112026).
+
+### Lote: ocultar e encerrar no Omie (30/11/2026)
+
+"Ocultar" tira o contrato do lote só no sistema; "Encerrar no Omie" muda a
+situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
+112. [Detalhe](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
+
+### Nota sem orçamento (30/11/2026)
+
+"Nova nota" no Financeiro: registro `orcamentos` com origem `nota` (NT-…), o
+editor de itens e a página da nota de sempre, tudo no Financeiro. O cliente
+não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+**Desde 02/12/2026 em uma página:** "Nova nota" abre a nota em branco (prédio
+e itens ali, nada gravado até salvar); o rascunho mora em Notas → Rascunhos e
+não conta como aprovado sem nota. [Detalhe](../docs/modulos/nota-fiscal.md#em-uma-página-02122026).
+
+### Itens editados só na nota (30/11/2026)
+
+"Editar na nota" no papel da nota: descrição, serviços, quantidade e unitário
+mudam na nota sem tocar o orçamento (`nota_rascunho.itens_editados`). O total
+da nota vira a soma editada; se o orçamento mudar, a edição deixa de valer e a
+página avisa. Sem migration. Nenhuma nota real emitida com edição ainda.
+
+### E-mail do cliente novo do Omie (30/11/2026)
+
+A página da nota procura o cliente no Omie pelo CNPJ quando o prédio ainda não
+tem o código, grava o código e traz os e-mails (antes só na emissão, e a
+primeira nota de cliente novo saía "sem e-mail"). Caso LK2.
+[Detalhe](../docs/modulos/nota-fiscal.md#cliente-no-omie).
+[Detalhe](../docs/modulos/nota-fiscal.md#itens-editados-só-na-nota-30112026).
+
+### O.S.: o que foi feito é obrigatório (30/11/2026)
+
+Finalizar exige Observações com pelo menos 10 caracteres (servidor e app). No
+servidor vale para todos já; no app, a seção marcada como obrigatória só chega
+com APK novo. [Detalhe](../docs/modulos/ordens-servico.md#o-que-foi-feito-é-obrigatório-30112026).
+
+### Condomínio de demonstração (02/12/2026)
+
+`scripts/demo-reuniao.js --prod` cria um prédio de mentira que o próprio
+servidor alimenta (config `demo.condominio_id`), sem alerta, chamado nem
+preventiva; `--apagar` remove. Desde a tarde de 02/12, o admin esvazia um
+reservatório ao vivo (admin novo: Configurações → Operação → Demonstração), o
+que abre alerta e chamado sem e-mail, e o prédio tem 3 orçamentos `DEMO-…`.
+No fim do dia o fluxo foi revisto do clique ao painel da síndica: título
+`[AUTO]` traduzido, "Abrimos um chamado e a equipe já foi avisada", a frase do
+baixo sem "a bomba costuma repor sozinha" (recusada pelo Pedro), Cisterna em
+64–76%. [Detalhe](../docs/modulos/condominio-demonstracao.md).
+
+### Painel do cliente: instrumento grande (02/12/2026)
+
+A prova virou **um** reservatório (o pior) grande, com número enorme, frase de
+ritmo da última hora e, quando a conta é confiável, "dura cerca de X" ou
+"cheia em cerca de X" (`src/services/ritmo.service.js`, campo `ritmo` em
+`GET /cliente/status`). Os outros saem em texto numa faixa no pé da placa.
+[Detalhe](../docs/modulos/painel-cliente.md#a-prova-é-um-reservatório-os-outros-são-texto-02122026).

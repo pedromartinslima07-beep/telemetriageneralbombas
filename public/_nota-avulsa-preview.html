@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="pt-br" data-painel="novo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GENERAL • Nova nota (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/admin.css?v=431">
+<script src="/static/lucide.min.js"></script>
+<script src="/static/_nota-avulsa-preview.js" defer></script>
+<!-- MAQUETE ESTATICA (02/12/2026), sem sessao e sem API: dados de exemplo.
+     Proposta: a nota sem orcamento vira UMA pagina, a propria pagina da nota,
+     aberta em branco pelo "Nova nota". Nada e gravado ate Salvar rascunho ou
+     Emitir; o rascunho mora na aba Notas, nao na fila de aprovados sem nota.
+     Usa a casca e as classes reais (gb-sb, nfp-, pp-, ls-) do admin.css; o
+     que e novo fica aqui, prefixo mq-. Aberta em /dev/_nota-avulsa-preview.html. -->
+<style>
+  /* a barra da maquete (nao faz parte da proposta) */
+  .mq-barra { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 12px; background: #030a26; box-shadow: 0 10px 30px rgba(3,10,38,.35); font-family: var(--fonte, system-ui); }
+  .mq-barra span { color: #8ea0d4; font-size: 12px; padding: 0 8px 0 6px; }
+  .mq-barra button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #dfe6fb; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mq-barra button:hover { background: rgba(255,255,255,.08); }
+  .mq-barra button.is-on { background: var(--amarelo, #fbb329); color: #030a26; }
+  .mq-tela[hidden] { display: none !important; }
+
+  /* PARA QUEM: o prédio escolhido na própria nota */
+  .mq-para { position: relative; margin: 4px 0 2px; }
+  .mq-para-campo { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border: 1.5px solid var(--mar-600, #1a3a9e); border-radius: 10px; background: #fff; box-shadow: 0 0 0 4px rgba(26,58,158,.08); }
+  .mq-para-campo svg { width: 18px; height: 18px; color: var(--mar-600, #1a3a9e); flex: none; }
+  .mq-para-campo input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 15px; color: var(--tinta); background: none; }
+  .mq-para-lista { list-style: none; margin: 6px 0 0; padding: 6px; border: 1px solid rgba(6,16,51,.12); border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(6,16,51,.12); }
+  .mq-para-lista li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+  .mq-para-lista li:hover, .mq-para-lista li.is-sel { background: #eef2fa; }
+  .mq-para-lista b { font-size: 14px; }
+  .mq-para-lista small { grid-column: 1; color: var(--muted); font-size: 12.5px; }
+  .mq-para-lista em { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-style: normal; font-size: 12px; color: var(--muted); }
+  .mq-para-lista em.is-falta { color: var(--risco-t, #8a1010); }
+  .mq-trocar { margin-left: auto; }
+
+  /* ITENS: a tabela da nota, sempre editável enquanto é rascunho */
+  .mq-tipo { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
+  .mq-tipo.is-peca { background: #e8eefc; color: #1a3a9e; }
+  .mq-tipo.is-serv { background: #f1ecdf; color: #6b4e08; }
+  .mq-tab input.input { height: 32px; font-size: 13px; }
+  .mq-tab td.n input.input { width: 92px; text-align: right; }
+  .mq-tab .mq-x { width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+  .mq-tab .mq-x:hover { background: #f8e1e1; color: var(--risco-t, #8a1010); }
+  .mq-tab .mq-x svg { width: 15px; height: 15px; }
+  .mq-novo td { background: #fafbfd; }
+  .mq-seg { display: inline-flex; border: 1px solid rgba(6,16,51,.16); border-radius: 8px; overflow: hidden; }
+  .mq-seg button { height: 30px; padding: 0 10px; border: 0; background: #fff; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--tinta-2); cursor: pointer; }
+  .mq-seg button + button { border-left: 1px solid rgba(6,16,51,.12); }
+  .mq-seg button.is-on { background: var(--mar-700, #10257a); color: #fff; }
+  .mq-busca-item { display: flex; align-items: center; gap: 8px; }
+  .mq-busca-item svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+  .mq-vazio-itens { padding: 22px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
+
+  /* COMO SAI: a regra NFS-e x DANFE dita na hora, não escondida */
+  .mq-como { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f4f7fd; font-size: 13px; color: var(--tinta-2); line-height: 1.45; }
+  .mq-como svg { width: 17px; height: 17px; flex: none; margin-top: 1px; color: var(--mar-600, #1a3a9e); }
+  .mq-como b { color: var(--tinta); }
+
+  .mq-salvo { font-size: 12.5px; color: var(--muted); margin-right: 4px; }
+  .mq-acoes-sec { display: inline-flex; gap: 8px; }
+
+  /* NOTAS: o rascunho na lista */
+  .mq-rasc-lado .ls-sec + .ls-sec { margin-top: 14px; }
+</style>
+</head>
+<body class="role-admin">
+<div class="layout">
+  <aside class="gb-sb" id="gbSb" aria-label="Menu principal">
+    <div class="gb-sb-topo">
+      <a class="gb-sb-marca" href="#" aria-label="General · Hoje">
+        <img class="gb-sb-logo-full" src="/static/logo-topo.png" alt="GENERAL">
+        <img class="gb-sb-logo-mini" src="/static/logo-menu.png" alt="">
+      </a>
+    </div>
+    <nav class="gb-sb-nav" aria-label="Telas">
+      <button class="gb-sb-item" type="button"><i data-lucide="sun"></i><span class="gb-sb-txt">Hoje</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="activity"></i><span class="gb-sb-txt">Monitoramento</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="inbox"></i><span class="gb-sb-txt">Atendimento</span><b class="gb-sb-n is-alarme">8</b></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="calendar-days"></i><span class="gb-sb-txt">Agenda</span></button>
+      <div class="gb-sb-grupo"><span class="gb-sb-txt">Documentos</span></div>
+      <button class="gb-sb-item" type="button"><i data-lucide="clipboard-check"></i><span class="gb-sb-txt">Ordens de serviço</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="file-text"></i><span class="gb-sb-txt">Orçamentos</span></button>
+      <button class="gb-sb-item is-on" type="button" aria-current="page"><i data-lucide="landmark"></i><span class="gb-sb-txt">Financeiro</span></button>
+      <div class="gb-sb-grupo"><span class="gb-sb-txt">Carteira</span></div>
+      <button class="gb-sb-item" type="button"><i data-lucide="building-2"></i><span class="gb-sb-txt">Condomínios</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="file-signature"></i><span class="gb-sb-txt">Contratos</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="repeat"></i><span class="gb-sb-txt">Preventivas</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="package"></i><span class="gb-sb-txt">Equipamentos</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="chart-column"></i><span class="gb-sb-txt">Relatórios</span></button>
+    </nav>
+    <div class="gb-sb-pe">
+      <button class="gb-sb-user" type="button"><span class="gb-sb-av">PE</span><span class="gb-sb-user-txt gb-sb-txt"><b>Pedro</b><small>Admin</small></span><i data-lucide="chevrons-up-down"></i></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="content-header">
+      <button class="topbar-toggle" aria-label="Recolher menu"><i data-lucide="panel-left-close"></i></button>
+      <h1 class="topbar-title" id="mqTitulo">Nova nota</h1>
+      <button type="button" class="gb-topo-busca"><i data-lucide="search"></i><span>Buscar condomínio, chamado, O.S…</span><kbd>Ctrl K</kbd></button>
+      <div class="topbar-actions"><span class="statusMsg">Maquete · 02/12/2026</span></div>
+    </div>
+
+    <div class="content">
+
+<!-- ═════════════ 1. NOVA NOTA, EM BRANCO ═════════════ -->
+<div class="section is-active mq-tela" data-tela="branco">
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">Nova nota <span class="nfp-selo is-rasc">Não salva</span></h1>
+          <p class="nfp-sub">Sem orçamento · escolha o prédio e lance os itens. Nada fica gravado até você salvar ou emitir.</p>
+        </div>
+        <div class="nfp-acoes">
+          <span class="mq-acoes-sec">
+            <button class="btn" type="button">Descartar</button>
+            <button class="btn" type="button" disabled title="Escolha o prédio primeiro">Salvar rascunho</button>
+          </span>
+          <button type="button" class="nfp-falta">Faltam 2 coisas</button>
+          <button class="btn btnAccent" type="button" disabled>Emitir nota</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4" aria-label="Situação da nota">
+        <li class="is-atual"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">em preenchimento</span></li>
+        <li><span class="os-tempo-rot">Impostos conferidos</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Autorizada</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>NFS-e ou DANFE</b><small>decide sozinho pelos itens</small><small>Número na emissão</small></div>
+          </div>
+
+          <h4 class="pp-h">Para quem</h4>
+          <div class="mq-para">
+            <label class="mq-para-campo"><i data-lucide="building-2"></i><input type="text" value="bem mo" aria-label="Prédio da nota" autofocus></label>
+            <ul class="mq-para-lista" role="listbox">
+              <li class="is-sel"><b>Bem Moema</b><small>Rua Gaivota, 1140 · Moema · CNPJ 41.556.020/0001-61</small><em>cliente no Omie</em></li>
+              <li><b>Bem Moema · Setor Comercial</b><small>mesmo endereço · CNPJ 41.556.020/0002-42</small><em>cliente no Omie</em></li>
+              <li><b>Bem Moema · Setor Studios</b><small>mesmo endereço</small><em class="is-falta">sem CNPJ no cadastro</em></li>
+            </ul>
+          </div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:92px">Tipo</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr><td colspan="6" class="mq-vazio-itens">Nenhum item ainda. Lance uma peça do catálogo do Omie ou descreva o serviço na linha abaixo.</td></tr>
+                <tr class="mq-novo">
+                  <td><span class="mq-seg"><button type="button" class="is-on">Serviço</button><button type="button">Peça</button></span></td>
+                  <td><label class="mq-busca-item"><i data-lucide="pencil-line"></i><input class="input" type="text" placeholder="Descreva o serviço (vai na nota como está escrito)"></label></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" placeholder="0,00"></td>
+                  <td class="n"><b>—</b></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Serviços</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c"><span>Peças</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c"><span>Impostos</span><b class="nfp-num">a conferir</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 0,00</b></div>
+          </div>
+
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="3" placeholder="Opcional. Ex.: referente à troca do selo mecânico da bomba 2, em 28/11."></textarea>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-falta"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Escolher o prédio</span></li>
+            <li class="is-falta"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Lançar ao menos um item</span></li>
+            <li class="is-espera"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"><circle cx="12" cy="12" r="10"/></svg><span>Impostos: simulam sozinhos quando o resto estiver certo</span></li>
+          </ul>
+          <p class="nfp-nota">Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Cobrança</h3>
+          <label class="nfp-campo"><span>Condição</span><select class="select"><option>À vista</option><option>2x no boleto</option><option>3x no boleto</option></select></label>
+          <label class="nfp-campo"><span>Banco do boleto</span><select class="select"><option>Sicredi</option><option>Bradesco</option></select></label>
+          <label class="nfp-chk"><input type="checkbox" checked> gerar o boleto junto com a nota</label>
+          <ul class="nfp-parc"><li><span>Vencimento</span> <input class="input" type="date" value="2026-12-07"> <b>R$ 0,00</b></li></ul>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Envio</h3>
+          <label class="nfp-campo"><span>O Omie manda a nota e o boleto para</span><textarea class="input" rows="2" placeholder="Vem do prédio quando você escolher"></textarea></label>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 2. SÓ SERVIÇO → NFS-e ═════════════ -->
+<div class="section is-active mq-tela" data-tela="servico" hidden>
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">NFS-e · nota de serviço <span class="nfp-selo is-rasc">Rascunho</span></h1>
+          <p class="nfp-sub">Sem orçamento · Bem Moema · salvo às 11:42 por Pedro</p>
+        </div>
+        <div class="nfp-acoes">
+          <span class="mq-acoes-sec">
+            <button class="btn" type="button">Descartar</button>
+            <button class="btn" type="button">Salvar rascunho</button>
+          </span>
+          <button class="btn btnAccent" type="button">Emitir NFS-e</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4">
+        <li class="is-feito"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">salvo às 11:42</span></li>
+        <li class="is-atual"><span class="os-tempo-rot">Pronta para emitir</span><span class="os-tempo-em">tudo certo</span></li>
+        <li><span class="os-tempo-rot">Autorizada pela prefeitura</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>NFS-e</b><small>Nota fiscal de serviço · São Paulo</small><small>Número na emissão</small></div>
+          </div>
+          <h4 class="pp-h">Tomador<span class="nfp-lks"><button type="button" class="nfp-lk mq-trocar">trocar o prédio</button><a class="nfp-lk" href="#">abrir o cadastro</a></span></h4>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Razão social</span><b>Condomínio Bem Moema</b></div>
+            <div class="pp-c"><span>CNPJ</span><b class="nfp-num">41.556.020/0001-61</b></div>
+            <div class="pp-c"><span>No Omie</span><b>cliente desde 2024</b></div>
+          </div>
+          <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>Rua Gaivota, 1140 · Moema · São Paulo/SP</b></div></div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:92px">Tipo</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="mq-tipo is-serv">SERVIÇO</span></td>
+                  <td><input class="input" type="text" value="Troca do selo mecânico da bomba de recalque 2"></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" value="450,00"></td>
+                  <td class="n"><b>R$ 450,00</b></td>
+                  <td><button class="mq-x" type="button" aria-label="Tirar item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr>
+                  <td><span class="mq-tipo is-serv">SERVIÇO</span></td>
+                  <td><input class="input" type="text" value="Visita técnica fora do contrato"></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" value="180,00"></td>
+                  <td class="n"><b>R$ 180,00</b></td>
+                  <td><button class="mq-x" type="button" aria-label="Tirar item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr class="mq-novo">
+                  <td><span class="mq-seg"><button type="button" class="is-on">Serviço</button><button type="button">Peça</button></span></td>
+                  <td><label class="mq-busca-item"><i data-lucide="pencil-line"></i><input class="input" type="text" placeholder="Mais um serviço…"></label></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" placeholder="0,00"></td>
+                  <td class="n"><b>—</b></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mq-como"><i data-lucide="info"></i><span><b>Só serviço: sai NFS-e.</b> Lance uma peça e ela vira DANFE, com o serviço rateado nas peças, a mesma regra dos orçamentos.</span></div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Serviços</span><b class="nfp-num">R$ 630,00</b></div>
+            <div class="pp-c"><span>ISS</span><b class="nfp-num">conferido</b></div>
+            <div class="pp-c"><span>Retenções</span><b class="nfp-num">conferido</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 630,00</b></div>
+          </div>
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="2">Referente à troca do selo mecânico da bomba 2, em 28/11/2026.</textarea>
+          <p class="pp-pe"><button type="button" class="nfp-lk">Ver no formato da NFS-e</button></p>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tomador completo</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>2 serviços lançados</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Impostos conferidos no Omie</span></li>
+          </ul>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Cobrança</h3>
+          <label class="nfp-campo"><span>Condição</span><select class="select"><option>À vista</option><option>2x no boleto</option></select></label>
+          <label class="nfp-campo"><span>Banco do boleto</span><select class="select"><option>Sicredi</option><option>Bradesco</option></select></label>
+          <label class="nfp-chk"><input type="checkbox" checked> gerar o boleto junto com a nota</label>
+          <ul class="nfp-parc"><li><span>Vencimento</span> <input class="input" type="date" value="2026-12-07"> <b>R$ 630,00</b></li></ul>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Envio</h3>
+          <label class="nfp-campo"><span>O Omie manda a nota e o boleto para</span><textarea class="input" rows="2">sindico@bemmoema.com.br, adm@lello.com.br</textarea><small>Da última nota deste cliente no Omie.</small></label>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 3. COM PEÇA → DANFE ═════════════ -->
+<div class="section is-active mq-tela" data-tela="peca" hidden>
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">DANFE · NF-e de produto <span class="nfp-selo is-rasc">Rascunho</span></h1>
+          <p class="nfp-sub">Sem orçamento · Bem Moema · salvo às 11:48 por Pedro</p>
+        </div>
+        <div class="nfp-acoes">
+          <span class="mq-acoes-sec">
+            <button class="btn" type="button">Descartar</button>
+            <button class="btn" type="button">Salvar rascunho</button>
+          </span>
+          <button type="button" class="nfp-falta">Falta 1 coisa</button>
+          <button class="btn btnAccent" type="button" disabled>Emitir DANFE</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4">
+        <li class="is-feito"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">salvo às 11:48</span></li>
+        <li class="is-atual"><span class="os-tempo-rot">Impostos conferidos</span><span class="os-tempo-em">a seguir</span></li>
+        <li><span class="os-tempo-rot">Autorizada pela SEFAZ</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>DANFE</b><small>Documento auxiliar da NF-e · 1 - saída</small><small>Número na emissão</small></div>
+          </div>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Natureza da operação</span><b>Venda de mercadoria</b></div>
+            <div class="pp-c"><span>Emissão</span><b class="nfp-num">02/12/2026</b></div>
+          </div>
+          <h4 class="pp-h">Destinatário<span class="nfp-lks"><button type="button" class="nfp-lk">trocar o prédio</button><a class="nfp-lk" href="#">abrir o cadastro</a></span></h4>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Razão social</span><b>Condomínio Bem Moema</b></div>
+            <div class="pp-c"><span>CNPJ</span><b class="nfp-num">41.556.020/0001-61</b></div>
+            <div class="pp-c"><span>No Omie</span><b>cliente desde 2024</b></div>
+          </div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:92px">Tipo</th><th>Descrição</th><th>Código · NCM</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="mq-tipo is-peca">PEÇA</span></td>
+                  <td>SELO MECANICO 5/8 BUNA/CERAMICA/CARBONO<div class="nfp-ficha">A descrição é a do produto no Omie.</div></td>
+                  <td class="nfp-num">PRD01842 · 8484.20.00</td>
+                  <td class="n"><input class="input" type="text" value="2"></td>
+                  <td class="n"><input class="input" type="text" value="185,00"></td>
+                  <td class="n"><b>R$ 370,00</b></td>
+                  <td><button class="mq-x" type="button" aria-label="Tirar item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr class="is-falta">
+                  <td><span class="mq-tipo is-peca">PEÇA</span></td>
+                  <td>Rolamento 6204 <span class="pp-marca">sem produto do Omie</span><div class="nfp-ficha"><button type="button" class="nfp-lk">escolher no catálogo</button></div></td>
+                  <td class="nfp-num">—</td>
+                  <td class="n"><input class="input" type="text" value="2"></td>
+                  <td class="n"><input class="input" type="text" value="38,00"></td>
+                  <td class="n"><b>R$ 76,00</b></td>
+                  <td><button class="mq-x" type="button" aria-label="Tirar item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr>
+                  <td><span class="mq-tipo is-serv">SERVIÇO</span></td>
+                  <td><input class="input" type="text" value="Mão de obra da troca do selo e dos rolamentos"></td>
+                  <td class="nfp-num">rateado nas peças</td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" value="450,00"></td>
+                  <td class="n"><b>R$ 450,00</b></td>
+                  <td><button class="mq-x" type="button" aria-label="Tirar item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr class="mq-novo">
+                  <td><span class="mq-seg"><button type="button">Serviço</button><button type="button" class="is-on">Peça</button></span></td>
+                  <td colspan="2"><label class="mq-busca-item"><i data-lucide="search"></i><input class="input" type="text" placeholder="Buscar peça no catálogo do Omie (nome ou código)"></label></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" placeholder="0,00"></td>
+                  <td class="n"><b>—</b></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="mq-como"><i data-lucide="info"></i><span><b>Com peça: sai DANFE.</b> Na nota vão só as 2 peças; os R$ 450,00 de mão de obra entram rateados no valor delas, a mesma regra dos orçamentos. <button type="button" class="nfp-lk">Ver como fica na DANFE</button></span></div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Total dos produtos</span><b class="nfp-num">R$ 896,00</b></div>
+            <div class="pp-c"><span>ICMS</span><b class="nfp-num">a conferir</b></div>
+            <div class="pp-c"><span>IPI</span><b class="nfp-num">a conferir</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 896,00</b></div>
+          </div>
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="2"></textarea>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Destinatário completo</span></li>
+            <li class="is-falta"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Produto do Omie em 1 peça<button type="button" class="nfp-lk">escolher no catálogo</button></span></li>
+            <li class="is-espera"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"><circle cx="12" cy="12" r="10"/></svg><span>Impostos: simulam sozinhos quando o resto estiver certo</span></li>
+          </ul>
+          <p class="nfp-nota nfp-cat">Peça nova no Omie? Cadastre lá e atualize a cópia do catálogo. <button type="button" class="nfp-lk">Atualizar catálogo</button></p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Cobrança</h3>
+          <label class="nfp-campo"><span>Condição</span><select class="select"><option>2x no boleto</option><option>À vista</option></select></label>
+          <label class="nfp-campo"><span>Banco do boleto</span><select class="select"><option>Sicredi</option><option>Bradesco</option></select></label>
+          <label class="nfp-chk"><input type="checkbox" checked> gerar o boleto junto com a nota</label>
+          <ul class="nfp-parc">
+            <li><span>1ª parcela</span> <input class="input" type="date" value="2026-12-07"> <b>R$ 448,00</b></li>
+            <li><span>2ª parcela</span> <input class="input" type="date" value="2027-01-07"> <b>R$ 448,00</b></li>
+          </ul>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Envio</h3>
+          <label class="nfp-campo"><span>O Omie manda a nota e o boleto para</span><textarea class="input" rows="2">sindico@bemmoema.com.br, adm@lello.com.br</textarea><small>Da última nota deste cliente no Omie.</small></label>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 4. O RASCUNHO NA ABA NOTAS ═════════════ -->
+<div class="section is-active mq-tela" data-tela="lista" hidden>
+  <div class="fn">
+    <div class="fi-cab">
+      <div class="fi-mes" role="group" aria-label="Mês"><button type="button"><i data-lucide="chevron-left"></i></button><span>Dezembro de 2026</span><button type="button" disabled><i data-lucide="chevron-right"></i></button></div>
+      <nav class="fi-abas" role="tablist">
+        <button type="button"><i data-lucide="layout-dashboard"></i>Visão geral</button>
+        <button type="button"><i data-lucide="receipt"></i>Faturar<span class="fi-cont is-alerta">1</span></button>
+        <button type="button" class="is-on"><i data-lucide="file-text"></i>Notas<span class="fi-cont">1 rascunho</span></button>
+        <button type="button"><i data-lucide="arrow-down-left"></i>A receber</button>
+        <button type="button"><i data-lucide="arrow-up-right"></i>A pagar</button>
+      </nav>
+    </div>
+    <div class="fi-palco">
+      <div class="ls fi-ls">
+        <header class="ls-cab">
+          <div class="ls-tit"><h1>Notas</h1><p class="ls-frase"><b>80 notas emitidas</b> em dezembro · <b>R$ 59.851,96</b> · 78 de contrato, 2 de orçamento · <b>1 rascunho</b></p></div>
+          <span class="ls-esp"></span>
+          <div class="ls-cab-acoes"><button type="button" class="ls-bt is-pri"><i data-lucide="plus"></i>Nova nota</button></div>
+        </header>
+        <div class="ls-placa">
+          <div class="ls-barra">
+            <div class="ls-chips" role="group">
+              <button type="button" class="ls-chip">Todas</button>
+              <button type="button" class="ls-chip">De contrato</button>
+              <button type="button" class="ls-chip">De orçamento</button>
+              <button type="button" class="ls-chip is-on">Rascunhos 1</button>
+            </div>
+            <span class="ls-esp"></span>
+            <label class="ls-busca"><i data-lucide="search"></i><input type="search" placeholder="Número, prédio, contrato ou orçamento"></label>
+          </div>
+          <div class="ls-dividido">
+            <div class="ls-lista">
+              <table class="ls-tab">
+                <thead><tr><th style="width:118px">Nota</th><th>Prédio</th><th style="width:176px">Origem</th><th style="width:120px">Situação</th><th class="ls-num" style="width:118px">Valor</th></tr></thead>
+                <tbody>
+                  <tr class="is-sel" tabindex="0">
+                    <td><b class="ls-mono">—</b><span class="ls-sub">NFS-e · sem número</span></td>
+                    <td><b>Bem Moema</b></td>
+                    <td>Sem orçamento<span class="ls-sub">salvo 02/12, 11:42 · Pedro</span></td>
+                    <td><span class="ls-selo is-cz">rascunho</span></td>
+                    <td class="ls-num"><span class="ls-mono">R$ 630,00</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <aside class="ls-lado mq-rasc-lado" aria-label="Detalhe">
+              <section class="ls-sec">
+                <h3>Rascunho de nota</h3>
+                <dl class="ls-fatos">
+                  <div><dt>Prédio</dt><dd>Bem Moema</dd></div>
+                  <div><dt>Vai sair</dt><dd>NFS-e (só serviço)</dd></div>
+                  <div><dt>Itens</dt><dd>2 serviços</dd></div>
+                  <div><dt>Valor</dt><dd><span class="ls-mono">R$ 630,00</span></dd></div>
+                  <div class="is-largo"><dt>Salvo</dt><dd>02/12/2026, 11:42, por Pedro</dd></div>
+                </dl>
+              </section>
+              <section class="ls-sec">
+                <p class="ls-nada">Rascunho não é pendência: não entra em "aprovados sem nota" nem no Hoje. Fica aqui até alguém emitir ou descartar.</p>
+                <div style="display:flex; gap:8px; margin-top:12px;">
+                  <button type="button" class="ls-bt is-pri"><i data-lucide="file-pen-line"></i>Continuar</button>
+                  <button type="button" class="ls-bt is-ghost"><i data-lucide="trash-2"></i>Descartar</button>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+    </div>
+  </div>
+</div>
+
+<div class="mq-barra" role="group" aria-label="Telas da maquete">
+  <span>Maquete</span>
+  <button type="button" data-ir="branco" class="is-on">1 · Nova nota</button>
+  <button type="button" data-ir="servico">2 · Só serviço (NFS-e)</button>
+  <button type="button" data-ir="peca">3 · Com peça (DANFE)</button>
+  <button type="button" data-ir="lista">4 · Rascunho na aba Notas</button>
+</div>
+
+</body>
+</html>

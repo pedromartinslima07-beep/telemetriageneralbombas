@@ -1651,6 +1651,30 @@ desenho em camadas original continua válido.
   de O.S., contrato e preventiva não são copiados para `compromissos`: copiar
   criaria duas verdades para manter em dia.
 
+### Concluir, "só esta" e a agenda do turno (27/11/2026, migration 111)
+
+- **Copiar das agendas profissionais, não inventar.** O Pedro pediu "veja como
+  agendas profissionais fazem pra gente copiar": o alcance da mudança numa
+  série é o do Google Agenda ("só esta / esta e as próximas / todas"), o
+  círculo de feito é o da visita do Jobber. Maquete aprovada antes do código.
+- **A série continua uma linha; a vez mudada é exceção pelo início original**
+  (o `RECURRENCE-ID` do iCalendar). Alternativa descartada: expandir a série em
+  linhas (uma por vez) — quebraria a repetição sem fim e o "todas".
+  "Esta e as próximas" corta a série e cria outra, como o Google faz.
+- **Marcar a visita feita não fecha o chamado.** O chamado fecha pela O.S.; a
+  visita é só o compromisso de ir. Ao contrário: a O.S. finalizada no dia
+  marca a visita sozinha, para o técnico não precisar de outro clique.
+- **Reunião não fica atrasada.** Reunião que passou aconteceu (evento, não
+  tarefa). Visto na tela de teste: a reunião semanal enchia a aba Atrasados.
+- **Agenda-se onde se despacha.** A primeira versão da agenda do turno tinha a
+  fila "A agendar" como caminho: o operador abria o chamado no Turno e ia à
+  Agenda marcar o dia. O Pedro apontou a redundância; "Quando: Agora / Outro
+  dia" no Despachar e no Novo chamado resolve no mesmo gesto (como Jobber e
+  Housecall: agenda-se no trabalho, o calendário é para ver).
+- **O operador tem a agenda, só com visitas e chamados** (decisão do Pedro em
+  27/11). A rota filtra; a tela do operador é própria, no painel do turno, e
+  não importa nada do admin (regra das telas do operador).
+
 ## Cobrança dos atrasados (23/11/2026)
 
 - **Só os títulos das notas que o sistema emitiu, de novo.** Eu tinha proposto
@@ -1841,3 +1865,56 @@ número, situação, PDF, boletos e histórico na mesma página.
 - **O cartão não é a trava.** No Petzu a aprovação de Tech Provider saiu um
   mês antes do cartão, e o vídeo 1 foi gravado com o cliente escrevendo
   primeiro. Aqui a trava do vídeo 1 é o número seguir Pendente.
+## Contrato do Omie ligado à preventiva: aviso, não trava (27/11/2026)
+
+- **O aviso de nota em dobro não tira o contrato do lote.** O sistema nunca
+  decide quem é faturado (decisão de 20/11). O caso que motivou (Bradesco JF ×
+  RPS, as duas notas de outubro) se resolve encerrando o contrato antigo no
+  Omie, e o aviso diz isso.
+- **"Dobro" = mesma preventiva e MESMO VALOR.** Mais de um contrato no mesmo
+  prédio quase sempre é setor (Bem Moema ×3, Maison, Edge), com valores
+  diferentes; o substituto costuma repetir o valor do antigo. Prédio com dois
+  serviços de verdade (Air Club, Atua) sai do aviso quando cada contrato ganha
+  a sua preventiva.
+- **O padrão é automático pelo prédio, sem linha no banco.** Escolher à mão
+  os ~75 prédios de uma preventiva só seria trabalho sem informação nova; a
+  tabela guarda só a exceção.
+- **Escopo em lista fixa, não em texto livre.** O texto da nota do Omie é
+  digitado à mão (asterisco, traço, "FOTOVOTAICO"), e o checklist por sistema
+  na O.S. do app precisa de chave estável. O texto do Omie serve só para o
+  primeiro preenchimento, que não sobrescreve o que já foi conferido.
+- ❌ Ler o escopo do Omie todo mês: o cadastro da preventiva passaria a
+  depender de texto digitado em outro sistema.
+
+## Um prédio, uma preventiva — mesmo com dois contratos (27/11/2026)
+
+- Regra do Pedro: *"o técnico vai uma vez e faz tudo"*. A preventiva segue a
+  **visita**, não o contrato. Prédio com dois serviços (Air Club: bombas +
+  reservatórios; Atua: bombas + caixa coletora) tem **uma** preventiva com o
+  escopo somado, e os dois contratos apontam para ela.
+- ❌ Uma preventiva por contrato de serviço (proposta de 27/11): dois cards do
+  mesmo prédio no roteiro do técnico, para uma visita só.
+- O aviso de nota em dobro continua certo nesse desenho: os dois contratos do
+  mesmo prédio têm valores diferentes.
+- Condomínios diferentes (endereço e CNPJ próprios, como Maison Studio e Maison
+  Residencial) continuam com uma preventiva cada.
+
+## Menu fixo: a tela atual é marcada, não removida (01/12/2026)
+
+- Relato do Pedro: *"qnd clica mts vezes o menu muda e so fica coisas
+  especificas, acho q n é assim q sites profissionais fazem"*. Cada tela tirava
+  o próprio link do menu e os outros andavam uma casa; no orçamento do cliente
+  sumiam até o nome e o Sair.
+- Regra: **um menu por perfil, idêntico em todas as telas dele**; a tela atual
+  fica marcada (`aria-current`, sublinhado âmbar). A pessoa aprende o menu uma
+  vez e clica sem reler.
+- ❌ Esconder o link da tela atual "porque não serve para nada ali": é o que
+  fazia o menu pular.
+- "Novo chamado" também é fixo. Fora do Turno ele é link para o Turno com
+  `?novo=1`, porque o diálogo depende da fila carregada lá.
+  ❌ Duplicar o diálogo nas outras telas: um formulário de chamado em dois
+  lugares, com a lista de prédios vindo de fontes diferentes.
+- Custo aceito: o celular do operador passou a usar duas linhas até 520px (antes
+  uma linha de 390 a 420, pedido de 10/09). Cinco itens + botão + conta não
+  cabem em 390 sem trocar palavra por ícone, que a calibragem de 28/08 proíbe.
+  Aprovado pelo Pedro no mesmo dia, vendo a tela: "Está bom assim".

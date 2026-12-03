@@ -112,7 +112,7 @@ async function montar(competencia) {
   const rodando = _rodando && _rodando.competencia === competencia ? { total: _rodando.total, feitos: _rodando.feitos } : null;
   const algumRodando = !!_rodando;
 
-  const [{ contratos, sincronizacao }, r] = await Promise.all([
+  const [{ contratos, sincronizacao }, r, ocl] = await Promise.all([
     omieContratos.listar(),
     pool.query(
       `SELECT oc.omie_codigo, oc.conta_corrente,
@@ -130,13 +130,28 @@ async function montar(competencia) {
             ORDER BY n.emitida_em LIMIT 1
          ) nt ON TRUE`,
       [competencia]),
+    pool.query(`SELECT o.omie_contrato, o.ocultado_em, u.nome AS por_nome FROM omie_contratos_ocultos o LEFT JOIN usuarios u ON u.id = o.por_usuario`),
   ]);
   const extra = new Map(r.rows.map(x => [Number(x.omie_codigo), x]));
+  const ocultosMap = new Map(ocl.rows.map(x => [Number(x.omie_contrato), x]));
 
   const itens = [];
+  const ocultos = [];
   for (const c of contratos) {
     const x = extra.get(c.omie_codigo) || {};
     if (!c.ativo && !x.item_status) continue; // só os ativos, e quem já tem item no mês
+    // Oculto à mão (migration 112): sai do lote, a não ser que já tenha
+    // história no mês (enviado, faturado, tirado) — essa não some.
+    const oc = ocultosMap.get(c.omie_codigo);
+    if (oc && !x.item_status) {
+      ocultos.push({
+        omie_codigo: c.omie_codigo, numero: c.numero, valor: c.valor_mensal,
+        condominio_id: c.condominio_id, condominio_nome: c.condominio_nome || null,
+        cliente: c.cliente ? (c.cliente.nome_fantasia || c.cliente.razao_social) : null,
+        vigencia_fim: c.vigencia_fim, ocultado_em: oc.ocultado_em, por: oc.por_nome || null,
+      });
+      continue;
+    }
     const conta = x.conta_corrente == null ? null : Number(x.conta_corrente);
     const base = {
       omie_codigo: c.omie_codigo,
@@ -162,6 +177,20 @@ async function montar(competencia) {
       } : null,
       enviado_em: x.enviado_em || null,
       por: x.por_nome || null,
+      plano_id: c.plano_id,
+      plano_titulo: c.plano_titulo,
+      plano_ligacao: c.plano_ligacao,
+      plano_ativo: c.plano_ativo,
+      vigente: c.ativo && !(c.vigencia_fim && _data(c.vigencia_fim) < inicioMes),
+      // O contrato que começou DEPOIS do dia de faturamento deste mês tem a
+      // primeira cobrança no mês seguinte (Habitat Bradesco: começou 09/11,
+      // fatura dia 1 → dezembro). Vira aviso, não trava (30/11/2026).
+      comeca_depois: (() => {
+        const ini = _data(c.vigencia_inicio);
+        if (!ini) return null;
+        const diaFat = new Date(ano, mes - 1, Math.min(Math.max(Number(c.dia_faturamento) || 1, 1), 28), 12);
+        return ini > diaFat ? c.vigencia_inicio : null;
+      })(),
     };
 
     let estado, motivo = null, tipo = null;
@@ -179,6 +208,9 @@ async function montar(competencia) {
 
     itens.push({ ...base, estado, motivo, motivo_tipo: tipo });
   }
+
+  _avisar(itens);
+  const semContrato = await _preventivasSemContrato(itens);
 
   const ORDEM = { incerto: 0, erro: 1, enviando: 2, entra: 3, tirado: 4, fora: 5, faturado: 6 };
   itens.sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado] || String(a.condominio_nome || a.cliente || a.numero).localeCompare(String(b.condominio_nome || b.cliente || b.numero), "pt-BR"));
@@ -203,11 +235,88 @@ async function montar(competencia) {
       esperados: itens.filter(i => i.motivo_tipo !== "situacao").length,
       incertos: de(["incerto"]).length, enviando: de(["enviando"]).length,
       sem_boleto: itens.filter(i => i.titulo?.pode_gerar_boleto).length,
+      com_aviso: vaoNoLote.filter(i => i.avisos.length).length,
+      preventivas_sem_contrato: semContrato.length,
     },
     contas: CONTAS,
     itens,
+    ocultos,
+    preventivas_sem_contrato: semContrato,
     sincronizacao,
   };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   OS AVISOS DO LOTE (27/11/2026, migration 109)
+   ──────────────────────────────────────────────────────────────────────────
+   ⚠️ AVISO, NÃO TRAVA. O sistema nunca decide quem é faturado (decisão do
+   Pedro, 20/11): o contrato com aviso continua no lote e marcado, e o Pedro
+   tira se quiser. A tela mostra o aviso na linha e conta na confirmação.
+
+   - `dobro`: outro contrato paga a MESMA preventiva (ou, sem preventiva
+     resolvida, o mesmo prédio) com o MESMO valor, e também vai ser cobrado
+     neste mês ou já foi. É o caso Bradesco JF × RPS de outubro/2026: o RPS
+     substituiu o contrato antigo, ninguém encerrou o antigo, e as duas notas
+     saíram. O valor igual é o que separa isso dos setores (Bem Moema
+     residencial/comercial/studios pagam o mesmo plano com valores
+     diferentes). Escolher à mão planos diferentes para os dois contratos
+     (prédio com dois serviços) desliga o aviso.
+   - `sem_preventiva`: cobra um prédio que não tem preventiva ativa, ou cuja
+     preventiva escolhida foi desativada — cobra e ninguém vai.
+   - `escolher`: o prédio tem mais de uma preventiva ativa e ninguém disse
+     qual este contrato paga.
+   - `sem_predio`: não dá para conferir nada.
+   "Não é de preventiva" (escolhido à mão) não gera aviso de preventiva.
+   ══════════════════════════════════════════════════════════════════════════ */
+const _vaiCobrar = i => ["entra", "erro", "tirado"].includes(i.estado);
+const _cobrou = i => i.estado === "faturado" || i.motivo_tipo === "nota";
+
+function _avisar(itens) {
+  const chave = i => (i.plano_id ? `p${i.plano_id}` : i.condominio_id && i.plano_ligacao !== "nenhum" ? `c${i.condominio_id}` : null);
+  const nomeDe = i => i.cliente || i.condominio_nome || "outro cliente";
+  for (const i of itens) {
+    i.avisos = [];
+    if (!_vaiCobrar(i) && !_cobrou(i)) continue;
+    const k = chave(i);
+    if (k) {
+      const outros = itens.filter(o => o !== i && chave(o) === k && (_vaiCobrar(o) || _cobrou(o))
+        && Math.abs((o.valor || 0) - (i.valor || 0)) < 0.005);
+      if (outros.length) {
+        const o = outros[0];
+        const ja = _cobrou(o) ? ", que já tem nota deste mês" : "";
+        i.avisos.push({ tipo: "dobro", texto: `Mesmo valor e mesma preventiva do contrato ${o.numero} (${nomeDe(o)})${ja}. Se um substituiu o outro, encerre o antigo no Omie, ou sai nota em dobro.` });
+      }
+    }
+    if (!_vaiCobrar(i)) continue;
+    if (i.comeca_depois) {
+      i.avisos.push({ tipo: "inicio", texto: `O contrato começou em ${_dataBr(i.comeca_depois)}, depois do dia de faturamento deste mês: a primeira cobrança costuma ser no mês seguinte. Confira antes de faturar.` });
+    }
+    if (i.plano_ligacao === "sem-plano" || (i.plano_ligacao === "manual" && i.plano_id && i.plano_ativo === false)) {
+      i.avisos.push({ tipo: "sem_preventiva", texto: "O prédio não tem preventiva ativa no sistema: o contrato cobra e ninguém está escalado para ir." });
+    } else if (i.plano_ligacao === "escolher") {
+      i.avisos.push({ tipo: "escolher", texto: "O prédio tem mais de uma preventiva ativa. Diga em Contratos qual este contrato paga." });
+    } else if (i.plano_ligacao === "sem-predio") {
+      i.avisos.push({ tipo: "sem_predio", texto: "Contrato sem prédio no sistema: não dá para conferir a preventiva. Ligue o contrato a um prédio em Contratos." });
+    }
+  }
+}
+
+// O outro lado: preventiva ativa que nenhum contrato em vigor no mês paga —
+// o técnico vai e ninguém cobra. Contrato "não é de preventiva" não cobre.
+async function _preventivasSemContrato(itens) {
+  const cobertos = new Set(itens.filter(i => i.vigente && i.plano_id).map(i => i.plano_id));
+  // Prédio com contrato em vigor que ainda pede escolha: a preventiva dele
+  // não é "sem contrato" — é "contrato sem escolha", e esse aviso já está no
+  // contrato. Contar dos dois lados seria o mesmo problema duas vezes.
+  const pendentes = new Set(itens.filter(i => i.vigente && i.plano_ligacao === "escolher").map(i => i.condominio_id));
+  const r = await pool.query(
+    `SELECT pm.id, pm.titulo, pm.condominio_id, COALESCE(NULLIF(c.nome_fantasia, ''), c.nome) AS condominio_nome
+       FROM planos_manutencao pm JOIN condominios c ON c.id = pm.condominio_id
+      WHERE pm.ativo = TRUE
+      ORDER BY 4`);
+  return r.rows
+    .filter(p => !cobertos.has(p.id) && !pendentes.has(p.condominio_id))
+    .map(p => ({ plano_id: p.id, titulo: p.titulo, condominio_id: p.condominio_id, condominio_nome: p.condominio_nome }));
 }
 
 // Tirar do lote (ou devolver). Só mexe em quem está para entrar: o que já foi
@@ -228,6 +337,95 @@ async function tirar(competencia, omieContrato, tirarDoLote, usuarioId) {
     await pool.query(`DELETE FROM omie_faturamento_itens WHERE competencia = $1 AND omie_contrato = $2 AND status = 'tirado'`, [competencia, cod]);
   }
   return { ok: true };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   OCULTAR E ENCERRAR (30/11/2026, migration 112)
+   ──────────────────────────────────────────────────────────────────────────
+   Contrato de quem não é mais cliente que ficou "ativo" no Omie (Iconyc,
+   Praça 144: vigência vencida em 2025) aparecia todo mês em "Fora do lote".
+   - Ocultar: só no sistema. Sai do lote e vai para "Ocultos"; o Omie não muda.
+   - Encerrar: ⚠️ GRAVA NO OMIE. Troca a situação do contrato para "99"
+     (Cancelado/Encerrado) pelo AlterarContrato. Não existe método próprio de
+     encerrar, e a doc não diz se o Alterar aceita só o campo que muda: lemos
+     o contrato inteiro (ConsultarContrato) e devolvemos ele igual, sem os
+     campos que o Omie calcula, só com o cCodSit trocado. Cada tentativa fica
+     em `omie_contratos_alteracoes`. Exige OMIE_EMISSAO=1, como toda escrita.
+   ══════════════════════════════════════════════════════════════════════════ */
+async function ocultar(omieContrato, ocultarDoLote, usuarioId) {
+  const cod = Number(omieContrato);
+  if (!Number.isSafeInteger(cod) || cod <= 0) throw new LoteErro(400, "Contrato inválido.");
+  if (ocultarDoLote) {
+    const ex = await pool.query(`SELECT 1 FROM omie_contratos WHERE omie_codigo = $1`, [cod]);
+    if (!ex.rowCount) throw new LoteErro(404, "Contrato não está na cópia do Omie.");
+    await pool.query(
+      `INSERT INTO omie_contratos_ocultos (omie_contrato, por_usuario) VALUES ($1, $2)
+       ON CONFLICT (omie_contrato) DO NOTHING`, [cod, usuarioId || null]);
+  } else {
+    await pool.query(`DELETE FROM omie_contratos_ocultos WHERE omie_contrato = $1`, [cod]);
+  }
+  return { ok: true };
+}
+
+// O contrato do Consultar, pronto para voltar pelo Alterar: sem o que o Omie
+// "calcula automaticamente" ou "gera internamente" (doc de 30/11/2026).
+function _paraAlterar(c, situacao) {
+  const x = JSON.parse(JSON.stringify(c || {}));
+  delete x.infoCadastro;
+  x.cabecalho = { ...(x.cabecalho || {}), cCodSit: situacao };
+  delete x.cabecalho.nValTotMes;
+  if (!x.cabecalho.cCodIntCtr) delete x.cabecalho.cCodIntCtr;
+  for (const it of x.itensContrato || []) {
+    if (it.itemCabecalho) { delete it.itemCabecalho.valorTotal; delete it.itemCabecalho.valorDed; }
+    if (it.itemImpostos) { delete it.itemImpostos.valorISS; delete it.itemImpostos.valorPIS; }
+  }
+  return x;
+}
+
+async function _registrar(cod, numero, antes, depois, resultado, status, mensagem, usuarioId) {
+  await pool.query(
+    `INSERT INTO omie_contratos_alteracoes (omie_contrato, numero, situacao_antes, situacao_depois, resultado, omie_status, omie_mensagem, por_usuario)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [cod, numero || null, antes || null, depois, resultado, status || null, mensagem || null, usuarioId || null]
+  ).catch(e => console.error("[lote] registrar alteração:", e.message));
+}
+
+const SITUACAO_ENCERRADO = "99";
+
+async function encerrar(competencia, omieContrato, usuarioId) {
+  if (!emissaoLigada()) throw new LoteErro(503, "Escrita no Omie desligada neste ambiente (OMIE_EMISSAO). Nada foi alterado.");
+  if (_rodando) throw new LoteErro(409, "Há um lote sendo enviado ao Omie. Espere terminar.");
+  const cod = Number(omieContrato);
+  if (!Number.isSafeInteger(cod) || cod <= 0) throw new LoteErro(400, "Contrato inválido.");
+  const lote = await montar(competencia || competenciaAtual());
+  const it = lote.itens.find(i => i.omie_codigo === cod) || (lote.ocultos || []).find(i => i.omie_codigo === cod);
+  if (!it) throw new LoteErro(404, "Contrato não está no lote deste mês (já encerrado ou fora da cópia).");
+  if (["faturado", "enviando", "incerto"].includes(it.estado)) throw new LoteErro(409, "Este contrato tem faturamento em andamento neste mês; não dá para encerrar daqui.");
+
+  let c;
+  try { c = await omie.consultarContrato(cod); }
+  catch (e) { throw new LoteErro(502, `Não consegui ler o contrato no Omie (${e.message}). Nada foi alterado.`); }
+  const antes = String(c?.cabecalho?.cCodSit || "");
+  if (Number(c?.cabecalho?.nCodCtr) !== cod) throw new LoteErro(502, "O Omie devolveu outro contrato na consulta. Nada foi alterado.");
+
+  if (antes !== SITUACAO_ENCERRADO) {
+    let resp;
+    try { resp = await omie.alterarContrato(_paraAlterar(c, SITUACAO_ENCERRADO)); }
+    catch (e) {
+      await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "erro", e.faultcode, e.message, usuarioId);
+      throw new LoteErro(502, `O Omie recusou: ${e.message}. Nada foi alterado.`);
+    }
+    if (resp && resp.cCodStatus != null && String(resp.cCodStatus) !== "0") {
+      await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "erro", resp.cCodStatus, resp.cDescStatus, usuarioId);
+      throw new LoteErro(502, `O Omie recusou: ${resp.cDescStatus || resp.cCodStatus}.`);
+    }
+    await _registrar(cod, it.numero, antes, SITUACAO_ENCERRADO, "ok", resp?.cCodStatus, resp?.cDescStatus, usuarioId);
+  }
+  // A cópia local acompanha já; a próxima sincronização confirma (ou desfaz,
+  // se o Omie não tiver gravado — aí o contrato volta a aparecer).
+  await pool.query(`UPDATE omie_contratos SET situacao = $2, atualizado_em = NOW() WHERE omie_codigo = $1`, [cod, SITUACAO_ENCERRADO]);
+  await pool.query(`DELETE FROM omie_contratos_ocultos WHERE omie_contrato = $1`, [cod]);
+  return { ok: true, numero: it.numero, ja_estava: antes === SITUACAO_ENCERRADO };
 }
 
 // ⚠️ GRAVA NO OMIE. `contratos` = os códigos que o Pedro viu na tela e
@@ -339,18 +537,30 @@ async function liberar(competencia, omieContrato, usuarioId) {
 // Chamado pela sincronização (omie-faturamento.service), depois de copiar as
 // notas: a nota volta ao item pela OS; o `incerto` vira `faturado` se a nota
 // do mês apareceu; e o título a receber (com o boleto) volta pela nota.
+// ⚠️ A NOTA SE LIGA PELO CONTRATO E MÊS, NÃO PELA OS (1º lote real,
+// 02/12/2026). O `nCodOS` que o FaturarContrato devolve NÃO é a OS da nota: o
+// ConsultarOS responde "OS não cadastrada" para ele, e a nota vem com outra.
+// Casando pela OS, nenhuma das 78 notas de dezembro voltava ao lote (sem
+// número, sem título, sem boleto, e a cobrança sem reconhecer o título). Ao
+// ligar, o item passa a guardar a OS de verdade (é por ela que a cobrança acha
+// o título, omie-receber.service). Só liga nota COM número: a prefeitura
+// devolve a nota "F" ainda sem número por um tempo, e um '' gravado aqui
+// travava o item (deixa de ser NULL e casa título errado).
 async function conciliar() {
   const a = await pool.query(
-    `UPDATE omie_faturamento_itens i SET nfse_numero = n.numero_nfse, atualizado_em = NOW()
+    `UPDATE omie_faturamento_itens i SET nfse_numero = n.numero_nfse, omie_os = COALESCE(n.omie_os, i.omie_os), atualizado_em = NOW()
        FROM omie_contrato_notas n
-      WHERE i.status = 'faturado' AND i.nfse_numero IS NULL AND i.omie_os IS NOT NULL
-        AND n.omie_os = i.omie_os AND COALESCE(n.status, '') <> 'C'`);
+      WHERE i.status = 'faturado' AND i.nfse_numero IS NULL
+        AND n.omie_contrato = i.omie_contrato AND n.competencia = i.competencia
+        AND COALESCE(n.status, '') <> 'C' AND COALESCE(n.numero_nfse, '') <> ''
+        AND (n.omie_os = i.omie_os OR n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date)`);
   const b = await pool.query(
     `UPDATE omie_faturamento_itens i SET status = 'faturado', nfse_numero = n.numero_nfse,
-            omie_os = COALESCE(i.omie_os, n.omie_os), omie_mensagem = 'A nota apareceu no Omie depois do envio sem resposta.', atualizado_em = NOW()
+            omie_os = COALESCE(n.omie_os, i.omie_os), omie_mensagem = 'A nota apareceu no Omie depois do envio sem resposta.', atualizado_em = NOW()
        FROM omie_contrato_notas n
       WHERE i.status IN ('incerto', 'enviando') AND n.omie_contrato = i.omie_contrato AND n.competencia = i.competencia
-        AND COALESCE(n.status, '') <> 'C' AND n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date`);
+        AND COALESCE(n.status, '') <> 'C' AND COALESCE(n.numero_nfse, '') <> ''
+        AND n.emitida_em >= (i.enviado_em AT TIME ZONE 'America/Sao_Paulo')::date`);
 
   // Os títulos: dos itens faturados nos últimos 60 dias, lidos de uma vez.
   const t = await pool.query(
@@ -426,4 +636,4 @@ async function gerarBoleto(competencia, omieContrato, usuarioId) {
   }
 }
 
-module.exports = { gerarBoleto, montar, tirar, confirmar, liberar, conciliar, diaProposto, diaUtil, feriados, competenciaAtual, LoteErro, CONTAS };
+module.exports = { gerarBoleto, montar, tirar, ocultar, encerrar, _paraAlterar, confirmar, liberar, conciliar, diaProposto, diaUtil, feriados, competenciaAtual, LoteErro, CONTAS };

@@ -1365,6 +1365,59 @@ novo escuta na captura da `window` e para a propagação.
 - Tempo curto com plural certo (`_icRel`: "1 dia", não "1 dias"; passou de 30
   dias, a data).
 
+> **Revisão de 27/11/2026** (análise da tela + "resolve tudo" do Pedro). O que
+> está acima sobre os grupos, "Em campo agora", "Agenda de hoje" e o formato da
+> idade vale para antes desta data.
+
+- **Uma linha por problema.** A água entra **por prédio** (`_icAguaDoPredio`):
+  4 caixas sem sinal são um gateway caído, não 4 problemas. O título resume
+  ("4 reservatórios sem sinal", "Cisterna em 12% · 2 reservatórios sem
+  sinal"), o detalhe lista os nomes e diz desde quando calou. O chamado
+  `[AUTO]` que a telemetria abriu para aquele prédio **entra na mesma linha**
+  ("chamado #18 aberto · sem técnico") e sai da lista de chamados; sem técnico
+  nele, a ação vira "Atribuir técnico". Em "Aconteceu há pouco", alertas do
+  mesmo prédio e do mesmo tipo viram uma linha ("em 4 reservatórios").
+- **Grupos pelo tempo de verdade:** **Agora** (água, chamado urgente, o turno
+  pediu, nota com erro) · **Para resolver** (dar baixa, emitir nota, peças sem
+  cobrança, O.S. a enviar, contrato vencido) · **Parado há mais de 30 dias**
+  (qualquer um desses com mais de 30 dias, rótulo em âmbar) · **Nos próximos
+  dias** (contrato a vencer). A água nunca é "parada": é estado de agora. A
+  idade tem um formato só: "3 dias", "4 meses", "1 ano".
+- **Equipe hoje** (`_icEquipeHtml`) substitui "Em campo agora" + "Agenda de
+  hoje", o "quadro do dia por técnico" da arquitetura de 19/11. Cada técnico
+  tem o estado de agora e, embaixo, as visitas do dia: o compromisso é dele
+  pelo técnico do chamado (`chamado_tecnico_id`) ou por ele ser o responsável
+  (`responsavel_id` = `tecnicos.usuario_id`). O resto da agenda (faturamento,
+  resumo das preventivas, compromisso sem técnico) fica em "Sem técnico na
+  agenda". "sem GPS" não aparece mais; só "visto há…" quando há posição.
+- **"Aconteceu há pouco"** mostra só os últimos 7 dias.
+- ⚠️ **Redesenho só quando muda.** `renderInicio` compara o HTML com o do
+  último desenho (`_icUltimoHtml`) e não troca nada se for igual; com o menu
+  Novo aberto, espera ele fechar (`_icRedesenhoPendente`) e devolve o foco ao
+  elemento que o tinha. Antes o polling (7 s) fechava o menu e jogava o foco
+  do teclado para o começo da página. O menu fecha no **clique** fora (não no
+  mousedown: o redesenho pendente trocaria o botão antes do clique chegar) e
+  com Esc.
+- **Preventiva não entra na fila**, e já não entrava: `_chamadosAlertaAbertos`
+  corta pelo `plano_manutencao_id` (`_alContaComoAlerta`, admin.js). Chamado
+  "Preventiva mensal" que aparece na fila é chamado **sem preventiva ligada**
+  (no banco de teste são três, sem prédio, sobra de teste).
+- **Celular:** ícone de 28 px, título em até 2 linhas, detalhe numa linha só,
+  botão e idade na mesma linha, 8 itens antes do "Mostrar mais". A barra de
+  baixo troca **Alertas** e **Chamados** por **Monitoramento** e
+  **Atendimento** (`admin.html`); o badge do Monitoramento continua sendo o
+  `navBadgeAlertas`.
+
+**Testado (banco de teste, 27/11/2026):** 1440×900 e 375×812, sem erro novo no
+console. Fila 22 → 18 linhas (o Aurora de 5 para 1). Menu Novo continua aberto
+depois de 9 s, fecha com Esc; o foco num chip sobrevive a um ciclo do polling;
+filtro O.S. → 3 linhas. Equipe hoje com agenda **simulada** (o teste não tem
+compromisso hoje): as duas visitas do Carlos embaixo dele, uma pelo chamado e
+outra pelo responsável, e o faturamento em "Sem técnico na agenda". Celular:
+página de 3.419 para 2.277 px, sem rolagem lateral, os cinco rótulos da barra
+cabem, Monitoramento e Atendimento navegam e acendem. **Não testado:** a
+agenda de um dia real com compromissos, e contrato a vencer (o teste não tem).
+
 ### Testado (banco de teste, 19/11/2026)
 
 Admin em 1440×900 e 375×812, sem erro no console: menu aberto e recolhido,
@@ -1624,7 +1677,125 @@ disparados por script, o mesmo caminho do navegador) e o perfil operador (a
 Agenda é só da gestão).
 ---
 
+## Financeiro pelo caminho do dinheiro (30/11/2026)
+
+> Substitui a tela da etapa 5 abaixo. Pedido do Pedro, depois de não achar
+> como emitir as notas dos contratos (a entrada era o número "77 de 83 · ver"
+> da faixa, e o lote abria numa janela): *"analisa essa tela de financeiro e
+> pense em melhorias, deixa como os sistemas profissionais"*. Crítica
+> (impeccable, 24/40) e **maquete aprovada** em `/dev/_financeiro-preview.html`
+> (`public/_financeiro-preview.*`).
+
+**O que estava errado:** a tela crescia uma aba por módulo construído (Notas ·
+Em atraso · Avisos · Guias), não pelo caminho do dinheiro; a emissão mais
+importante do mês estava escondida num número; a lista "Notas fiscais" só
+conhecia notas de orçamento e dizia "Nenhuma nota emitida" num mês com 77 de
+contrato; Em atraso e Avisos eram o mesmo título; a faixa misturava R$ e
+contagem; não havia como ver outro mês.
+
+### Como ficou
+
+`#/financeiro/<aba>[/<sub>]`, em `public/admin-financeiro.js` (reescrito):
+
+| Aba | O que tem | De onde vem |
+|---|---|---|
+| **Visão geral** | Faturado no mês (com a barra do previsto), A receber em 30 dias, Vencido, A pagar no mês — todos em R$, cada um leva à aba certa. A fila **Para fazer** (o antigo "Pede ação"): faturar os contratos do mês (tag "HOJE"/"desde o dia N"), aprovados sem nota, nota com erro, títulos em atraso, avisos na fila, guias a lançar, contratos assinados vencidos/vencendo — um botão por linha. Ao lado: **Entra nos próximos dias** e **Contratos por mês** | `GET /admin/financeiro/resumo` + `GET /agenda/faturamento` + `_avData` + `GBGuias`/`GBCobranca`/`GBAvisos` |
+| **Faturar** | **Contratos do mês**: o lote, agora página (`admin-faturamento-lote.js`, `#flRoot`), com "Pedem conferência" em cima, "Prontos", tirados, fora do lote, faturados e o rodapé grudado com total, bancos e "Faturar N" (a confirmação aparece no próprio rodapé). **Orçamentos aprovados sem nota**: lista com "Emitir nota" (abre a página da nota) | lote: `GET /agenda/faturamento/lote`; orçamentos: `_avData` |
+| **Notas** | **Todas** as notas do mês: de contrato (cópia do Omie, "pela tela do Omie" ou "pelo sistema") e de orçamento; visões Todas · De contrato · De orçamento · Processando · Com erro · Canceladas; exportar | `notas_contrato` do resumo + `_avData` |
+| **A receber** | **Títulos** (vencidos e, novo, **a vencer**; `admin-cobranca.js`) e **Avisos de cobrança** (`admin-cobranca-avisos.js`). No título com aviso na fila, "Ver e enviar o aviso" | `GET /admin/cobranca?avencer=1`, `GET /admin/cobranca/avisos` |
+| **A pagar** | As guias (`admin-guias.js`), igual a antes | `GET /admin/guias` |
+
+- **O mês** (‹ Novembro de 2026 ›) vale para Visão geral, Faturar e Notas; não
+  passa do mês corrente. A receber e A pagar mostram o que está em aberto hoje
+  ("Em aberto hoje" no lugar do seletor).
+- **Endereços antigos** continuam: `#/financeiro/notas` → Notas,
+  `atraso` → A receber/títulos, `avisos` → A receber/avisos, `guias` → A
+  pagar, `contratos` → tela Contratos.
+- **A Agenda** ("Conferir e faturar os contratos") chama `GBLote.abrir`, que
+  agora leva a `#/financeiro/faturar/contratos` (`GBFinanceiro.ir`).
+- **Gerente** vê Visão geral (só o faturado de orçamentos), Faturar (só
+  orçamentos) e Notas (só as de orçamento: o resumo é só do admin).
+- A tela antiga `#/notas` (`renderNotas`) segue por endereço; o Financeiro não
+  hospeda mais o `#nfRoot`.
+- **Nada mudou no que grava:** as travas do lote, a confirmação, tirar,
+  devolver, liberar, gerar boleto, mudar o dia e a lista do mês são as mesmas.
+- CSS: bloco `fi-*` e `.fl-pag` no `admin.css` (o `fn-*` da etapa 5 saiu; o
+  `.fn` ficou como raiz e entrou na exceção do raio zero).
+
+### Os três mais graves da segunda revisão (30/11/2026)
+
+Revisão pedida pelo Pedro depois de usar a tela; ele mandou resolver os três
+mais graves:
+
+1. **"Vencido R$ 0,00" enganava.** O A receber só conta títulos de nota que o
+   sistema emitiu (decisão de 20/11) e, em novembro, as 77 notas de contrato
+   saíram pela tela do Omie. Os dois números dizem agora "só notas emitidas
+   pelo sistema", com a explicação inteira ao passar o mouse.
+2. **"Faturar os contratos" empurrava quem não devia ir.** A linha contava os
+   "sem nota" e chamava para faturar o Joaquim Floriano (nota em dobro com o
+   RPS) e o Habitat (começou em 09/11, primeira cobrança em dezembro). A Visão
+   geral passa a ler o lote do mês corrente: "Faturar" conta só os **prontos**
+   (sem aviso); os com aviso viram a linha "N contratos pedem conferência",
+   com os nomes. O lote ganhou o aviso **primeira cobrança** (contrato que
+   começou depois do dia de faturamento do mês), que também chega
+   desmarcado, como o de dobro.
+3. **A nota de contrato não abria.** Notas ganhou o **painel ao lado**: nota
+   de contrato com "Abrir a NFS-e" (link do Omie pela OS da nota, rota nova),
+   "Abrir o contrato" e o **recebimento** (vencimento, situação, nosso número
+   quando saiu pelo lote; quando saiu pela tela do Omie, o aviso de que o
+   título fica no Omie). Nota de orçamento com "Abrir a página da nota" e
+   "Abrir o PDF".
+
+Testes: `financeiro.test.js` 10/10 (novo), `omie-lote` 62/62,
+`lote-avisos-preventiva` 28/28. Na tela (banco de teste): a Visão geral com
+"2 contratos de novembro pedem conferência" no lugar do "Faturar"; o painel
+da nota; o link real de uma NFS-e de novembro (StatusOS, só leitura).
+
+### Os itens 4 a 9 da mesma revisão (30/11/2026)
+
+4. **"Tirar" virou "Não faturar este mês"**; o bloco virou "Não vão este mês"
+   (com a explicação de que voltam no mês seguinte) e "Devolver" virou
+   "Faturar este mês". Ocultar e Encerrar no Omie explicam o que fazem ao
+   passar o mouse.
+5. **"Aprovado" vazio:** orçamento aprovado aqui dentro não tem data de
+   resposta; a coluna mostra a data de criação com "criado em", e a fila diz
+   "o mais antigo é de dd/mm".
+6. **Abas no celular:** quebram em duas linhas (A receber e A pagar ficavam
+   escondidas à direita).
+7. **Coluna Recebimento** nas Notas: "vencido há N dias", "a vencer em
+   dd/mm", "pago (marcado aqui)", "sem título em aberto" (nota do sistema sem
+   título na cópia: baixada no Omie ou sem título) ou "no Omie" (nota feita
+   pela tela do Omie). Vem da lista da cobrança (`GBCobranca.titulosDe`).
+8. **Nome em CAIXA ALTA** vindo do Omie ("AMARAL FURLAN") aparece como
+   "Amaral Furlan" nas Notas e no lote (`nomeBonito`, só quando o nome inteiro
+   está em maiúsculas).
+9. **A seta do próximo mês** desligada explica por quê ao passar o mouse.
+
+### Nova nota, sem orçamento (30/11/2026, migration 113)
+
+Botão **"Nova nota"** em Notas e em Faturar → Orçamentos aprovados. Abre o
+editor de itens dentro do Financeiro (`#/financeiro/notas/<id>`, menu aceso em
+Financeiro) e de lá a página da nota. Ver
+[nota-fiscal.md](nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
+
+### Testado (banco de teste, 30/11/2026)
+
+1440×900 e 375×812, painel novo. Visão geral com a cópia real de novembro
+(R$ 56.885,16 de R$ 73.869,66, 77 de 83 contratos, 2 a faturar, 7 aprovados
+sem nota). Faturar: marcar/desmarcar e total no rodapé, mudar o dia, **tirar e
+devolver** (gravou no banco de teste e voltou), botão desligado sem
+`OMIE_EMISSAO`. Notas: as 77 de contrato do mês. A receber com dois títulos
+de mentira (um vencido, um a vencer, apagados depois): os quatro números, o
+atalho "A receber em 30 dias" abrindo em "A vencer", o detalhe "vence em 4
+dias". Endereços antigos e a entrada pela Agenda. `omie-lote` 48/48,
+`omie-cobranca` 27/27, `cobranca-avisos` 40/40. **Não visto:** a confirmação
+"Sim, faturar" (o botão fica desligado sem `OMIE_EMISSAO`) e títulos reais.
+
+---
+
 ## Etapa 5 no código: Financeiro numa tela só (19/11/2026)
+
+> ⚠️ **Substituída em 30/11/2026** pela seção acima (Financeiro pelo caminho do dinheiro).
 
 Notas fiscais, Contratos e o faturamento dos contratos no Omie (que só a
 Agenda mostrava) viram **uma tela**, `#/financeiro`, em
@@ -2336,3 +2507,464 @@ abrindo por endereço, e os blocos movidos voltam para elas.
 - A ronda de UX de 19/11 foi toda feita, menos Relatórios (vai virar dashboard).
 - Testar as páginas de documento com o perfil operador (chamado sem "Ligado a
   este chamado"; `#/contratos/…` ignorado).
+
+## O voltar das páginas de registro (26/11/2026)
+
+Pedido do Pedro: *"varra as telas procurando melhorias visuais e de ux,
+padronize as coisas, por exemplo o botão de voltar muda muito de uma tela
+para outra"*.
+
+### Antes
+
+| Página | Voltar |
+|---|---|
+| Chamado | "← Voltar", botão com borda, à esquerda **dentro** do cabeçalho |
+| Orçamento | "← Voltar", botão com borda, à **direita** do cabeçalho |
+| Contrato | o "Fechar" do modal reescrito como "← Voltar" no cabeçalho |
+| O.S. | "Voltar", último da fila de ações, à direita |
+| Condomínio | trilha "Condomínios › nome", sempre para a lista |
+| Nota fiscal | trilha "Orçamentos › OR-… › Nota fiscal" em links |
+
+### Agora
+
+Um componente, `.pg-voltar`, gerado por `_pgVoltarHtml(qual, padrão)` em
+`public/admin.js` (bloco "O VOLTAR DAS PÁGINAS DE REGISTRO", logo antes do
+`showSection`):
+
+- **Onde:** primeira linha da página, acima da caixa, com a seta alinhada à
+  borda esquerda dela. Rola com a página (não gruda; o que gruda é o
+  cabeçalho da caixa, como antes).
+- **O que diz:** para onde leva. Aberta de uma tela, diz o título dela
+  ("← Hoje", "← Atendimento", "← Ed. Bosque Verde"); aberta de outra página
+  de registro, o número dela ("← CH-1317", "← OS-2026-0001"). Sem origem
+  (link colado, primeira tela da aba), o nome da lista ("← Chamados",
+  "← Ordens de serviço"); na nota, o número do orçamento.
+- **O que faz:** o mesmo de antes nas quatro páginas que já voltavam "para
+  onde a pessoa estava" (`_chFecharPagina`, `fecharOSModal`,
+  `_avTentarFechar`, `_ctrFecharModal`). Condomínio e nota passaram a fazer
+  o mesmo (antes iam sempre para a lista / para o orçamento).
+
+**A origem mora no `history.state`** (`{ pgDe: "<título>" }`), gravado por
+quem abre a página com `pushState` (`_pgOrigemAtual()` lido **antes** do
+`showSection`, que troca o título do topo). Por isso sobrevive a F5 e ao
+voltar/avançar do navegador, o que as flags `_xEmpurrouHistorico` não
+faziam: os fechamentos agora voltam no histórico com a flag **ou** com
+`_pgVeioDeDentro()`.
+
+⚠️ `replaceState` dentro da mesma página (abas do condomínio, orçamento novo
+que ganha número, contrato) passa `history.state` adiante. Com `null` o
+voltar esquece a origem e cai na lista.
+
+Nas três caixas que eram modal (O.S., orçamento, contrato) o botão é criado
+uma vez no contêiner da página (`_pgVoltarFixo`) e só o rótulo muda; os
+"Fechar"/"Voltar" antigos continuam no HTML (os ids têm ouvintes) e saem
+pelo CSS na página. O `admin-orc-doc.js` punha "Editar / Ver documento"
+antes do `.av-voltar`; agora acrescenta no fim do cabeçalho, que é o mesmo
+lugar.
+
+Os voltares das telas divididas no celular (`.ls-voltar`, `.mn-voltar`,
+`.at-voltar`: "← Lista", "← Fila") ficaram como estão: fecham um painel, não
+saem da página, e já eram iguais entre si.
+
+### O CSS que tinha sumido
+
+A "Limpeza dos blocos antigos escondidos" de 20/11 (`6d35b75`) apagou, como
+se fosse morto, o estilo das páginas de **chamado** e **contrato** (caixa,
+cabeçalho grudado, linha do tempo, "Ligado a este chamado") e da lista de
+**Notas fiscais** do Financeiro (`.nf-card`). As classes nascem em template
+literal nos `admin*.js`. Desde então as duas páginas estavam no ar sem
+moldura. Os blocos voltaram no fim do `admin.css`, adaptados.
+⚠️ Antes de apagar CSS "morto", procurar a classe também nos `admin*.js`.
+
+### Também
+
+Títulos "Ordem de Serviço"/"Ordens de Serviço" no topo passam para a caixa
+de frase das outras telas ("Ordem de serviço").
+
+### Testado (banco de teste, 26/11/2026)
+
+1440×900 e 375px. As seis páginas abertas do Hoje, da lista e de outra
+página: rótulo certo, uma seta só, alinhada à caixa, clique voltando ao
+lugar de onde veio; pelo link colado, rótulo e destino da lista. Chamado e
+contrato com caixa de novo. `node --check` nos quatro arquivos.
+`admin.css?v=391`, `admin.js?v=432`, `admin-condominio.js?v=17`,
+`admin-nota.js?v=4`, `admin-orc-doc.js?v=3`.
+
+### Segunda rodada da padronização (26/11/2026)
+
+Pedido do Pedro, depois de ver a lista de achados: *"pode fazer todos,
+inclusive o 4"*.
+
+| # | O que era | O que ficou |
+|---|---|---|
+| 1 | "OS-2026-0001" e "OR-000059" quebravam em três linhas com o painel lateral aberto | `.ls-tab .ls-mono { white-space: nowrap }` |
+| 2 | Página do chamado com dois amarelos ("Marcar como resolvido" e "Vincular condomínio") | Um primário por tela: "Vincular condomínio" é botão comum |
+| 3 | Cabeçalho do orçamento abria com um cifrão em caixinha | Saiu; abre no número e no selo, como chamado, O.S. e contrato |
+| 4 | Cinco larguras de página (1100/1180/1280/1320/1640), nota e condomínio à esquerda | Duas, centradas: `--pg-documento` 1180 (chamado, O.S., contrato) e `--pg-larga` 1320 (orçamento, nota, condomínio) |
+| 5 | Topo "Contratos" × título "Contratos no Omie" | **Sem mudança:** o h1 da lista é só para leitor de tela; quem vê lê "Contratos" no topo e "No Omie" na aba |
+| 6 | Financeiro com a troca de listas à direita, Contratos à esquerda (o mesmo `.fn-seg`) | À esquerda nas duas; o mês do Financeiro vai para a direita |
+| 7 | Botão de comentários do Monitoramento só com ícone | `aria-label` (o `title` já existia) |
+| 8 | "Voltar" usado como cancelar | "Cancelar" (marcar para o turno; barras de confirmação do operador e das Preventivas dele); no diálogo "Cancelar chamado", "Manter chamado", para não ficar "Cancelar × Cancelar chamado" |
+| 9 | Página que não abre: frase cinza solta (condomínio), "não encontrado" dentro da caixa (chamado), texto vermelho (nota), "Erro:" centralizado (O.S.) | Uma caixa só, `_pgVazioHtml(título, texto, erro)`, abaixo do `.pg-voltar` |
+
+Conferido no banco de teste em 1440×900 e 1920×1080 (onde as larguras
+aparecem: a seta do voltar cai na borda da caixa em todas). A diferença de
+5 px entre condomínio e orçamento a 1920 é a barra de rolagem da página
+mais alta, não o layout. O painel do operador não foi aberto no navegador:
+lá a mudança é só o texto do botão (`node --check` limpo).
+
+## Orçamento e nota: a estrutura nova (26/11/2026)
+
+Pedido do Pedro: *"foca tanto na tela de fazer orçamento tanto na de fazer nf
+e melhora o visual"*. A primeira rodada foi só acabamento (página branca,
+selo em frase, títulos de seção em frase, números à direita, um amarelo só,
+a linha do tempo da nota igual à das outras páginas). À pergunta *"esse é o
+melhor jeito q da para fazer?"* a resposta foi não: o que pesava era a
+estrutura. Maquete estática em `/dev/_documentos-preview.html`
+(`public/_documentos-preview.*`), aprovada com um ajuste: **o total do
+orçamento fica no topo do trilho, como antes** (a maquete o fechava embaixo
+da tabela; ele preferiu o de hoje).
+
+### Orçamento (`public/admin.js`, `_avRenderPainel` e vizinhos)
+
+| Antes | Agora |
+|---|---|
+| Cada item em três linhas (descrição; Peça/Serviço e produto do Omie; ficha técnica) | **Uma linha por item** (`tr.av-it`): nº, descrição com o produto do Omie ou o que falta embaixo, tipo, qtd, unitário, total. Clicar (ou Enter) **abre** o item com os campos de sempre (`data-av-linha-field`); Esc ou "fechar o item" fecha. `_avItemAberto` guarda qual |
+| "+ Adicionar" amarelo, linha à parte | A linha vazia no pé da tabela: **Enter adiciona** e o cursor volta para ela (keydown em `_avBindEventos`). O botão "Adicionar" continua, comum |
+| Bloco Cliente (Cadastrado/Avulso, condomínio, O.S.) no topo do formulário; Tipo no trilho | **O cliente numa linha** no cabeçalho ("Residencial Ipê · da OS-… · Peças / Serviço · trocar"). "trocar" abre `#avClientePainel`, com o mesmo bloco e o **Tipo** junto. Sem cliente, nasce aberto |
+| Seletor de Situação no trilho | **A ação da vez no cabeçalho**: rascunho → Enviar ao cliente; enviado → Reenviar + Registrar resposta (Aprovado / Recusado); aprovado → Preparar a nota (ou Abrir a nota). O seletor virou **"Corrigir situação à mão"**, no pé do trilho |
+| Botão "Salvar orçamento" e aviso de alteração não salva | **Salva sozinho** 1,2 s depois da última alteração ("Salvo às 13:42" no cabeçalho). Sair da página, abrir a nota, gerar PDF ou enviar gravam o que falta antes |
+| Condições comerciais fechadas no pé do formulário | No trilho, em **"Para o cliente"** (validade, pagamento, prazo, garantia lidos; "Editar condições" abre os mesmos campos) |
+| Trilho: total, situação, envio, nota misturados | Seções: total (com itens e desconto em linhas de conta), o que o técnico pediu, Para o cliente, Envio, resposta/baixa, nota (só quando já existe), Histórico, e no pé "Corrigir situação à mão" e "Excluir" |
+
+**Salvar sozinho, como funciona.** `_avAgendarSalvar` (ligado uma vez em
+`_avBindEventos`, para qualquer input/select/textarea do formulário menos os
+que gravam sozinhos: itens, item novo, fotos e a situação à mão) marca
+`_avSujo`, conta `_avEdicaoSeq` e agenda `_avSalvarJa`. O salvamento é o
+`_avAcao("salvar", { silencioso: true })`: grava, não redesenha a página
+(tiraria o foco), e `_avAtualizarResumos` refaz só a frase do cliente e o
+"Para o cliente".
+
+⚠️ **O corpo do PATCH é lido antes de qualquer `await`** (`_avCorpoSalvar`,
+separado do `_avAcao`). `_avPodeSair` limpa `_avSelecionado` na hora em que a
+pessoa sai; se o corpo fosse lido depois do `await _avGarantirRegistro()`,
+ele já não existiria. E o `_avSujo` só é limpo se `_avEdicaoSeq` não mudou
+durante o pedido: o que foi digitado no meio não se perde.
+
+**No modo documento** (enviado ou aprovado, `admin-orc-doc.js`), o
+`#avModalBody` ganha `.is-doc-modo` e somem o "trocar", o "Editar condições"
+e a situação à mão. "Ver documento" grava o que falta e redesenha (antes
+perguntava se descartava).
+
+O `admin-orc-pecas.js` não foi reescrito: ele decora as linhas que têm o
+campo da descrição, e agora só a linha aberta tem. O "escolher" de uma linha
+fechada abre o item e dispara o "trocar" dele.
+
+### Nota (`public/admin-nota.js`)
+
+| Antes | Agora |
+|---|---|
+| Emitir apagado sem dizer por quê | **"Faltam N coisas"** ao lado dele, leva à lista do trilho |
+| Cartões Destinatário, Itens, Informações adicionais e Resumo; o espelho atrás de um botão | **A nota é a coluna principal** (`_nfpPapelHtml`): o conteúdo do espelho no visual do painel, com o CNPJ vazio e a peça sem produto **marcados onde faltam**. O espelho fiel continua em "Ver no formato da DANFE" |
+| "Não dá para emitir", "Antes de emitir" e "Impostos: ainda não conferidos" soltos | **"Para emitir"** no topo do trilho (`_nfpParaEmitirHtml`): lista que fica verde item a item (destinatário, peça ou serviço, produto do Omie, impostos), com os botões de resolver de sempre embaixo |
+| Trilho fixo mais alto que a tela (o Envio nunca aparecia) | Trilho rola com a página |
+
+Some o "Resumo" (os totais estão no papel). O cartão Impostos fica só depois
+da simulação (com PIS, COFINS e o destacado); antes disso o "Para emitir"
+diz em que pé está.
+
+### Testado (banco de teste, 26/11/2026)
+
+1440×900 e 375 px. Orçamento: item abre e fecha (clique, Enter, Esc), Enter
+no item novo adiciona e devolve o cursor (item de teste removido depois),
+salvar sozinho grava no servidor (conferido pela rota da lista) e grava ao
+sair da página antes do tempo, enviado → "Registrar resposta → Aprovado"
+volta a aprovado com "Preparar a nota" no topo, modo documento sem os
+controles de edição. Nota: "Faltam 3 coisas", CNPJ e peça marcados no papel,
+"Ver no formato da DANFE" abre o espelho, sem rolagem lateral no celular.
+Testes `trilho-os-vinculada` 13/13, `orcamento-vincula-os` 22/22,
+`painel-novo` 35/35. **Não exercitado:** a emissão de verdade (Omie sem
+sandbox) e o envio por e-mail.
+`admin.css?v=397`, `admin.js?v=436`, `admin-nota.js?v=7`,
+`admin-orc-doc.js?v=5`, `admin-orc-pecas.js?v=7`.
+
+### Envio só quando tem o que dizer (26/11/2026)
+
+Pergunta do Pedro sobre o bloco Envio do trilho (*"pra q serve esse bloco"*):
+no rascunho com e-mail ele só dizia "Pelo botão Enviar ao cliente, no topo".
+Agora o bloco (`#avEnvioSec`) some nesse caso e aparece quando tem o que
+dizer: depois de enviado (data e "Visível no painel do cliente") e quando
+falta o e-mail, explicando o botão apagado. Quem decide é o
+`_avAtualizarDestinatario`, que já é chamado ao trocar o prédio ou o e-mail do
+avulso. Conferido nos três casos no banco de teste. `admin.js?v=437`.
+
+## O carregamento das páginas de registro (26/11/2026)
+
+Pedido do Pedro: *"a forma q algumas paginas abre qnd n tem coisa carregadas
+ainda me incomodam"*. Medido com as respostas atrasadas 2,5 s no navegador:
+as listas, o Hoje, a Agenda e o Monitoramento já tinham esboço; as páginas
+de registro não.
+
+| Página | Antes | Agora |
+|---|---|---|
+| Chamado | página em branco, "Carregando…" no meio, sem voltar | voltar, a caixa com o número (CH-…), linha do tempo e as duas colunas em esboço |
+| Nota | página em branco, "Carregando a nota…" no canto | voltar, topo com título e linha do tempo, o papel e o trilho em esboço |
+| O.S. | "Carregando…" no meio da caixa, "Editar" clicável | número da lista no título, linha do tempo e colunas em esboço, botões do cabeçalho desligados (`#osFicha.is-carregando`) |
+| Orçamento | "Carregando…" nos itens e **total em R$ 0,00** até as linhas chegarem | itens em esboço; o total e a linha de baixo em esboço até as linhas chegarem (`_avAtualizarTotalRail`) |
+| Condomínio | "Carregando condomínio…" na primeira abertura; "Contrato: carregando…" | voltar, cabeçalho e as três colunas em esboço; o contrato em esboço |
+
+**Uma peça só:** `_esq(largura, altura)`, `_esqTempo(n)` e `_esqBloco(linhas)`
+no `admin.js` (bloco "O ESBOÇO DE CARREGAMENTO"), com a barra `.esq` no
+`admin.css` (o mesmo brilho `hjBrilho` do Hoje). O contêiner `.esq-cx` só
+aparece depois de **150 ms**: carregamento rápido vai direto ao conteúdo, sem
+piscar o esboço. Sem animação com `prefers-reduced-motion`.
+
+No banco de teste (remoto) a O.S. leva ~1,5 s e a nota ~2,1 s para
+responder: é justamente o intervalo que o esboço cobre. Conferido com e sem o
+atraso artificial; o conteúdo substitui o esboço sem pular de lugar.
+`admin.css?v=400`, `admin.js?v=439`, `admin-nota.js?v=8`,
+`admin-condominio.js?v=19`.
+
+---
+
+## Atendimento: o chamado na língua da fila (27/11/2026)
+
+O Pedro achava que a tela incomodava. O diagnóstico: **eram duas telas
+costuradas**. A fila vinha do redesenho de 19/11, e o palco mostrava o painel
+da tela Chamados transplantado, com outra língua visual (selos chapados, botão
+em toda linha, seções em caixa alta, uma linha do tempo de meia tela). Na
+fila, o vermelho estava em todo lugar e não marcava mais nada, e a mesma
+contagem aparecia três vezes: frase do topo, chips e linhas. Maquete aprovada
+em `/dev/_atendimento-preview.html` (`public/_atendimento-preview.{html,js}`).
+
+### O chamado (`gbAtChDetalhe`, em `public/admin-atendimento.js`)
+
+- `renderChDetalhe` (admin.js) continua desenhando o `#chDetailCol`. **Quando
+  o bloco está no palco do Atendimento**, chama `window.gbAtChDetalhe(ch)` no
+  lugar do desenho antigo. A tela Chamados e a página `#/chamados/<id>` seguem
+  com o de sempre.
+- ⚠️ **A lógica é a mesma, só o desenho muda.** O detalhe novo usa os mesmos
+  `data-action` (fechar, reabrir, cancelar, vincular técnico/condomínio,
+  ver-condo, `data-ch-abrir-pagina`), os mesmos ids de linha que o "Trocar"
+  substitui por um seletor (`chTecnicoRow-N`, `chCondoRow-N`), o histórico
+  que se redesenha sozinho (`chHistSec-N`, `_chRenderHistoricoCard`), a
+  avaliação (`_chRenderAvaliacaoCard`) e as marcas do turno (`data-ch-esc`,
+  `_chRenderEscritorio`). Quem mexer em um desses no admin.js mexe nos dois
+  desenhos.
+- **Cabeçalho:** CH-0000 · canal · aberto há X, e o menu **⋯** (abrir em página
+  própria, marcar para o turno, cancelar por último e separado por um fio).
+  Título de 22 px; embaixo, prioridade, prédio (abre a ficha) e categoria.
+  Só depois a ação principal: Marcar como resolvido, ou Reabrir.
+- **Faixa do prazo**, uma só e só quando há o que dizer: sem primeira
+  resposta, fora do prazo de solução (com o limite), ninguém com ele,
+  resolvido em, cancelado em + motivo. Antes eram dois selos dentro de "Quem
+  está com ele".
+- **Linha do tempo numa linha** (Aberto · A caminho · Chegou · Resolvido).
+- **Marcar para o turno** abre pelo ⋯ um campo no corpo (`.atc-turno-form`). Se
+  já existe marca, aparece o bloco de sempre, com "Pedido atendido" ou
+  "Retirar".
+- **Como chegou:** o chamado com conversa no WhatsApp mostra "Pelo WhatsApp,
+  com fulano" e um atalho para a aba da conversa.
+- **Coluna lateral** (280 px; abaixo de 1240 px desce para baixo do corpo):
+  técnico, condomínio, responsável, quem pediu, primeira resposta e "O prédio
+  agora" (reservatórios com barra e bomba). "Trocar" virou link. Chamado
+  resolvido sem técnico mostra "— Registrar", não "Atribuir técnico".
+- "Mudar a prioridade" estava na maquete e **não entrou**: não existe ação
+  para isso hoje.
+
+### A fila
+
+- **A frase de contagem do topo saiu** (repetia os chips).
+- **Chips à vista:** Em aberto · Sem técnico · Fora do prazo · P1 (os de alarme
+  somem quando vazios). Preventivas, Resolvidos, Cancelados e Todos (e, nas
+  conversas, Encerradas e Todas) foram para **Mais ▾** (`NO_MAIS`). Na largura
+  da fila são duas linhas, não três.
+- **Sem a bolinha de canal em toda linha.** O ícone só aparece, pequeno e ao
+  lado do prédio, para WhatsApp, sensor e preventiva. Nas conversas saiu a
+  etiqueta "WhatsApp", que era a mesma em todas.
+- **Só o P1 é preenchido;** P2 a P4 são contorno. "Fora do prazo" é texto,
+  sem negrito. O técnico aparece pelo nome curto ("Carlos T."), não pelas
+  iniciais. O tempo tem um formato só ("5 h", "3 d", "120 d").
+- O item escolhido ganha um fio à esquerda.
+
+### Histórico com nome (vale para todas as telas)
+
+`_chFmtValor` (admin.js) trocava técnico, condomínio e responsável por `#id`
+("Técnico: #1 → #2"). Agora busca o nome em `_tecnicosData`, `_condominios` e
+`_usuariosData`; o `#N` fica só para quem não está mais nessas listas.
+
+### Testado (banco de teste, 27/11/2026)
+
+1440×900 e 375×812, sem erro novo no console: chamado aberto fora do prazo,
+resolvido, resolvido sem data de fechamento; menu ⋯; campo do turno abrir e
+cancelar; "Trocar" técnico abre o seletor e o ✕ volta; Mais → Resolvidos;
+`#/chamados` continua com o painel antigo e a volta ao Atendimento hospeda o
+bloco de novo; celular com "← Fila" e sem rolagem lateral.
+
+**Segunda rodada, gravando de verdade (chamado 13 do banco de teste,
+27/11/2026):** resolver e reabrir; atribuir técnico, trocar e voltar a "sem
+técnico"; marcar para o turno pelo ⋯ e retirar; cancelar pelo ⋯ (modal com
+motivo) e reabrir. Todas gravaram (conferido no `GET /chamados/13` e no
+`/historico`) e a tela redesenhou sozinha. O chamado voltou ao estado de antes
+(aberto, sem técnico, sem marca); só `fechado_em` e `cancelado_em` ficaram
+preenchidos, porque o servidor não os apaga ao reabrir.
+
+**WhatsApp com conversa simulada só na memória da página** (o banco de teste
+não tem conversa nem a integração ligada; `fetch` interceptado, nada foi ao
+banco): chamado com telefone ganha as abas, canal "WhatsApp", "Como chegou" e
+"Quem pediu"; "Ver a conversa →" abre o chat hospedado com as mensagens; a
+volta para a aba Chamado redesenha o detalhe; a fila de Conversas mostra
+"Sem resposta · Com a IA · Mais" e abre em `#/atendimento/c<id>`. O chat em si
+continua com o desenho antigo (não fazia parte deste redesenho).
+
+Dois defeitos antigos achados nesse teste e corrigidos (valem para o painel
+antigo também):
+- **Histórico parado até o F5.** O `_chHistCache` só era apagado pelas marcas
+  do turno; resolver, reabrir, cancelar e trocar técnico/prédio gravavam no
+  `historico_chamados` e a tela seguia mostrando a cópia velha. Agora todas
+  apagam a entrada do chamado antes do `carregarTudo`.
+- **"Resolvido" feito em chamado reaberto.** Reabrir não apaga o `fechado_em`;
+  a linha do tempo lia só a data. A etapa final agora só conta com o status
+  fechado/cancelado.
+
+**Não testado:** o perfil operador; uma conversa real do WhatsApp.
+`admin.css?v=404`, `admin.js?v=444`, `admin-atendimento.js?v=11`.
+
+## Atendimento: a conversa do WhatsApp no mesmo desenho (27/11/2026)
+
+Continuação do redesenho do chamado: com ele novo ao lado, o chat ainda
+era o da tela WhatsApp (botões com emoji, cartões escuros, mensagens
+pequenas). Pedido do Pedro: *"faz o chat do whats agr"*.
+
+- **Mesma técnica do chamado.** `_waRenderChat` e `_waRenderInfo` (admin.js)
+  continuam desenhando; quando o bloco está no palco, chamam
+  `gbAtWaCabecalho(conv)` e `gbAtWaInfo(conv, condo, historico)`
+  (admin-atendimento.js). ⚠️ Os listeners moram nos próprios elementos
+  (`_waAcaoHandler` em `waChatHead` e `waInfoCol`), então os
+  `data-wa-action`/`data-conv-id`/`data-condo-id` são os mesmos, e os ids que o
+  admin.js procura também: `waIaSection`, `waIaResult` e o `.wa-info-acoes` em
+  volta do "Vincular", que o `_waAbrirSelecaoCondominio` troca pelo seletor.
+- **Cabeçalho:** iniciais (sem parênteses e afins), nome, telefone ·
+  condomínio, e o estado em palavras: "A IA está atendendo", "Assumida por
+  fulano", "Encerrada em…". Uma ação principal (Assumir conversa, Devolver à
+  IA ou Reabrir), Encerrar, e apagar num botão só de ícone, em vermelho. As
+  ações descem de linha quando o chat está estreito.
+- **Mensagens e caixa de escrever:** o markup é o do admin.js; só o CSS muda
+  dentro de `.at-wa` (fundo claro, balões brancos e verdes, texto 14 px, hora
+  legível, "Enviar" amarelo).
+- **Coluna de informações (280 px):** Contato, Condomínio (com endereço), "O
+  que fazer" (abrir chamado, telemetria do prédio, ou vincular/abrir sem
+  condomínio), "Pedir à IA" (resumir, sugerir resposta) e "Chamados deste
+  prédio". Sem emoji; ícones Lucide.
+- **Troca de tela com a mesma conversa** (Atendimento ↔ `#/whatsapp`): o chat
+  só se redesenhava ao mudar de conversa, então ficaria no desenho da outra
+  tela. `redesenharConversa()` redesenha onde ele está, guardando o resultado
+  da IA. As classes `atw-*` também têm estilo fora do palco.
+
+Defeitos antigos achados no teste e corrigidos:
+- **Caixa de escrever aparecendo em conversa encerrada.** O `_waRenderChat`
+  escondia e o `_waSelecionar` mostrava de novo logo depois, com um `flex`
+  fixo. Agora respeita o status (vale para a tela WhatsApp também).
+- **"Histórico de chamados" de conversa sem condomínio** listava os chamados
+  sem prédio de qualquer cliente (`condominio_id === null`). No palco fica
+  vazio. (A tela WhatsApp antiga continua com o filtro de antes.)
+
+### Testado (banco de teste, 27/11/2026)
+
+Com uma conversa **simulada só na memória da página** (`fetch` interceptado
+e com estado; o banco de teste não tem conversa nem a integração ligada) e o
+`confirm` da página respondendo "sim" (assumir, devolver e encerrar pedem
+confirmação do navegador, e o navegador automatizado responde "não"):
+assumir, devolver à IA, encerrar (cabeçalho, aviso no fim e caixa escondida),
+reabrir, sugerir resposta → "Usar essa resposta" → Enviar (mensagem nova no
+fim), resumir, abrir e cancelar o seletor de condomínio, Atendimento →
+`#/whatsapp` → Atendimento (cada tela no seu desenho), 1440×900 e 375×812 sem
+rolagem lateral. **Não testado:** conversa real, vincular de verdade, abrir
+chamado a partir da conversa, apagar. ⚠️ Abaixo de 1180 px a coluna de
+informações continua escondida (já era assim): vincular e IA só no
+computador. `admin.css?v=406`, `admin.js?v=446`, `admin-atendimento.js?v=13`.
+
+## Orçamento: o que estava passando despercebido (27/11/2026)
+
+Pergunta do Pedro com um print do formulário: *"precisa dá uma melhorada no
+visual do orçamento, n sei se está com a melhor visibilidade possível"*. A
+estrutura de 26/11 ficou; o que mudou é o que a tela não deixava ver. Sem
+maquete, a pedido dele ("pode ir direto").
+
+- **A validade avisa** (`_avValidadeKv`, admin.js). Rascunho e enviado
+  vencidos mostram a data em vermelho e uma faixa "venceu ontem / venceu há N
+  dias"; até 5 dias antes (o prazo do lembrete do job de vencimento), em
+  âmbar, "vence em N dias". "renovar" abre as condições já no campo da data
+  (`data-av-renovar`). A conta é pela data em texto (`YYYY-MM-DD`), sem
+  `new Date()` na validade, que é DATE.
+- **O envio leva ao campo.** "Preencha o e-mail do cliente" não dizia onde.
+  Avulso: "preencher o e-mail" abre o bloco do cliente no campo
+  (`data-av-preencher-email`). Condomínio sem e-mail: "cadastrar o e-mail"
+  abre a ficha de cadastro (`data-action="editar-condominio"`). Sem cliente:
+  "Escolha o cliente para poder enviar."
+- **Peça | Serviço na linha.** O "marcar" amarelo parecia link e obrigava a
+  abrir o item. Agora a linha sem marca mostra os dois botões (âmbar de
+  pendência), com o mesmo `data-pc-nat` do admin-orc-pecas.js; botão dentro da
+  linha fechada não abre o item. A caixa "Marque Peça ou Serviço…" embaixo da
+  tabela some quando nada está marcado (os botões já dizem), e com marcação
+  parcial vira "Falta marcar N linhas…".
+- **A ficha técnica inteira** (`_avItemSubHtml`): linha própria, até 3 linhas,
+  sem itálico. Antes, cortada em 70 caracteres no fim da linha do Omie.
+- **Menos fios:** os títulos de seção sem sublinhado (fica só o fio entre as
+  seções), linhas da tabela mais claras, e o traço solto embaixo de "Editar
+  condições" saiu.
+- **"Adicionar" com cara de botão** (sem amarelo, que é da ação do topo) e o
+  campo de descrição do item novo sem tracejado.
+- **Constatação** em 14 px (estava fixada em 12 px no HTML).
+
+### Testado (banco de teste, 27/11/2026)
+
+OR-000056 em 1440×900, 1100×800 e 375×812, sem rolagem lateral. Validade de
+ontem, cliente avulso sem e-mail e ficha técnica longa **simulados na memória
+da página** (recarregado em seguida; conferido que nada foi gravado): faixa
+"venceu ontem", "renovar" abre as condições no campo da data, "preencher o
+e-mail" abre o bloco do cliente no campo. "Peça" na linha **gravou de
+verdade** (natureza = peça, a linha não abriu, o rodapé passou a DANFE) e foi
+desfeito pela mesma rota. **Não testado:** "cadastrar o e-mail" de condomínio
+sem e-mail (o do teste tem), o aviso "vence em N dias", o perfil operador.
+`admin.css?v=408`, `admin.js?v=447`, `admin-orc-pecas.js?v=9`.
+
+## Orçamento: hierarquia (27/11/2026)
+
+Pedido do Pedro: *"falta hierarquia, ta tudo mt chapado"*. O diagnóstico:
+título de seção, rótulo, valor, linha do tempo e histórico tinham o mesmo
+corpo (~13px) e o mesmo peso (600–700), e as seções eram separadas pelo mesmo
+intervalo que separava título e conteúdo. Nada liderava.
+
+Três níveis, só com corpo, peso, cor e espaço (sem caixa nova, sem cor nova):
+
+1. **Quem e o quê** — número do orçamento em Martian Mono 20px (é código);
+   nome do cliente 15px; descrição e total de cada item 14px, com
+   quantidade e unitário recuados em `--tinta-2`; total do trilho 34px.
+2. **O que acompanha** — títulos de seção 15px; constatação 14,5px;
+   "O que o técnico pediu" passou a usar o mesmo título de seção do trilho
+   (`.av-rail-h`) em vez do rótulo cinza do total.
+3. **O que se consulta** — linha do tempo em 12,5px (só a etapa da vez em
+   tinta cheia); Fotos um degrau abaixo dos Itens; Histórico
+   (`.av-rail-meta`) com título e valores em cinza.
+
+Ritmo: 28px entre as seções da coluna, 10px do título ao conteúdo; o
+cabeçalho da tabela perdeu a faixa cinza.
+
+**O que trava o envio sobe.** Sem e-mail, o "Enviar ao cliente" fica apagado
+e o motivo morava cinza no meio do trilho. Agora `_avAtualizarDestinatario`
+marca `#avEnvioSec.is-falta`, e o CSS (`order: 1` no trilho) o põe logo abaixo
+do total, em âmbar. Com e-mail nada muda.
+
+CSS no bloco "PÁGINA DO ORÇAMENTO: HIERARQUIA" no fim de `admin.css`, tudo
+escopado em `#avModal.is-pagina`. `admin.css?v=410`, `admin.js?v=448`.
+
+**O total cabe sempre numa linha.** Em 34px a Martian Mono ocupa ~0,68em por
+caractere: "R$ 1.000,00" media 254px num trilho de 255px e quebrava no
+espaço. `_avAtualizarTotalRail` grava o número de caracteres em
+`--av-total-n`, o trilho é container (`container-type: inline-size`) e a
+fonte é `min(34px, 100cqi / (n × 0,7))`, com `nowrap`. Medido: R$ 0,00 em
+34px, R$ 12.345,67 em 30px, R$ 1.234.567,89 em 24px, todos sem estourar.
+⚠️ Ao medir isso por script, espere um quadro entre trocar o texto e ler o
+`getComputedStyle`: lido no mesmo tique, o Chrome devolve o tamanho antigo.
+`admin.css?v=411`, `admin.js?v=449`.
