@@ -102,7 +102,9 @@ no ladrão, e no ladrão com a bomba ligada; o relógio da regra de tempo, ver
 
 **`alertas`** — alertas de telemetria (offline, nível). Chaveados por device.
 `id`, `device_id`, `tipo`, `mensagem`, `status('aberto')`, `criado_em`,
-`atualizado_em`.
+`atualizado_em`, `assumido_por` (FK `usuarios`, `ON DELETE SET NULL`) e
+`assumido_em` (migration 119: quem assumiu o alerta no Monitoramento; não
+fecha nada, o alerta segue aberto até ser resolvido).
 Índice **parcial único** `uniq_alerta_aberto (device_id, tipo) WHERE
 status='aberto'` — garante 1 alerta aberto por device+tipo (upsert idempotente).
 

@@ -124,6 +124,7 @@ segue no comportamento padrão do Express.
 | GET | `/alertas-abertos` | adminOnly |
 | GET | `/alertas/:device_id` | adminOnly (histórico do device) |
 | PATCH | `/alertas/:id/fechar` | **adminOnly** |
+| PATCH | `/alertas/:id/assumir` | **adminOnly** — grava `assumido_por`/`assumido_em` (migration 119); 404 se o alerta não existe ou já foi resolvido |
 | GET | `/alertas/comentarios/:origem/:id` | adminOnly |
 | POST | `/alertas/comentarios` | adminOnly |
 | POST | `/alertas/analisar-ia` | adminOnly (análise sob demanda, gpt-4o-mini) |
@@ -484,7 +485,7 @@ ao e-mail cadastrado (2FA equivalente ao do login).
 ## Admin (`/admin`)
 
 | GET | `/admin/status` | adminOnly (status agregado por condomínio + lat/lng/endereço/zona) |
-| GET | `/admin/historico?device_ids=A,B&horas=N` | adminOnly (até 10 devices) |
+| GET | `/admin/historico?device_ids=A,B&horas=N` | adminOnly (até 10 devices). Cada ponto: `bucket`, `nivel_pct_avg`, `bomba_ligada` (desde 03/12/2026) |
 | GET | `/admin/geocode?q=` · `/admin/reverse-geocode?lat=&lon=` | adminOnly (proxy Nominatim) |
 | GET/POST/PATCH/DELETE | `/admin/usuarios[/:id]` | GET adminOnly; escrita masterAdmin. **`senha` é opcional para `role='cliente'`** (25/08/2026): ele entra por código no e-mail, e nasce com hash de 32 bytes aleatórios. Para acesso interno a senha segue obrigatória |
 | POST | `/admin/usuarios/:id/reset-senha` | masterAdmin. **Não vale para cliente** — ele não tem senha; o botão some da lista |

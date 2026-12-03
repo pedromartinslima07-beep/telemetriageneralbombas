@@ -238,7 +238,8 @@ router.get("/historico", authRequired, adminOnly, async (req, res) => {
                WHEN 'baixo'       THEN 30
                WHEN 'muito_baixo' THEN 10
              END)
-         ))::int AS nivel_pct_avg
+         ))::int AS nivel_pct_avg,
+         BOOL_OR(bomba_ligada) AS bomba_ligada
        FROM leituras
        WHERE device_id = ANY($1::text[])
          AND criado_em >= NOW() - ($3 || ' hours')::interval
@@ -252,7 +253,7 @@ router.get("/historico", authRequired, adminOnly, async (req, res) => {
     const series = {};
     for (const id of deviceIds) series[id] = [];
     for (const row of result.rows) {
-      series[row.device_id]?.push({ bucket: row.bucket, nivel_pct_avg: row.nivel_pct_avg });
+      series[row.device_id]?.push({ bucket: row.bucket, nivel_pct_avg: row.nivel_pct_avg, bomba_ligada: row.bomba_ligada });
     }
 
     return res.json({ horas, bucket_sec: bucketSec, series });

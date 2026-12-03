@@ -14,10 +14,12 @@ router.get("/alertas-abertos", authRequired, adminOnly, async (req, res) => {
   try {
     const result = await pool.query(
       `
-      SELECT id, device_id, tipo, mensagem, status, criado_em, atualizado_em
-      FROM alertas
-      WHERE status = 'aberto'
-      ORDER BY criado_em DESC
+      SELECT a.id, a.device_id, a.tipo, a.mensagem, a.status, a.criado_em, a.atualizado_em,
+             a.assumido_por, a.assumido_em, u.nome AS assumido_por_nome
+      FROM alertas a
+      LEFT JOIN usuarios u ON u.id = a.assumido_por
+      WHERE a.status = 'aberto'
+      ORDER BY a.criado_em DESC
       LIMIT 500
       `
     );
@@ -56,6 +58,38 @@ router.patch("/alertas/:id/fechar", authRequired, adminOnly, async (req, res) =>
   } catch (error) {
     console.error("Erro ao fechar alerta:", error);
     return res.status(500).json({ error: "Erro ao fechar alerta" });
+  }
+});
+
+/**
+ * PATCH /alertas/:id/assumir  (admin, gerente, operador)
+ * Grava quem está cuidando do alerta (migration 119). Não fecha nada: o alerta
+ * segue aberto até ser resolvido. Assumir de novo passa para quem clicou.
+ */
+router.patch("/alertas/:id/assumir", authRequired, adminOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "id inválido" });
+  }
+  try {
+    const result = await pool.query(
+      `
+      UPDATE alertas a
+      SET assumido_por = $2, assumido_em = NOW()
+      FROM (SELECT $2::int AS uid) p
+      LEFT JOIN usuarios u ON u.id = p.uid
+      WHERE a.id = $1 AND a.status = 'aberto'
+      RETURNING a.id, a.assumido_por, a.assumido_em, u.nome AS assumido_por_nome
+      `,
+      [id, req.user?.id || null]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: "Alerta não encontrado ou já resolvido" });
+    }
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error("Erro ao assumir alerta:", error);
+    return res.status(500).json({ error: "Erro ao assumir alerta" });
   }
 });
 

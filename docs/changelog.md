@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 119 | alertas_assumido | `alertas.assumido_por` (FK `usuarios`, `ON DELETE SET NULL`) e `assumido_em`: quem assumiu o alerta de telemetria no Monitoramento. ✅ Teste e produção (03/12/2026; produção pelo console do Railway). Ver a entrada de 03/12/2026 abaixo |
 | 118 | whatsapp_vinculo_status | `clientes_whatsapp.condominio_informado_id` (o condomínio que o contato disse ser o dele, a confirmar pela equipe) e `mensagens_whatsapp.status_envio`, `status_em`, `erro_envio` (o que a Meta disse de cada mensagem enviada). ✅ Teste e ✅ **produção** (03/12/2026, antes do push; colunas conferidas). Ver a entrada de 03/12/2026 abaixo |
 | 117 | orcamento_cobrado_fora | `orcamentos.cobrado_fora_em`, `cobrado_fora_por`, `cobrado_fora_obs`: aprovado cobrado pelo Omie fora do sistema sai da fila de sem nota. ✅ Teste e ✅ **produção** (02/12/2026, antes do push). Ver a entrada de 02/12/2026 abaixo |
 | 116 | orcamento_solicitados_operador | `orcamentos.origem` aceita `'operador'` (o operador pede orçamento ao escritório) e `ordens_servico.orcamento_revisao_*` (o admin manda o pedido do técnico ao operador para aprofundar; a resposta grava à parte do texto do técnico). ✅ Teste (30/11/2026); ✅ **produção** (30/11/2026, antes do push; colunas conferidas). Ver [painel-operador.md](modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116) |
@@ -20085,3 +20086,22 @@ A resposta da opção 1 (Suporte) também perdeu o “Se estiver sem água, avis
 
 Sem migration. Clique no menu responde sem espera; "oi", "menu" e número de opção esperam até 2 s (antes 4). Enquanto a IA pensa, o cliente vê a mensagem lida e "digitando…" (`marcarLidaDigitando`). No painel: fila de Conversas atualiza a cada 5 s, abre em "Todas" (mais recente primeiro), Assumir sem caixa de confirmação, a conversa aberta não some da fila ao mudar de filtro, e recarregar a mesma conversa não mostra mais "Carregando…". `admin.js?v=471`, `admin-atendimento.js?v=16`. Detalhes em [WhatsApp e IA](modulos/whatsapp-ia.md#respostas-mais-rápidas-e-painel-sem-piscar-03122026).
 
+## 2026-12-03 — Monitoramento em quadros por prédio
+
+Migration **119** (`alertas.assumido_por`, `assumido_em`). A tela de
+Monitoramento troca a lista + painel lateral por **um quadro por prédio**:
+cisterna, bomba e caixa desenhadas como na casa de máquinas, com as faixas de
+45 % e 20 % dentro de cada reservatório e a água correndo no cano quando a
+bomba está ligada. O prédio que pede atenção abre na largura toda, com "O que
+está acontecendo" (desde quando, tendência das últimas 6 h, o que a bomba fez,
+uma dica), o gráfico e os alertas; os normais ficam compactos.
+
+- `PATCH /alertas/:id/assumir` (novo) grava quem está cuidando; o selo para de
+  piscar. `GET /alertas-abertos` passa a trazer `assumido_por`, `assumido_em`,
+  `assumido_por_nome`.
+- `GET /admin/historico` passa a trazer `bomba_ligada` por bucket (aditivo).
+- `admin-monitoramento.js` reescrito (`?v=11`), bloco `.mn-*` do `admin.css`
+  trocado (`?v=444`). O polling repinta só o quadro que mudou.
+- Maquete aprovada: `public/_monitoramento-preview.html` (só em `/dev/`).
+
+Detalhes em [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).

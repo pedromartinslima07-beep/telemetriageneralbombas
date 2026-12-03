@@ -2968,3 +2968,61 @@ fonte é `min(34px, 100cqi / (n × 0,7))`, com `nowrap`. Medido: R$ 0,00 em
 ⚠️ Ao medir isso por script, espere um quadro entre trocar o texto e ler o
 `getComputedStyle`: lido no mesmo tique, o Chrome devolve o tamanho antigo.
 `admin.css?v=411`, `admin.js?v=449`.
+
+## Monitoramento em quadros por prédio (03/12/2026)
+
+O Pedro achou a tela da etapa 2 fraca ("precisa melhorar essa tela"), recusou
+a primeira maquete (tabela refinada) e aprovou a segunda: **um quadro de
+comando por prédio**. Maquete em `public/_monitoramento-preview.html` (só em
+`/dev/`), com três cenários de exemplo.
+
+**O desenho.** Cada quadro desenha os reservatórios como colunas d'água, na
+ordem cisterna → outros (poço, reserva) → caixas, e a bomba entre eles, num
+cano que sai de baixo e sobe até o topo da caixa (o recalque). Cada aparelho
+mede a bomba que enche o próprio reservatório, então a bomba é desenhada antes
+de cada caixa. Bomba ligada: a água corre no cano e o ícone gira. Combinação
+que não bate (nível baixo com bomba desligada, ou ligada sem o nível subir):
+bomba em amarelo, com o texto "e não liga" / "e não enche". As faixas do
+backend (45 % e 20 %) ficam desenhadas dentro de cada reservatório.
+
+⚠️ **Cadastro antigo usa `tipo = 'caixa'` até para a cisterna.** O desenho
+desempata pelo nome (`/cisterna|inferior/i`). Sem isso a cisterna do DEMO
+Aurora aparecia depois das caixas.
+
+**O prédio que pede atenção** vem primeiro e aberto na largura toda:
+- cabeçalho com o selo (que **pisca até alguém cuidar**: alerta assumido ou
+  chamado aberto), Abrir chamado / Ver CH-NNNN, Assumir, Histórico e PDF;
+- "O que está acontecendo": desde quando (o `criado_em` do alerta), a
+  tendência das últimas 6 h e se a bomba ligou desde o alerta (os dois tirados
+  da série do gráfico, que agora traz `bomba_ligada`), e uma dica por regra;
+- os alertas abertos com Resolver e comentários, e os já resolvidos;
+- o gráfico (24 h / 7 dias / 30 dias, 7 dias por padrão) com "baixo" e
+  "crítico" escritos, desenhado na largura real da coluna.
+
+Prédio com 3 ou mais reservatórios: o desenho ganha a linha inteira e o caso
+e o gráfico vão para baixo. Os normais ficam em quadros compactos, que abrem
+no clique.
+
+**Assumir** (`PATCH /alertas/:id/assumir`, migration 119) é o "reconhecer" dos
+sistemas de supervisão: grava quem está cuidando para duas pessoas não
+investigarem a mesma coisa. Não fecha o alerta.
+
+⚠️ **O polling (7 s) repinta por quadro, comparando o HTML com o da última
+pintura.** E o gráfico anda de minuto em minuto: com `Date.now()` cru a janela
+mudava a cada 7 s e todo quadro aberto era repintado sem dado novo (medido com
+MutationObserver: de 44 mutações em 16 s para uma por minuto).
+
+O que continuou: `gbMonEscolher(id)` (Ctrl+K e Hoje), o endereço
+`#/monitoramento/<id>` (abre o quadro com aquele reservatório no gráfico), o
+mapa com os técnicos (clicar no pino abre o quadro), o filtro por condomínio, a
+busca e o botão de novo reservatório. Saiu o chip "Nível baixo ou crítico"
+(coberto por "Pedem atenção").
+
+**Testado (banco de teste, 03/12/2026):** `PATCH /alertas/:id/assumir` → 200
+com `assumido_por_nome`, id inexistente → 404, `/alertas-abertos` com os campos
+novos, `/admin/historico` com `bomba_ligada`; tela no painel novo (porta 3012,
+`PAINEL_NOVO`) com o DEMO Aurora (4 reservatórios sem sinal, chamado aberto) e
+o Jardim Botânico (bomba ligada), abrir/recolher quadro, desktop e 375 px sem
+estouro horizontal, **Assumir pela tela** (os 3 alertas restantes do DEMO
+assumidos, o botão some e o nome aparece) e o **modo Mapa**. **Não testado:**
+Resolver pela tela (a rota é a mesma de antes, sem mudança).

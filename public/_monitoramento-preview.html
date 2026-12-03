@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050f38">
+<title>GENERAL • Monitoramento (maquete 2)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/_monitoramento-preview.css?v=5">
+</head>
+<body>
+<!-- DIREÇÃO — Monitoramento · maquete 2 · 03/12/2026
+     THESIS: a carteira como uma parede de quadros de comando, um por prédio.
+     Cada quadro desenha os reservatórios do prédio como colunas d'água e a
+     bomba como lâmpada entre elas. Recusa a tabela de linhas iguais, onde o
+     problema tem o mesmo tamanho que o normal.
+     OWN-WORLD: registro de gestão do admin. Campo #f3f5f9, placa branca com
+     fio de 1px e canto de 10px, menu marinho, amarelo só no botão primário,
+     água em marinho-600, estado nas famílias -t, Martian Mono só em medida.
+     STORY: de longe se vê qual prédio está fora: o quadro dele vem primeiro,
+     aberto e largo, com o caso escrito (desde quando, o que a bomba fez,
+     quem assumiu). Os normais ficam em quadros compactos, que abrem no clique.
+     FIRST VIEWPORT: veredito em uma frase no topo, com os filtros à direita;
+     o quadro aberto do problema na largura toda; a grade dos normais embaixo.
+     FORM: quadro de comando por prédio (candidato 7, no lugar da tabela
+     recusada) + a lâmpada que fica acesa até alguém assumir (painel de
+     embarque). Semente 6e3657dd.
+     FINISH: unreviewed and undocumented is unfinished; this build ends with
+     the finish review, the verdict, and DESIGN.md
+     ⚠️ MAQUETE ESTÁTICA, sem API, dados de exemplo. Só em /dev/. -->
+
+<div class="app">
+  <nav class="sb" aria-label="Menu principal">
+    <img class="sb-logo" src="/static/logo-topo.png" alt="GENERAL" width="826" height="180">
+    <a href="#"><i data-lucide="sun"></i>Hoje</a>
+    <a href="#" class="on" aria-current="page"><i data-lucide="activity"></i>Monitoramento<b class="sb-n" id="sbN"></b></a>
+    <a href="#"><i data-lucide="inbox"></i>Atendimento</a>
+    <a href="#"><i data-lucide="calendar-days"></i>Agenda</a>
+    <span class="sb-g">Documentos</span>
+    <a href="#"><i data-lucide="clipboard-check"></i>Ordens de serviço</a>
+    <a href="#"><i data-lucide="file-text"></i>Orçamentos</a>
+    <a href="#"><i data-lucide="landmark"></i>Financeiro</a>
+    <span class="sb-g">Carteira</span>
+    <a href="#"><i data-lucide="building-2"></i>Condomínios</a>
+    <a href="#"><i data-lucide="file-signature"></i>Contratos</a>
+    <a href="#"><i data-lucide="repeat"></i>Preventivas</a>
+    <a href="#"><i data-lucide="box"></i>Equipamentos</a>
+    <a href="#"><i data-lucide="bar-chart-3"></i>Relatórios</a>
+  </nav>
+
+  <div class="main">
+    <header class="topo">
+      <h1>Monitoramento</h1>
+      <span class="topo-busca"><i data-lucide="search"></i>Buscar condomínio, chamado, O.S.…<kbd>Ctrl K</kbd></span>
+      <span class="esp"></span>
+      <span class="vivo"><i></i>Ao vivo · <time>16:37</time></span>
+    </header>
+
+    <main class="tela">
+      <section class="veredito" aria-live="polite">
+        <div class="v-txt">
+          <h2 id="vTitulo"></h2>
+          <p id="vSub"></p>
+        </div>
+        <div class="v-ctl">
+          <div class="seg" role="group" aria-label="Mostrar" id="filtros"></div>
+          <label class="campo"><i data-lucide="search"></i><input type="search" placeholder="Prédio ou reservatório" id="busca" aria-label="Buscar prédio ou reservatório"></label>
+          <div class="seg" role="group" aria-label="Modo de ver">
+            <button type="button" class="on" aria-pressed="true"><i data-lucide="layout-grid"></i>Quadros</button>
+            <button type="button" aria-pressed="false" title="O mapa continua como hoje"><i data-lucide="map"></i>Mapa</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="quadros" class="quadros"></div>
+
+      <details class="notas">
+        <summary>O que mudou em relação à tela de hoje</summary>
+        <ul>
+          <li><b>O prédio é o quadro, não a linha.</b> Cisterna, bomba e caixa aparecem juntas, como na casa de máquinas. A bomba fica entre as duas, porque é ela que leva a água de uma para a outra.</li>
+          <li><b>O problema ganha tamanho.</b> O prédio que pede atenção abre na largura toda, com o caso escrito e o gráfico. Os normais ficam pequenos e quietos.</li>
+          <li><b>Cor só no que foge do normal</b> (ISA-101). Água normal é marinho; amarelo e vermelho só no reservatório com problema.</li>
+          <li><b>A lâmpada fica acesa até alguém assumir.</b> “Assumir” é <b>função nova</b>: precisa guardar quem assumiu o alerta (coluna nova em <code>alertas</code>).</li>
+          <li><b>Precisa de dado que a tela ainda não calcula:</b> “desde quando” abaixo da faixa, “parado / enchendo / esvaziando” e quantas vezes a bomba ligou no dia. Tudo sai do histórico que já existe.</li>
+          <li><b>Saiu:</b> o segundo horário, o resumo repetido, os 4 chips, a coluna “Sem atualizar”.</li>
+        </ul>
+      </details>
+    </main>
+  </div>
+</div>
+
+<div class="mq" role="group" aria-label="Cenário de exemplo">
+  <span>Exemplo</span>
+  <button type="button" class="on" data-cen="hoje">Hoje</button>
+  <button type="button" data-cen="ruim">Dia ruim</button>
+  <button type="button" data-cen="cheia">Carteira maior</button>
+</div>
+
+<script src="/static/lucide.min.js"></script>
+<script src="/static/_monitoramento-preview.js?v=4"></script>
+</body>
+</html>

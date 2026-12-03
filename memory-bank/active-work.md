@@ -13,6 +13,16 @@ aliases:
 > Última sessão registrada: **2026-09-11**.
 > Roadmap completo em [`roadmap.md`](roadmap.md); decisões em [`decisions.md`](decisions.md).
 
+> ✅ **Monitoramento em quadros por prédio (03/12/2026) — no ar.**
+> Migration **119** ✅ teste, ✅ **produção (03/12/2026, pelo console do Railway)**.
+> `admin-monitoramento.js` (reescrito), `admin.css` (bloco `.mn-*`), `admin.html`,
+> `alertas.routes.js` (assumir), `admin.routes.js` (`bomba_ligada` no histórico).
+> Testado no painel local (rotas, Assumir pela tela, Mapa, 375 px). Commit e push
+> em 03/12/2026. ⚠️ O `DATABASE_URL` de prod do `.env` local recusa a senha
+> (`password authentication failed`) — atualizar a partir das Variables do
+> serviço Postgres no Railway antes do próximo `migrate.js --prod`. Ver
+> [redesenho-admin.md](../docs/modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
+
 > 🟡 **Nota sem orçamento em uma página (02/12/2026) — no código, sem commit.**
 > Sem migration. `admin-nota-nova.js` (novo), `admin-nota.js`, `admin-financeiro.js`,
 > `admin-condominio.js`, `admin.js/.css`, `admin.routes.js`, `relatorios.routes.js`.

@@ -374,8 +374,10 @@ anexado desde 27/11 (sem anexo se o PDF falhar; no ar em ae79d81); o arquivado �
 `orcamento.apagar_dias` (90 dias; 0 = não apaga) com cópia na lixeira. Migration 103
 (✅ produção, 23/11/2026; os 111 vencidos já arquivados). Ver [`../docs/modulos/orcamentos-vencimento.md`](../docs/modulos/orcamentos-vencimento.md).
 **Etapa 2:** Monitoramento é uma tela só (`admin-monitoramento.js`):
-Telemetria + Mapa + Alertas de telemetria, lista ou mapa e o reservatório ao
-lado; as telas antigas seguem alcançáveis por link.
+Telemetria + Mapa + Alertas de telemetria; as telas antigas seguem alcançáveis
+por link. **Desde 03/12/2026 em quadros por prédio** (cisterna → bomba → caixa
+desenhadas, o prédio com problema aberto com o caso escrito, "Assumir" alerta
+— migration 119). Ver [redesenho-admin.md](../docs/modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
 **Etapa 3:** Atendimento é uma caixa de entrada (`admin-atendimento.js`): fila
 de chamados e conversas, e o painel do chamado / chat do WhatsApp de sempre,
 movidos para a tela nova. Desde 27/11 o chamado no palco tem desenho próprio
