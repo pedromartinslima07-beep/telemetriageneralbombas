@@ -19924,7 +19924,8 @@ Branch `feature/whatsapp-coexistencia`, com a main mergeada nela. Sem migration.
 
 ## 2026-12-03 — Bot do WhatsApp: escalação, mensagem repetida e central
 
-Sem migration, sem mudança de front (nenhum `?v=` nem `sw.js`).
+No ar em 03/12/2026 (`c05ebb1`). Sem migration, sem mudança de front (nenhum
+`?v=` nem `sw.js`).
 
 - **Despedida da escalação chegava a lugar nenhum**: a IA chamava
   `escalar_para_atendente`, e o controller lia o `aguardando_atendente` que ela

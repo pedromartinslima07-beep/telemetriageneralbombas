@@ -95,7 +95,7 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
-### ⚠️ Bot do WhatsApp: escalação, repetida e central (03/12/2026, sem migration, NÃO no ar)
+### ⚠️ Bot do WhatsApp: escalação, repetida e central (03/12/2026, sem migration, no ar em c05ebb1)
 
 A despedida da escalação chega ao cliente; depois de escalar, a mensagem entra
 na mesma conversa (não abre outra com a IA do zero); reenvio da Meta não

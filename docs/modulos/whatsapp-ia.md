@@ -97,8 +97,8 @@ Modelo e `system_prompt` editáveis via config dinâmica (`ia.modelo`,
 
 ## Escalação, mensagem repetida e central (03/12/2026)
 
-Teste em `scripts/testes/whatsapp-escalacao.test.js` (19/19; o código antigo
-falhava em 14).
+No ar em 03/12/2026 (`c05ebb1`). Teste em
+`scripts/testes/whatsapp-escalacao.test.js` (19/19; o código antigo falhava em 14).
 
 - **A despedida da escalação chega.** `processarComIA` devolve `escalou` quando
   a própria IA chamou `escalar_para_atendente`. O controller relê o estado

@@ -128,7 +128,7 @@ aliases:
 > **03/12/2026:** mais 6 defeitos corrigidos (despedida da escalação
 > descartada, conversa nova depois de escalar, reenvio da Meta respondido em
 > dobro, devolver à IA que não devolvia, resumir com as 40 primeiras, export
-> com 400). Teste 19/19, **sem commit**. ⏳ Para decidir: job de inatividade
+> com 400). Teste 19/19, **no ar em 03/12** (`c05ebb1`). ⏳ Para decidir: job de inatividade
 > fecha escalada sem ninguém ver; vínculo de condomínio pela IA sem
 > confirmação (vazamento de dados); envio da central recusado pela Meta gravado
 > como enviado.
