@@ -293,6 +293,19 @@ chamado à fila. Vale em **qualquer ponto** — a caminho ou já em atendimento.
   `POST /chamados/:id/iniciar-atendimento` (com GPS). `PATCH /chamados/:id`
   bloqueia esse status — garante presença física no campo. Os que ele aceita
   são `aberto`, `fechado` e `cancelado`.
+- **Chamado com O.S. aberta não se fecha (04/12/2026).** `PATCH /chamados/:id
+  { status: "fechado" }` responde **409** ("A O.S. OS-… ainda está aberta.
+  Finalize a O.S. primeiro") quando há O.S. do chamado com `finalizada_em`
+  nulo, para operador e gestão igual. A O.S. só aceita gravação com o chamado
+  `em_atendimento` (`osDonoOuAdmin` em `src/routes/ordens-servico.routes.js`):
+  fechar por cima dela deixava a O.S. "em andamento" para sempre e o técnico
+  sem conseguir terminar — foi o caso da OS-2026-0337 (chamado 546, 01/12).
+  Quem fecha o chamado é a finalização da O.S. **Para destravar uma O.S. já
+  presa:** "Reabrir" o chamado no admin (vai para `aberto`) e o técnico toca
+  "Iniciar atendimento" no app — `iniciar-atendimento` reaproveita a O.S.
+  existente e devolve o chamado a `em_atendimento`. O admin não tem botão de
+  finalizar O.S. Teste: `scripts/testes/fechar-chamado-os-aberta.test.js`
+  (9 checagens, rota de verdade contra o banco de teste).
 - `POST /chamados/:id/a-caminho` e `/chegou` registram
   `tecnico_a_caminho_em` / `tecnico_chegou_em` (SLA de chegada).
 - Toda mudança é gravada em `historico_chamados` (auditoria, reaberturas).

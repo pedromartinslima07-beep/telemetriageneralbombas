@@ -2894,7 +2894,7 @@ async function _alResolver(key) {
       headers: { ...authHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ status: "fechado" }),
     });
-    if (!r.ok) { alert("Erro ao fechar chamado"); return; }
+    if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || "Erro ao fechar chamado"); return; }
   }
   // Recarrega dados
   await Promise.all([carregarAlertas?.(), carregarChamados?.()]);
@@ -7259,7 +7259,7 @@ async function fecharChamadoAction(id) {
     headers: { ...authHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({ status: "fechado" }),
   });
-  if (!r.ok) { alert("Erro ao fechar chamado"); return; }
+  if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || "Erro ao fechar chamado"); return; }
   _chHistCache.delete(id); // a mudança entrou no histórico: buscar de novo
   await carregarTudo();
 }

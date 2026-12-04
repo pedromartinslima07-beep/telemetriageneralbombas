@@ -20142,3 +20142,13 @@ a linha do tempo com "validade venceu em…"): o salvar sozinho só trocava o
 texto da data, e o aviso ficava de quando a página abriu. Agora
 `_avAtualizarResumos` redesenha a validade inteira e a linha do tempo a cada
 salvamento. `admin.js?v=472`.
+
+## 2026-12-04 — Chamado com O.S. aberta não se fecha
+
+Sem migration. O operador fechou o chamado 546 com a OS-2026-0337 ainda em
+preenchimento, e o app passou a recusar a O.S. ("Só é possível editar a O.S.
+com chamado em_atendimento"). `PATCH /chamados/:id` agora responde 409 ao
+fechar chamado que tem O.S. não finalizada, e os dois botões de fechar do
+admin mostram a mensagem do servidor em vez de "Erro ao fechar chamado"
+(`admin.js?v=473`, `admin.css?v=450`). Detalhes em
+[Chamados e SLA](modulos/chamados-sla.md#ciclo-de-vida).

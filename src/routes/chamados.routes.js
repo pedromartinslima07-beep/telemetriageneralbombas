@@ -1466,6 +1466,30 @@ router.patch("/:id", authRequired, adminOnly, async (req, res) => {
       });
     }
 
+    // ⚠️ CHAMADO COM O.S. ABERTA NÃO SE FECHA (04/12/2026). A O.S. só aceita
+    // gravação com o chamado em_atendimento (`osDonoOuAdmin` em
+    // ordens-servico.routes.js): fechar o chamado por cima dela deixa a O.S.
+    // "em andamento" para sempre, e o técnico toma "Só é possível editar a
+    // O.S. com chamado em_atendimento" ao tentar terminar. Aconteceu com a
+    // OS-2026-0337 (chamado 546), fechada pelo operador às 18:35 com o Alex
+    // ainda no meio do relatório. Quem encerra é a finalização da O.S. — ela
+    // já fecha o chamado sozinha.
+    if (status === "fechado" && antes.status !== "fechado") {
+      const osAberta = await client.query(
+        `SELECT numero FROM ordens_servico
+          WHERE chamado_id = $1 AND finalizada_em IS NULL
+          ORDER BY id LIMIT 1`,
+        [id]
+      );
+      if (osAberta.rows.length) {
+        await client.query("ROLLBACK");
+        const num = osAberta.rows[0].numero || "deste chamado";
+        return res.status(409).json({
+          error: `A O.S. ${num} ainda está aberta. Finalize a O.S. primeiro — ela fecha o chamado sozinha.`,
+        });
+      }
+    }
+
     const result = await client.query(
       `UPDATE chamados SET ${sets.join(", ")} WHERE id = $${values.length} RETURNING *`,
       values

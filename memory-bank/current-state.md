@@ -95,6 +95,13 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### ⚠️ Chamado com O.S. aberta não se fecha (04/12/2026, sem migration)
+
+`PATCH /chamados/:id` responde 409 ao fechar chamado com O.S. não finalizada —
+fechar por cima travava a O.S. no app. O.S. já presa: Reabrir o chamado e o
+técnico toca "Iniciar atendimento". Ver
+[Chamados e SLA](../docs/modulos/chamados-sla.md#ciclo-de-vida).
+
 ### WhatsApp mais rápido e Conversas sem piscar (03/12/2026, sem migration)
 
 Clique no menu responde na hora, "oi"/número em até 2 s, "digitando…" enquanto
