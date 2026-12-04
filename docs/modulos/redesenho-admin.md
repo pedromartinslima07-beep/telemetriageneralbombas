@@ -2896,7 +2896,9 @@ maquete, a pedido dele ("pode ir direto").
   dias"; até 5 dias antes (o prazo do lembrete do job de vencimento), em
   âmbar, "vence em N dias". "renovar" abre as condições já no campo da data
   (`data-av-renovar`). A conta é pela data em texto (`YYYY-MM-DD`), sem
-  `new Date()` na validade, que é DATE.
+  `new Date()` na validade, que é DATE. Desde 04/12/2026 o salvar sozinho
+  redesenha a validade e a linha do tempo (`_avAtualizarResumos`): antes só a
+  data trocava, e o "venceu" ficava na tela depois de renovar.
 - **O envio leva ao campo.** "Preencha o e-mail do cliente" não dizia onde.
   Avulso: "preencher o e-mail" abre o bloco do cliente no campo
   (`data-av-preencher-email`). Condomínio sem e-mail: "cadastrar o e-mail"

@@ -15493,7 +15493,20 @@ function _avAtualizarResumos() {
   };
   const v = id => document.getElementById(id)?.value.trim() || "";
   const val = v("avInputValidade");
-  kv("Validade", val ? val.split("-").reverse().join("/") : "—");
+  // ⚠️ A VALIDADE SE REDESENHA INTEIRA (04/12/2026). Antes só o texto da data
+  // trocava: o aviso "venceu há N dias" e o vermelho ficavam de quando a
+  // página abriu, e o Pedro renovou um vencido e a tela seguiu dizendo que
+  // venceu. Linha do tempo idem ("validade venceu em…" na resposta). A data
+  // vem do campo (texto YYYY-MM-DD), não do retorno do PATCH, pelo fuso.
+  const oTela = { ...o, valido_ate: val || null, status: v("avInputStatus") || o.status };
+  const linhaVal = [...document.querySelectorAll("#avModalBody .av-rail-sec .av-rail-kv")].find(d => d.firstElementChild?.textContent === "Validade");
+  if (linhaVal) {
+    const aviso = linhaVal.nextElementSibling;
+    if (aviso?.classList.contains("av-validade-aviso")) aviso.remove();
+    linhaVal.outerHTML = _avValidadeKv(oTela, val);
+  }
+  const tempo = document.querySelector("#avModalBody .av-tempo");
+  if (tempo) tempo.outerHTML = _avLinhaTempo(oTela);
   kv("Pagamento", v("avInputPagamento") || "Via boleto bancário");
   kv("Prazo", v("avInputPrazo") || "5 dias úteis após aprovação");
   kv("Garantia", document.getElementById("avSemGarantia")?.checked ? "sem garantia" : (v("avInputGarantia") || "12 meses"));

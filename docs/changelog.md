@@ -20133,3 +20133,12 @@ poço abastecesse as torres. Agora ele vai para o fim do desenho, depois de um
 divisor tracejado, sem cano; o tronco sai da cisterna. `admin-monitoramento.js?v=14`,
 `admin.css?v=449`. Detalhes em
 [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
+
+## 2026-12-04 — Orçamento: renovar a validade apaga o "venceu"
+
+Sem migration. No orçamento vencido, clicar em "renovar" e trocar a data
+gravava a data nova, mas o trilho seguia com "venceu há N dias" em vermelho (e
+a linha do tempo com "validade venceu em…"): o salvar sozinho só trocava o
+texto da data, e o aviso ficava de quando a página abriu. Agora
+`_avAtualizarResumos` redesenha a validade inteira e a linha do tempo a cada
+salvamento. `admin.js?v=472`.
