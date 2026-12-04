@@ -20124,3 +20124,12 @@ filtros "Pedem atenção" e "Sem sinal". Enquadramento em zoom 11 no centro
 mediano, como o mapa antigo. O aviso de "sem localização" saiu de cima dos
 botões de zoom. `admin-monitoramento.js?v=13`, `admin.css?v=448`. Detalhes em
 [Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
+
+## 2026-12-04 — Monitoramento: poço fora da linha da água potável
+
+Sem migration. Reservatório de `tipo = 'outro'` (poço, reserva) era desenhado
+entre a cisterna e as caixas, e o cano das bombas saía colado nele, como se o
+poço abastecesse as torres. Agora ele vai para o fim do desenho, depois de um
+divisor tracejado, sem cano; o tronco sai da cisterna. `admin-monitoramento.js?v=14`,
+`admin.css?v=449`. Detalhes em
+[Redesenho do admin](modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).

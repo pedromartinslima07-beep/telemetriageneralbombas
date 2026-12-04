@@ -138,8 +138,10 @@
   const ehInferior = r => r.tipo === "inferior" || r.tipo === "cisterna"
     || (r.tipo !== "superior" && /cisterna|inferior/i.test(r.nome || ""));
   const ehSuperior = r => !ehInferior(r) && (r.tipo === "superior" || r.tipo === "caixa" || r.tipo == null);
-  // Ordem do desenho: cisterna, outros (poço, reserva), caixas.
-  const ordemSin = r => (ehInferior(r) ? 0 : ehSuperior(r) ? 2 : 1);
+  // Ordem do desenho: cisterna, caixas e, à parte, os outros (poço, reserva).
+  // O "outro" não é água potável: no meio da linha, o cano parecia sair dele.
+  const ehOutro = r => !ehInferior(r) && !ehSuperior(r);
+  const ordemSin = r => (ehInferior(r) ? 0 : ehSuperior(r) ? 1 : 2);
   // Último CONTATO do aparelho (last_seen), não a última leitura gravada.
   const sinal = r => r.last_seen || r.ultima_leitura?.criado_em || null;
   const chamadoAberto = cid => (typeof _chamadosData !== "undefined" ? _chamadosData || [] : [])
@@ -233,20 +235,29 @@
     const sups = ord.filter(ehSuperior);
     if (sups.length >= 2) return sinoticoRamal(p, grande, estranhaId, ord, sups);
     let html = "";
-    ord.forEach((r, i) => {
+    ord.filter(r => !ehOutro(r)).forEach((r, i) => {
       // Cada aparelho mede a bomba que enche o próprio reservatório; ela é
       // desenhada antes das caixas (quem recebe água bombeada).
       if (ehSuperior(r) && (r.bomba != null || r.offline)) html += cano(r, r.id === estranhaId);
       else if (i > 0) html += `<span class="mn-cano is-vazio"></span>`;
       html += tanque(r, p, grande);
     });
+    html += aParte(ord, p, grande, !!html);
     return `<div class="mn-sin${p.res.length > 2 ? " is-largo" : ""}">${html}</div>`;
+  }
+  // Poço (chuva, reúso), reserva etc. não abastecem nem recebem das caixas de
+  // água potável: ficam depois de um divisor, sem cano ligando à linha.
+  function aParte(ord, p, grande, temAntes) {
+    const outros = ord.filter(ehOutro);
+    if (!outros.length) return "";
+    return (temAntes ? `<span class="mn-sep" aria-hidden="true"></span>` : "")
+      + outros.map((r, i) => (i > 0 ? `<span class="mn-cano is-vazio"></span>` : "") + tanque(r, p, grande)).join("");
   }
   // Duas ou mais caixas superiores (torres): cada uma tem a própria bomba e o
   // próprio recalque, lado a lado. Um cano só sai da casa de máquinas, cada
   // bomba sobe para uma altura e o ramal passa POR CIMA das caixas mais perto
   // até descer na sua. Não se liga caixa a caixa (uma torre não enche a outra)
-  // e não se diz de qual reservatório de baixo vem a água: o sistema não sabe.
+  // e o tronco sai dos inferiores (cisterna); o "outro" fica fora da linha.
   function sinoticoRamal(p, grande, estranhaId, ord, sups) {
     const n = sups.length;
     const temBomba = r => r.bomba != null || r.offline;
@@ -257,7 +268,7 @@
     const on = j => ((j < 0 ? sups.some(ligada) : ligada(sups[j])) ? " is-on" : "");
     const linha = (d, j) => `<path d="${d}"/><path class="mn-fluxo${on(j)}" d="${d}"/>`;
     let html = "";
-    ord.filter(r => !ehSuperior(r)).forEach((r, i) => {
+    ord.filter(ehInferior).forEach((r, i) => {
       if (i > 0) html += `<span class="mn-cano is-vazio"></span>`;
       html += tanque(r, p, grande);
     });
@@ -278,6 +289,7 @@
       if (i > 0) d += linha(`M0,${yR(i)} H50 V0`, i);
       html += `<span class="mn-ramal"><svg class="mn-tubo" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${d}</svg>${tanque(r, p, grande)}</span>`;
     });
+    html += aParte(ord, p, grande, true);
     return `<div class="mn-sin is-ramal${p.res.length > 2 ? " is-largo" : ""}" style="--ramais:${n}">${html}</div>`;
   }
   function cano(r, estranha, soPartes) {

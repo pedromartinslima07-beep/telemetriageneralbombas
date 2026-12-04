@@ -3000,6 +3000,14 @@ caixa só (que não mudou). O desenho não liga caixa a caixa nem diz de qual
 reservatório de baixo sai a água: o sistema não guarda essa ligação. A água
 corre só no ramal da bomba ligada (e no tronco, se alguma estiver).
 
+⚠️ **`tipo = 'outro'` (poço, reserva) fica fora da linha potável.** Até 04/12
+o "outro" era desenhado entre a cisterna e as caixas, e o tronco saía colado
+nele: no Jardim Botânico parecia que o Reservatório do Poço enchia as torres
+(o Pedro pegou). O poço ali é de água de chuva/reúso, sem relação com a água
+potável. Agora a ordem é inferiores → bombas → superiores, e os "outros" vêm
+no fim, depois de um divisor tracejado (`.mn-sep`), sem cano ligando à linha.
+Vale para o prédio de uma caixa e para o de torres (`aParte`).
+
 **O prédio que pede atenção** vem primeiro e aberto na largura toda:
 - cabeçalho com o selo (que **pisca até alguém cuidar**: alerta assumido ou
   chamado aberto), Abrir chamado / Ver CH-NNNN, Assumir, Histórico e PDF;
