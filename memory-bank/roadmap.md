@@ -1389,6 +1389,6 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] Maquete aprovada (`/dev/_filtros-preview.html`): Filtros + etiquetas + "Mais"; abrir sempre em "Todos".
 - [x] Peça `admin-filtros.js` no molde de lista e no Atendimento (chamados e conversas).
 - [x] Testado no painel local (banco de teste), desktop e 375 px.
-- [ ] Commit e push (sem migration: o push já é o deploy).
+- [x] Commit e push (8ade256, 07/12; sem migration, o push é o deploy).
 - [ ] Levar o mesmo padrão para Monitoramento e Agenda, que filtram do jeito deles.
 - Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).

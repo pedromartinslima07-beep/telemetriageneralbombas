@@ -1898,7 +1898,7 @@ No código local, conhecer/contratar telemetria envia o PDF oficial e transfere 
 
 Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.
 
-## Filtros das listas (07/12/2026) — local, sem commit
+## Filtros das listas (07/12/2026) — no ar (8ade256)
 
 Botão **Filtros** em todas as listas do molde e no Atendimento (chamados e
 conversas), com etiquetas removíveis e "Limpar tudo"; até 4 chips à vista e o
