@@ -231,14 +231,21 @@
     texto: t => `${nome(t)} ${aVencer(t) ? "a vencer" : "vencido atrasado"} ${t.cliente?.razao_social || ""} ${t.condominio?.nome || ""} ${t.documento || ""} ${t.numero_nf || ""} ${t.contrato?.numero || ""} ${doc(t.cliente?.documento)} ${t.banco || ""}`,
     estado: () => (st.erro && !st.dados ? "erro" : !st.dados ? "carregando" : "pronto"),
     recarregar: () => carregar(),
+    filtros: [
+      { id: "cliente", rot: "Cliente", tipo: "lista", busca: true, valor: t => nome(t) },
+      { id: "origem", rot: "Origem", tipo: "lista", valor: t => origemTxt(t) },
+      { id: "banco", rot: "Banco", tipo: "lista", valor: t => t.banco, vazio: "Sem banco" },
+      { id: "venc", rot: "Vencimento", tipo: "periodo", valor: t => t.vencimento },
+      { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: t => t.valor },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["cobrar", "Vencidos", aCobrar],
       ["avencer", "A vencer", t => !t.pago && aVencer(t)],
       ["ate30", "Atraso até 30 dias", t => aCobrar(t) && t.dias <= 30],
       ["ate90", "Atraso 31 a 90", t => aCobrar(t) && t.dias > 30 && t.dias <= 90, "at", d => d.some(t => aCobrar(t) && t.dias > 30 && t.dias <= 90)],
       ["mais90", "Atraso acima de 90", t => aCobrar(t) && t.dias > 90, "ri", d => d.some(t => aCobrar(t) && t.dias > 90)],
       ["pagos", "Marcados como pagos", t => !!t.pago, "ok", d => d.some(t => t.pago)],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       cobrar: "Nenhum título do sistema em atraso.",

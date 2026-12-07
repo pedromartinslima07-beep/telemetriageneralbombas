@@ -1897,3 +1897,11 @@ Validação do menu: 219 verificações aprovadas — 26 casos do menu sem servi
 No código local, conhecer/contratar telemetria envia o PDF oficial e transfere à fila humana, inclusive fora do menu. Não exige coleta comercial nem cria orçamento nesse fluxo. Upload autenticado, mídia isolada por número/credencial/hash, recibo e tratamento de falhas. Prompt padrão revisado; regras obrigatórias reforçam a política mesmo com personalização antiga. Sem migration ou alteração de produção nesta rodada. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
 
 Validação final do fluxo e roteiro: 235 verificações aprovadas — 73 locais (8 de mídia, 31 de menu e 34 de proteções/Luna) e 162 no banco de TESTE (7 de menu/recibos, 41 de confirmação, 14 de falhas, 19 de escalação, 35 de segurança/envio, 33 de coexistência e 13 de ficha). Meta e avisos simulados; dados fictícios removidos. Também passaram 8/8 cenários com GPT-6 Luna low real, usando banco e documentos simulados. Sintaxe e diff conferidos. Nenhum PDF/WhatsApp foi enviado a contato real; sem deploy nesta sessão.
+
+## Filtros das listas (07/12/2026) — local, sem commit
+
+Botão **Filtros** em todas as listas do molde e no Atendimento (chamados e
+conversas), com etiquetas removíveis e "Limpar tudo"; até 4 chips à vista e o
+resto no "Mais". As telas abrem **sempre em "Todos"**; visão, busca e filtros
+valem durante a visita e o menu zera. Sem migration. Ver
+[Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).

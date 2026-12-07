@@ -401,16 +401,23 @@
       return "erro";
     },
     recarregar: () => entrar(true),
+    filtros: [
+      { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: x => x.r.condominio_nome || x.r.cliente_nome, vazio: "Sem condomínio" },
+      { id: "tec", rot: "Técnico", tipo: "lista", valor: x => x.r.tecnico_nome || x.r.os_tecnico_nome, vazio: "Sem técnico" },
+      { id: "criado", rot: "Criado", tipo: "periodo", valor: x => quando(x) },
+      { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: x => valor(x) },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["acao", "Pede ação", pedeAcao],
+      ["enviado", "Esperando o cliente", x => sit(x) === "enviado", "info"],
+      ["aprovado", "Aprovados", x => !x.pedido && x.r.status === "aprovado", "ok"],
+      // dali para baixo, no "Mais" (o molde mostra 4 chips)
       ["pedido", "Pedidos dos técnicos", x => sit(x) === "pedido", "at"],
       ["rascunho", "Rascunhos", x => sit(x) === "rascunho"],
-      ["enviado", "Esperando o cliente", x => sit(x) === "enviado", "info"],
       ["respondidos", "Respondidos", x => !x.pedido && !!x.r.respondido_em],
-      ["aprovado", "Aprovados", x => !x.pedido && x.r.status === "aprovado", "ok"],
       ["recusado", "Recusados", x => !x.pedido && x.r.status === "rejeitado", "cz", d => d.some(x => !x.pedido && x.r.status === "rejeitado")],
       ["arquivado", "Arquivados", x => sit(x) === "arquivado", "cz", d => d.some(x => sit(x) === "arquivado")],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       acao: "Nada pedindo ação: nenhum pedido parado, rascunho por enviar ou resposta sem baixa.",

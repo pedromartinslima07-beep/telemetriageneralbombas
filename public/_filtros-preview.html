@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050f38">
+<title>GENERAL • Filtros das listas (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/admin.css?v=450">
+<link rel="stylesheet" href="/static/_filtros-preview.css?v=2">
+</head>
+<body class="fp-corpo">
+<!-- ⚠️ MAQUETE ESTÁTICA (07/12/2026), sem sessão e sem API: dados de exemplo.
+     Serve para aprovar o padrão novo de filtro do molde de lista
+     (public/admin-lista.js) ANTES de mexer nele. Aberta em
+     /dev/_filtros-preview.html (só fora de prod).
+
+     O padrão:
+       1. chips só para a situação, até 4 à vista; o resto em "Mais";
+       2. botão Filtros com os campos de cada tela (condomínio, técnico,
+          período, valor), escolhidos de lista, não digitados;
+       3. cada filtro ligado vira etiqueta removível, com "Limpar tudo";
+       4. chip + filtros + busca combinam, e os contadores acompanham;
+       5. a tela abre SEMPRE em Todos e sem filtro; lembra os filtros só
+          durante a visita (abrir um item e voltar), não de um dia pro outro. -->
+
+<div class="fp-topo">
+  <b>Maquete · filtros das listas</b>
+  <nav class="fp-telas" role="tablist" aria-label="Tela de exemplo">
+    <button type="button" role="tab" data-fp-tela="orc" class="is-on" aria-selected="true">Orçamentos</button>
+    <button type="button" role="tab" data-fp-tela="os" aria-selected="false">Ordens de serviço</button>
+    <button type="button" role="tab" data-fp-tela="prev" aria-selected="false">Preventivas</button>
+  </nav>
+  <span class="fp-dica">Dados de exemplo. Entrar na tela pelo menu abre limpo; o F5 faz o papel de abrir um item e voltar.</span>
+</div>
+
+<main class="fp-main">
+  <div class="ls" id="fpRaiz"></div>
+</main>
+
+<script src="/static/lucide.min.js"></script>
+<script src="/static/_filtros-preview.js?v=3"></script>
+</body>
+</html>

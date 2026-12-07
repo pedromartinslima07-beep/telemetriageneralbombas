@@ -102,12 +102,15 @@
     texto: t => `${t.nome || ""} ${CARGO(cargo(t))} ${t.especialidade || ""} ${t.telefone || ""} ${t.email || ""}`,
     estado: () => (dados().length ? "pronto" : "carregando"),
     recarregar: () => { if (typeof carregarTecnicos === "function") carregarTecnicos().then(() => renderTecnicos()); },
+    filtros: [
+      { id: "funcao", rot: "Função", tipo: "lista", valor: t => CARGO(cargo(t)) },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["ativos", "Ativos", ativo],
       ["tecnicos", "Técnicos", t => ativo(t) && tecnico(t)],
       ["escritorio", "Escritório", t => ativo(t) && !tecnico(t)],
       ["inativos", "Inativos", t => !ativo(t), null, d => d.some(t => !ativo(t))],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       ativos: "Ninguém cadastrado ainda. Use \"Novo colaborador\".",

@@ -103,13 +103,17 @@
     texto: c => `${c.nome || ""} ${c.nome_fantasia || ""} ${c.bairro || ""} ${c.cidade || ""} ${c.responsavel || ""} ${c.cnpj || ""} ${cnpj(c)}`,
     estado: () => (dados().length ? "pronto" : "carregando"),
     recarregar: () => { if (typeof carregarTudo === "function") carregarTudo(); },
+    filtros: [
+      { id: "bairro", rot: "Bairro", tipo: "lista", valor: c => c.bairro, vazio: "Sem bairro" },
+      { id: "cidade", rot: "Cidade", tipo: "lista", valor: c => c.cidade, vazio: "Sem cidade" },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["ativos", "Ativos", c => c.ativo !== false],
       ["agua", "Água pede atenção", c => c.ativo !== false && pedeAgua(c), "ri", d => d.some(c => c.ativo !== false && pedeAgua(c))],
       ["chamados", "Com chamado aberto", c => c.ativo !== false && chamados(c).abertos > 0, "at", d => d.some(c => chamados(c).abertos > 0)],
       ["semct", "Sem contrato", c => c.ativo !== false && !contrato(c), "cz", () => gestao()],
       ["inativos", "Inativos", c => c.ativo === false, null, d => d.some(c => c.ativo === false)],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       ativos: "Nenhum condomínio ativo.",

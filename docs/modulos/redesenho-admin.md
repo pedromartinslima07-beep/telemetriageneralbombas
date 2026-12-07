@@ -1873,8 +1873,9 @@ profissional possível"*.
 - **Tabela:** seleção em lote com barra azul e ações; **ordem pela coluna** no
   ciclo de três cliques (natural → invertida → desligada, que volta à ordem de
   trabalho), gravada em `localStorage` `ordem:<lista>` (o mesmo formato do
-  `_ordenar` do admin.js); **paginação** com 25/50/100 por página. A visão e o
-  tamanho da página ficam em `lista:<lista>`. Setas ↑/↓ andam pelas linhas.
+  `_ordenar` do admin.js); **paginação** com 25/50/100 por página. O tamanho da
+  página fica em `lista:<lista>` (a visão também ficava, até 07/12/2026: ver
+  [Filtros das listas](#filtros-das-listas-07122026)). Setas ↑/↓ andam pelas linhas.
 - **Painel ao lado** (420 px; 360 abaixo de 1280): sem nada escolhido, o
   computador abre o primeiro da visão. Duplo clique abre a página inteira.
 - **Estados:** esqueleto ao carregar, vazio por visão com atalho para
@@ -3059,3 +3060,81 @@ o Jardim Botânico (bomba ligada), abrir/recolher quadro, desktop e 375 px sem
 estouro horizontal, **Assumir pela tela** (os 3 alertas restantes do DEMO
 assumidos, o botão some e o nome aparece) e o **modo Mapa**. **Não testado:**
 Resolver pela tela (a rota é a mesma de antes, sem mudança).
+
+## Filtros das listas (07/12/2026)
+
+Pedido do Pedro: *"a gente precisa melhorar os filtros das telas"*, em todas.
+O molde só tinha **um chip ligado por vez + busca de texto**: não dava para
+combinar (aprovados do prédio X neste mês), não havia período em lugar
+nenhum, condomínio e técnico só entravam digitando, Orçamentos e Preventivas
+tinham 9 chips quebrando linha. Maquete aprovada em
+`/dev/_filtros-preview.html` (`public/_filtros-preview.*`).
+
+### A peça nova: `public/admin-filtros.js` (`GBFiltros`)
+
+- **Botão Filtros** ao lado da busca, com o número de filtros ligados. Abre um
+  painel (no `body`, posicionado embaixo do botão; no celular, folha que sobe
+  de baixo) com os campos da tela:
+  - `lista`: caixinhas com contador; acima de 8 opções (ou `busca: true`),
+    campo para procurar; até 6 viram pílulas. Os marcados vêm primeiro.
+  - `periodo`: este mês, mês passado, 30 dias, 90 dias ou datas escolhidas.
+  - `faixa`: de/até (valor em R$).
+- **Aplica na hora** em que marca; o **"Ver N"** do rodapé só fecha o painel.
+  O painel é atualizado no lugar (não perde foco nem rolagem).
+- **Etiquetas** embaixo da barra, **uma por valor** (dois condomínios = duas
+  etiquetas, tira um de cada vez), com **"Limpar tudo"**.
+- Tudo combina: chip + filtros + busca. **Os contadores dos chips contam o que
+  os filtros e a busca deixam** (antes: o conjunto inteiro, sem a busca).
+
+### Abre sempre em "Todos", e o menu zera
+
+⚠️ Decisão do Pedro, 07/12: *"me incomoda já abrir com um filtro
+selecionado, tipo já abrir em pede ação e não em todos"*.
+
+- Em toda lista o **"Todos" é o primeiro chip** e a visão de abertura.
+- A visão **não é mais guardada** em `localStorage` (`lista:<id>` agora só
+  guarda o tamanho da página; a ordem pela coluna continua em `ordem:<id>`).
+- Visão, busca e filtros valem **durante a visita**: abrir um item e voltar
+  mantém. **Clicar no menu** (lateral, subabas, barra do celular) zera todas
+  as telas, na fase de captura do clique, antes da troca
+  (`GBFiltros.aoEntrarPeloMenu`). Atalho que leva a uma visão (card do Hoje,
+  "Ver o erro" do Financeiro) não é menu e continua funcionando. F5 também
+  abre limpo.
+- **Até 4 chips à vista**; o resto mora no **"Mais ▾"** (escolhido um de lá,
+  o "Mais" mostra o nome dele). O menu do "Mais" fica no DOM, escondido, para
+  o `aplicarVisaoPendente` do Financeiro achar o chip.
+
+### Campos por tela
+
+| Tela | Filtros |
+|---|---|
+| Ordens de serviço | Condomínio · Técnico · Aberta em |
+| Orçamentos | Condomínio · Técnico · Criado em · Valor |
+| Manutenção preventiva | Condomínio · Responsável · Zona · Bairro |
+| Condomínios | Bairro · Cidade |
+| Equipamentos | Condomínio · Lote |
+| Colaboradores | Função |
+| Financeiro › Notas | Prédio · Origem · Emitida em · Valor |
+| Financeiro › Faturar (aprovados) | Prédio · Aprovado em · Valor |
+| Financeiro › A receber | Cliente · Origem · Banco · Vencimento · Valor |
+| Financeiro › Avisos de cobrança | Cliente · Aviso · Valor |
+| Financeiro › Guias | Tipo · Fornecedor · Vencimento · Valor |
+| Contratos no Omie | Prédio · Valor por mês |
+| Atendimento › Chamados | Condomínio · Técnico · Prioridade · Origem · Aberto em |
+| Atendimento › Conversas | Condomínio · Assumida por · Última mensagem |
+
+No **Atendimento**, chamados também abrem em "Todos" (saiu do "Mais"). Para o
+resolvido de meses atrás não subir como "o que espera há mais tempo", o
+"Todos" põe os em aberto primeiro (regra da fila) e os fechados embaixo, do
+mais recente.
+
+**Testado (banco de teste, 07/12/2026, porta 3012 com `PAINEL_NOVO`):**
+Orçamentos com condomínio + período (etiquetas, "Ver 3", chips recontando),
+"Mais" → Rascunhos, sair pela Agenda e voltar pelo menu (abre em "Todos 13"
+sem etiqueta), abrir um orçamento e voltar pelo botão "Orçamentos" (filtro
+mantido); O.S., Preventivas, Condomínios, Equipamentos, Colaboradores,
+Financeiro (Notas, A receber, Guias), Contratos e Atendimento (chamados com
+P1, conversas) abrindo em "Todos" com os campos certos; celular 375 px
+(painel como folha, "Mais" acima da barra de baixo). Console sem erro.
+**Não testado:** Avisos de cobrança e Faturar › aprovados com dados (sem
+registro no banco de teste).

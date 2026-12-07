@@ -20152,3 +20152,16 @@ fechar chamado que tem O.S. não finalizada, e os dois botões de fechar do
 admin mostram a mensagem do servidor em vez de "Erro ao fechar chamado"
 (`admin.js?v=473`, `admin.css?v=450`). Detalhes em
 [Chamados e SLA](modulos/chamados-sla.md#ciclo-de-vida).
+
+## 2026-12-07 — Filtros das listas
+
+Sem migration. Toda lista do molde (`admin-lista.js`) e a fila do Atendimento
+ganham o botão **Filtros** (condomínio, técnico, período, valor... conforme a
+tela; peça nova `public/admin-filtros.js`), etiquetas removíveis com "Limpar
+tudo", e até 4 chips à vista com o resto no "Mais". As telas **abrem sempre em
+"Todos"**, sem guardar a visão no navegador; clicar no menu zera visão, busca
+e filtros. `admin-filtros.js?v=1`, `admin-lista.js?v=3`, `admin.css?v=452` e
+as listas (`os`, `orc`, `prev`, `condo`, `eq`, `colab`, `omie-contratos`,
+`cobranca`, `cobranca-avisos`, `guias`, `financeiro`, `atendimento`) com
+`?v` +1. Detalhes em
+[Redesenho do admin](modulos/redesenho-admin.md#filtros-das-listas-07122026).

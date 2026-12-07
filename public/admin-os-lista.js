@@ -190,12 +190,17 @@
     texto: o => `${o.numero || ""} ${o.condominio_nome || ""} ${o.tecnico_nome || ""} ${servicoTxt(o)}`,
     estado: () => st.carregando && !carregou() ? "carregando" : (!carregou() ? "erro" : "pronto"),
     recarregar: () => entrar(true),
+    filtros: [
+      { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: o => o.condominio_nome, vazio: "Sem condomínio" },
+      { id: "tec", rot: "Técnico", tipo: "lista", valor: o => o.tecnico_nome, vazio: "Sem técnico" },
+      { id: "aberta", rot: "Aberta", tipo: "periodo", valor: o => o.criado_em },
+    ],
     visoes: [
+      ["todas", "Todas", () => true],
       ["pede", "Pede ação", o => sit(o) !== "enviada"],
       ["andamento", "Em andamento", o => sit(o) === "andamento", "info"],
       ["enviar", "Falta enviar", o => sit(o) === "enviar", "at"],
       ["sememail", "Sem e-mail", o => sit(o) === "sememail", "cz", d => d.some(o => sit(o) === "sememail")],
-      ["todas", "Todas", () => true],
     ],
     vazios: {
       pede: "Nenhuma O.S. pedindo ação: tudo finalizado e enviado.",

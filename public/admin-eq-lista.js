@@ -168,14 +168,18 @@
     texto: e => `${e.codigo} ${cod(e.codigo)} ${nome(e)} ${e.tipo || ""} ${e.marca || ""} ${e.modelo || ""} ${e.numero_serie || ""} ${e.lote || ""} ${e.condominio_nome || ""} ${LABEL(e.status)[0]}`,
     estado: () => (st.carregando && !dados().length ? "carregando" : (st.erro || (typeof _eqErroCarga !== "undefined" && _eqErroCarga)) && !dados().length ? "erro" : "pronto"),
     recarregar: () => entrar(true),
+    filtros: [
+      { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: e => e.condominio_nome, vazio: "Sem condomínio" },
+      { id: "lote", rot: "Lote", tipo: "lista", valor: e => e.lote, vazio: "Sem lote" },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["uso", "Em uso", e => !livre(e) && e.status !== "baixado"],
       ["instalado", "No condomínio", em("instalado"), "ok"],
       ["bancada", "Na oficina", em("bancada"), "at"],
       ["pronto", "Prontos para devolver", em("pronto"), "info", d => d.some(em("pronto"))],
       ["livre", "Etiquetas em branco", em("livre")],
       ["baixado", "Baixados", em("baixado"), null, d => d.some(em("baixado"))],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       uso: "Nenhum equipamento cadastrado ainda. Gere um lote de etiquetas e escaneie o QR na bomba.",

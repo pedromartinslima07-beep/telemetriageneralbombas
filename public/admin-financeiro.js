@@ -444,6 +444,12 @@
       texto: x => `${x.numero} ${x.predio} ${x.ref} ${x.doc} ${x.sitTxt} ${x.tipo === "contrato" ? "contrato" : "orçamento"}`,
       estado: () => (ehAdmin() && !doMes().resumo ? (doMes().erro ? "erro" : "carregando") : "pronto"),
       recarregar: () => carregarMes(st.comp, { forcar: true }),
+      filtros: [
+        { id: "predio", rot: "Prédio", tipo: "lista", busca: true, valor: x => x.predio },
+        { id: "origem", rot: "Origem", tipo: "lista", valor: x => (x.tipo === "contrato" ? "Contrato" : "Orçamento") },
+        { id: "data", rot: "Emitida", tipo: "periodo", valor: x => x.data },
+        { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: x => x.valor },
+      ],
       visoes: [
         ["todas", "Todas", x => x.sit !== "cancelada" && x.sit !== "rascunho"],
         ["contrato", "De contrato", x => x.tipo === "contrato" && x.sit !== "cancelada", "", d => d.some(x => x.tipo === "contrato")],
@@ -524,6 +530,11 @@
       chave: o => o.id,
       texto: o => `${nomeOrc(o)} ${o.numero || ""} ${o.cliente_nome || ""}`,
       estado: () => (typeof _avData === "undefined" || !Array.isArray(_avData) ? "carregando" : "pronto"),
+      filtros: [
+        { id: "predio", rot: "Prédio", tipo: "lista", busca: true, valor: o => nomeOrc(o) },
+        { id: "aprov", rot: "Aprovado", tipo: "periodo", valor: o => o.respondido_em || o.aprovado_em || o.criado_em },
+        { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: o => Number(o.valor_total) || 0 },
+      ],
       visoes: [["todos", "Todos", () => true]],
       vazios: { todos: "Todo orçamento aprovado já tem nota." },
       acoes: () => botaoNovaNota(),
@@ -718,16 +729,12 @@ O rascunho e os itens são apagados. Nada foi emitido.`)) return;
   }
 
   // Um atalho ("Ver o erro", "Vencido") pede uma visão da lista de destino:
-  // ela lê a visão salva no navegador ao montar, então gravamos antes.
+  // depois de montar, aplicarVisaoPendente clica no chip dela (o do "Mais"
+  // também existe no DOM, escondido). A visão não mora mais no navegador
+  // desde 07/12/2026: a lista abre sempre em "Todos".
   let visaoPendente = null;
   function pedirVisao(lista, visao) {
     visaoPendente = { lista, visao };
-    try {
-      const k = "lista:" + lista;
-      const v = JSON.parse(localStorage.getItem(k) || "{}") || {};
-      v.visao = visao;
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch (_) { /* sem storage: abre na visão padrão */ }
   }
   function aplicarVisaoPendente(lista) {
     if (!visaoPendente || visaoPendente.lista !== lista) return;

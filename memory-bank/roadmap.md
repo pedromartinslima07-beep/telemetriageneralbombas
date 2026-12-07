@@ -1383,3 +1383,12 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [ ] Publicar, restaurar o prompt padrão se houver cópia personalizada antiga e conferir o PDF no WhatsApp real. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
 
 - [x] Validar fluxo e roteiro: 235 verificações aprovadas e 8/8 cenários com a IA real; sem envio a contato real.
+
+## Filtros das listas (07/12/2026)
+
+- [x] Maquete aprovada (`/dev/_filtros-preview.html`): Filtros + etiquetas + "Mais"; abrir sempre em "Todos".
+- [x] Peça `admin-filtros.js` no molde de lista e no Atendimento (chamados e conversas).
+- [x] Testado no painel local (banco de teste), desktop e 375 px.
+- [ ] Commit e push (sem migration: o push já é o deploy).
+- [ ] Levar o mesmo padrão para Monitoramento e Agenda, que filtram do jeito deles.
+- Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).

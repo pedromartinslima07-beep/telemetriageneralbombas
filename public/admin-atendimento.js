@@ -35,7 +35,9 @@
 
   const st = {
     modo: "chamados",   // chamados | conversas (decisão do Pedro, 19/11: não misturar)
-    visao: "abertos",   // visão de chamados
+    // ⚠️ ABRE EM "TODOS" (07/12/2026, decisão do Pedro): abrir já num recorte
+    // ("Em aberto", "Pede ação") escondia coisa. Vale para as duas filas.
+    visao: "todos",     // visão de chamados
     // Conversas abrem em "Todas" (03/12/2026, pedido do Pedro): abrir num
     // recorte ("Sem resposta") mostrava a fila vazia com conversas existindo.
     // Abre no total, e a pessoa filtra depois.
@@ -78,6 +80,7 @@
   // filas, cada uma com as suas visões. A ligação entre elas aparece DENTRO do
   // chamado (aba "Conversa no WhatsApp"), não na fila.
   const VISOES_CH = [
+    ["todos", "Todos", () => true],
     ["abertos", "Em aberto", ch => aberto(ch) && !preventiva(ch)],
     ["semtec", "Sem técnico", ch => aberto(ch) && !ch.tecnico_id && !preventiva(ch), "at"],
     ["prazo", "Fora do prazo", foraPrazo, "ri"],
@@ -85,7 +88,6 @@
     ["preventivas", "Preventivas", ch => aberto(ch) && preventiva(ch)],
     ["resolvidos", "Resolvidos", ch => ch.status === "fechado"],
     ["cancelados", "Cancelados", ch => ch.status === "cancelado"],
-    ["todos", "Todos", () => true],
   ];
   // Conversa "com a IA": aberta, ninguém assumiu e a última palavra foi da IA.
   const VISOES_WA = [
@@ -98,18 +100,60 @@
   // ⚠️ AS VISÕES DE CONSULTA FICAM NO "MAIS" (27/11/2026). Eram oito chips em
   // três linhas em cima da fila. À vista fica o trabalho do dia; o arquivo
   // (e as preventivas, que têm tela própria) abre num menu.
-  const NO_MAIS = new Set(["preventivas", "resolvidos", "cancelados", "todos", "encerradas"]);
+  // "Todos" saiu do "Mais" em 07/12/2026: é a visão de abertura agora.
+  const NO_MAIS = new Set(["preventivas", "resolvidos", "cancelados", "encerradas"]);
   const modoWa = () => st.modo === "conversas" && waLigada();
   const visoesAtivas = () => (modoWa() ? VISOES_WA : VISOES_CH);
   const visaoAtual = () => (modoWa() ? st.visaoWa : st.visao);
 
+  // ===== FILTROS (admin-filtros.js, 07/12/2026) =====
+  // Um conjunto por fila: os campos de chamado não fazem sentido na conversa.
+  // Os chips contam o que os filtros deixam (a busca, não: como antes).
+  let fCh = null, fWa = null;
+  function filtrosDe(wa) {
+    if (!window.GBFiltros) return null;
+    if (wa) {
+      fWa = fWa || window.GBFiltros.criar({
+        id: "at-wa",
+        defs: [
+          { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: cv => cv.condominio_nome, vazio: "Sem condomínio" },
+          { id: "quem", rot: "Assumida por", tipo: "lista", valor: cv => (cv.assumida_por_id ? cv.assumida_por_nome || "Alguém" : null), vazio: "Ninguém assumiu" },
+          { id: "quando", rot: "Última mensagem", tipo: "periodo", valor: cv => cv.ultima_mensagem_em || cv.atualizado_em || cv.criado_em },
+        ],
+        dados: () => conversas(),
+        contar: () => filtrados().length,
+        aoMudar: () => desenharFila(),
+        aoLimparTudo: limparBusca,
+      });
+      return fWa;
+    }
+    fCh = fCh || window.GBFiltros.criar({
+      id: "at-ch",
+      defs: [
+        { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: ch => ch.condominio_nome, vazio: "Sem condomínio" },
+        { id: "tec", rot: "Técnico", tipo: "lista", valor: ch => ch.tecnico_nome, vazio: "Sem técnico" },
+        { id: "prio", rot: "Prioridade", tipo: "lista", valor: ch => String(ch.prioridade || "p3").toUpperCase(), ordem: ["P1", "P2", "P3", "P4"] },
+        { id: "canal", rot: "Origem", tipo: "lista", valor: ch => canal(ch)[2] },
+        { id: "aberto", rot: "Aberto", tipo: "periodo", valor: ch => ch.criado_em },
+      ],
+      dados: () => chamados(),
+      contar: () => filtrados().length,
+      aoMudar: () => desenharFila(),
+      aoLimparTudo: limparBusca,
+    });
+    return fCh;
+  }
+  function limparBusca() { st.busca = ""; const b = document.getElementById("atBusca"); if (b) b.value = ""; }
+  const filtrosAtuais = () => filtrosDe(modoWa());
+
   function itensDa(visao) {
+    const f = filtrosAtuais();
     if (modoWa()) {
       const v = VISOES_WA.find(x => x[0] === visao) || VISOES_WA[0];
-      return conversas().filter(v[2]).map(cv => ({ tipo: "wa", id: cv.id, cv }));
+      return (f ? f.aplicar(conversas()) : conversas()).filter(v[2]).map(cv => ({ tipo: "wa", id: cv.id, cv }));
     }
     const v = VISOES_CH.find(x => x[0] === visao) || VISOES_CH[0];
-    return chamados().filter(v[2]).map(ch => ({ tipo: "ch", id: ch.id, ch }));
+    return (f ? f.aplicar(chamados()) : chamados()).filter(v[2]).map(ch => ({ tipo: "ch", id: ch.id, ch }));
   }
   const semRespostaN = () => (waLigada() ? conversas().filter(cv => waClasse(cv) === "naoresp").length : 0);
 
@@ -138,8 +182,14 @@
     const fechadas = ["resolvidos", "cancelados", "encerradas"].includes(visaoAtual()) || (modoWa() && visaoAtual() === "todas");
     const prio = it => it.tipo === "ch" ? ({ p1: 0, p2: 1, p3: 2, p4: 3 }[String(it.ch.prioridade).toLowerCase()] ?? 4) : (it.cv.unread_count ? 1 : 3);
     const quando = it => new Date(it.tipo === "ch" ? (fechadas ? (it.ch.fechado_em || it.ch.cancelado_em) : it.ch.criado_em) : (it.cv.ultima_mensagem_em || it.cv.atualizado_em || it.cv.criado_em) || 0).getTime();
+    // "Todos" dos chamados (a visão de abertura desde 07/12/2026): os em
+    // aberto primeiro, na regra da fila; os fechados embaixo, do mais recente.
+    // Sem isso, o resolvido de meses atrás subia como "o que espera há mais tempo".
+    const fim = ch => new Date(ch.fechado_em || ch.cancelado_em || ch.criado_em || 0).getTime();
     return itens.sort((a, b) => {
       if (fechadas) return quando(b) - quando(a);
+      if (a.tipo === "ch" && b.tipo === "ch" && aberto(a.ch) !== aberto(b.ch)) return aberto(a.ch) ? -1 : 1;
+      if (a.tipo === "ch" && b.tipo === "ch" && !aberto(a.ch)) return fim(b.ch) - fim(a.ch);
       const fa = a.tipo === "ch" && foraPrazo(a.ch) ? 0 : 1, fb = b.tipo === "ch" && foraPrazo(b.ch) ? 0 : 1;
       return fa - fb || prio(a) - prio(b) || quando(a) - quando(b); // o que espera há mais tempo primeiro
     });
@@ -182,9 +232,13 @@
       <div class="at-caixa${st.aberto ? " com-item" : ""}" id="atCaixa">
         <aside class="at-fila" aria-label="Fila de atendimento">
           <div class="at-fila-topo">
-            <label class="at-busca">${ico("search")}<input type="search" id="atBusca" placeholder="Prédio, assunto, nº ou telefone" value="${esc(st.busca)}"></label>
+            <div class="at-busca-linha">
+              <label class="at-busca">${ico("search")}<input type="search" id="atBusca" placeholder="Prédio, assunto, nº ou telefone" value="${esc(st.busca)}"></label>
+              <span class="gf-escopo" id="atFiltroBt"></span>
+            </div>
             <div class="at-chips" id="atChips" role="group" aria-label="Visões"></div>
             <div class="at-mais" id="atMais" role="menu" hidden></div>
+            <div class="gf-escopo at-etqs" id="atEtqs"></div>
           </div>
           <div class="at-itens" id="atItens" role="listbox" aria-label="Chamados e conversas"></div>
         </aside>
@@ -238,12 +292,23 @@
     icones(chipsEl);
     const busca = document.getElementById("atBusca");
     if (busca) busca.placeholder = modoWa() ? "Nome, telefone, prédio ou mensagem" : "Prédio, assunto, nº ou telefone";
+    const fAt = filtrosAtuais();
+    const fBt = document.getElementById("atFiltroBt");
+    if (fBt) { fBt.innerHTML = fAt ? fAt.botao("at-bt-filtros") : ""; icones(fBt); }
+    const fEt = document.getElementById("atEtqs");
+    if (fEt) { fEt.innerHTML = fAt ? fAt.linha() : ""; fEt.hidden = !fEt.innerHTML; icones(fEt); }
 
     if (!st.carregou && !chamados().length) {
       itensEl.innerHTML = Array.from({ length: 6 }, () => `<div class="at-esq"><i></i><span><i></i><i></i></span></div>`).join("");
       return;
     }
     const lista = filtrados();
+    if (!lista.length && fAt?.algum()) {
+      itensEl.innerHTML = `<div class="at-vazio" data-gf="${fAt.id}">${ico("search-x")}<b>Nada com esses filtros.</b>
+        <span>Tire uma etiqueta ou limpe tudo para ver de novo.</span><button type="button" class="at-bt" data-gf-limpar>Limpar filtros</button></div>`;
+      icones(itensEl);
+      return;
+    }
     if (!lista.length) {
       const bom = !st.busca && ["abertos", "semtec", "prazo", "p1", "semresp"].includes(vAtual);
       const txtBom = vAtual === "semresp" ? "Nenhuma conversa esperando resposta." : "Nenhum chamado esperando aqui agora.";
@@ -699,6 +764,13 @@
   });
   document.addEventListener("input", (e) => {
     if (e.target.id === "atBusca") { st.busca = e.target.value; desenharFila(); }
+  });
+
+  // Entrar pelo menu: a fila abre limpa, em "Todos" (admin-filtros.js).
+  window.GBFiltros?.aoEntrarPeloMenu(() => {
+    st.visao = "todos"; st.visaoWa = "todas"; st.busca = "";
+    fCh?.zerar(); fWa?.zerar();
+    const b = document.getElementById("atBusca"); if (b) b.value = "";
   });
 
   // ===== GANCHOS =====

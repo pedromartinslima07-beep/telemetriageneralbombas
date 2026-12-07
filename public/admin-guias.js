@@ -555,13 +555,19 @@
     texto: g => `${titulo(g)} ${tipoNome(g.tipo)} ${g.numero_documento || ""} ${g.omie.fornecedor_nome || ""} ${moeda(g.valor)} ${dataBr(g.vencimento)} ${g.arquivo_nome || ""}`,
     estado: () => (st.erro && !st.dados ? "erro" : !st.dados ? "carregando" : "pronto"),
     recarregar: () => carregar(),
+    filtros: [
+      { id: "tipo", rot: "Tipo", tipo: "lista", valor: g => tipoNome(g.tipo) },
+      { id: "forn", rot: "Fornecedor", tipo: "lista", valor: g => g.omie.fornecedor_nome, vazio: "Sem fornecedor" },
+      { id: "venc", rot: "Vencimento", tipo: "periodo", valor: g => g.vencimento },
+      { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: g => g.valor },
+    ],
     visoes: [
+      ["todas", "Todas", () => true],
       ["lancar", "A lançar", aLancar],
       ["pagar", "Falta pagar", aPagar, "", d => d.some(aPagar)],
       ["urgente", "Vencendo", urgente, "ri", d => d.some(urgente)],
       ["omie", "No Omie", g => g.status === "lancada", "ok"],
       ["descartadas", "Descartadas", g => g.status === "descartada", "", d => d.some(g => g.status === "descartada")],
-      ["todas", "Todas", () => true],
     ],
     vazios: {
       lancar: "Nenhuma guia esperando. Mande os PDFs que o contador publicou no Onvio.",

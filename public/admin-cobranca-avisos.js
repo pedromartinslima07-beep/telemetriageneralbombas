@@ -257,11 +257,16 @@
     texto: a => `${nome(a)} ${a.cliente?.razao_social || ""} ${a.numero_nf || ""} ${a.destinatarios.join(" ")} ${a.etapa_nome} ${origem(a)}`,
     estado: () => (st.erro && !st.dados ? "erro" : !st.dados ? "carregando" : "pronto"),
     recarregar: () => carregar(),
+    filtros: [
+      { id: "cliente", rot: "Cliente", tipo: "lista", busca: true, valor: a => nome(a) },
+      { id: "aviso", rot: "Aviso", tipo: "lista", valor: a => a.etapa_nome },
+      { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: a => a.valor },
+    ],
     visoes: [
+      ["todos", "Todos", ePrincipal],
       ["enviar", "Para enviar", podeEnviar],
       ["sem", "Sem e-mail", a => a.status === "sem_email", "at", d => d.some(a => a.status === "sem_email")],
       ["enviados", "Enviados", a => a.status === "enviado", "ok"],
-      ["todos", "Todos", ePrincipal],
     ],
     vazios: {
       enviar: "Nenhum aviso para enviar hoje.",

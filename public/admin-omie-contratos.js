@@ -247,14 +247,18 @@
     texto: k => `${nomeCli(k)} ${k.cliente?.razao_social || ""} ${k.condominio_nome || ""} ${k.numero || ""} ${k.cliente?.documento || ""} ${doc(k.cliente?.documento)}`,
     estado: () => (st.erro && !st.dados ? "erro" : !st.dados ? "carregando" : "pronto"),
     recarregar: () => carregar(),
+    filtros: [
+      { id: "predio", rot: "Prédio", tipo: "lista", busca: true, valor: k => k.condominio_nome, vazio: "Sem prédio" },
+      { id: "valor", rot: "Valor por mês", tipo: "faixa", moeda: true, valor: k => Number(k.valor_mensal || 0) },
+    ],
     visoes: [
+      ["todos", "Todos", () => true],
       ["ativos", "Ativos", k => k.ativo],
       ["sempredio", "Sem prédio", k => k.ativo && semPredio(k), "at", d => d.some(k => k.ativo && semPredio(k))],
       ["semprev", "Sem preventiva", semPreventiva, "at", d => d.some(semPreventiva)],
       ["vencida", "Vigência vencida", k => k.vigencia_vencida, "ri", d => d.some(k => k.vigencia_vencida)],
       ["parados", "Suspensos e em elaboração", k => k.situacao === "90" || k.situacao === "00", null, d => d.some(k => k.situacao === "90" || k.situacao === "00")],
       ["encerrados", "Encerrados", k => k.situacao === "99", null, d => d.some(k => k.situacao === "99")],
-      ["todos", "Todos", () => true],
     ],
     vazios: {
       ativos: "Nenhum contrato ativo no Omie.",

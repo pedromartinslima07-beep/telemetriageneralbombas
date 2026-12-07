@@ -1940,3 +1940,11 @@ número, situação, PDF, boletos e histórico na mesma página.
 - PDF versionado fora da pasta pública, copiado integralmente do arquivo fornecido. Upload autenticado à Meta evita depender de URL pública ou de caminho local do usuário no servidor. Arquivo e destinatário não são escolhidos pela IA.
 - Mídia isolada por número, credencial e conteúdo; cache menor que a validade da Meta e sem reenvio automático em falha. Transferência é tentada após o documento; falha no anexo não deixa o lead sem equipe.
 - O roteiro padrão é revisado no código, com exportação TXT para aplicação explícita no painel. Não sobrescrever personalização salva em produção. Regras obrigatórias reforçam a política nova durante a transição. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
+
+## Filtros das listas: abrir em "Todos" (07/12/2026)
+
+- **A tela abre sempre em "Todos", sem filtro.** Pedido do Pedro: abrir já em "Pede ação" (ou "Em aberto") o incomodava, porque escondia coisa sem ele perceber. Vale para as listas do molde e para o Atendimento.
+- **Nada de lembrar filtro de um dia para o outro.** A visão saiu do `localStorage`; filtro e busca valem durante a visita (abrir um item e voltar) e o clique no menu zera. Descartado: guardar o último chip (era o comportamento antigo, e é justamente o que abria a tela num recorte).
+- **Aplica na hora e uma etiqueta por valor.** Os dois pontos ficaram em aberto na maquete e seguiram o padrão proposto, sem objeção: aplicar só no "Ver N" esconde o efeito, e uma etiqueta juntando condomínios não deixa tirar um de cada vez.
+- **Até 4 chips à vista, o resto no "Mais".** Orçamentos e Preventivas tinham 9 chips em duas linhas brigando com a busca.
+- Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).

@@ -12923,7 +12923,7 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
    Ordens de serviço. Os tokens moram AQUI, no .ls: o admin.css usa nomes
    diferentes dos da maquete, e token indefinido apaga peça em silêncio.
    ════════════════════════════════════════════════════════════════════════ */
-.ls {
+.ls, .gf-pop, .gf-escopo {
   --ls-tinta: #061033; --ls-tinta-2: #3a4669; --ls-muted: #56648a; --ls-muted-2: #7783a3;
   --ls-mar: #071b5c; --ls-mar-2: #0d2775; --ls-am: #fbb329; --ls-am-h: #ffc24d;
   --ls-placa: #fff; --ls-placa-2: #f7f8fb; --ls-trilho: #e9edf3; --ls-sel: #e6edf8; --ls-hover: #f4f6fa;
@@ -12934,6 +12934,10 @@ body.role-viewer .dq-cel, body.role-viewer .ags-itens, body.role-viewer .agm-dia
   --ls-in-t: #0d2775; --ls-in-f: #e6edf8; --ls-in-m: #3a63d1;
   --ls-cz-f: #eef1f6;
   --ls-mono: "Martian Mono", ui-monospace, SFMono-Regular, monospace;
+}
+/* Os tokens valem também no painel de filtros (mora no body, fora do .ls) e
+   na fila do Atendimento (.gf-escopo). O layout abaixo é só do .ls. */
+.ls {
   display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 1640px; margin: 0 auto;
   flex: 1 1 auto; min-width: 0; color: var(--ls-tinta); font-size: 13.5px; font-variant-numeric: tabular-nums;
 }
@@ -14645,3 +14649,115 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
   .demo-seg { grid-column: 1 / -1; }
   .demo-seg button { flex: 1; }
 }
+
+
+/* ════════════════════════════════════════════════════════════════════════
+   FILTROS DAS LISTAS (07/12/2026) — admin-filtros.js + o "Mais" do molde.
+   Maquete aprovada: /dev/_filtros-preview.html. Tokens: os do .ls (o bloco
+   de tokens vale também em .gf-pop e .gf-escopo).
+   ════════════════════════════════════════════════════════════════════════ */
+.ls-mais-anc { position: relative; display: inline-flex; }
+.ls-chip-mais svg.lucide { width: 14px; height: 14px; margin-right: -3px; }
+.ls-mais-menu {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 230px; padding: 6px;
+  display: flex; flex-direction: column; background: var(--ls-placa);
+  border: 1px solid var(--ls-fio-forte); border-radius: 10px; box-shadow: 0 12px 32px rgba(6,16,51,.16);
+}
+.ls-mais-menu[hidden] { display: none; }
+.ls-mais-menu button {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
+  background: none; color: var(--ls-tinta); font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.ls-mais-menu button span:first-of-type { flex: 1; }
+.ls-mais-menu button:hover { background: var(--ls-hover); }
+.ls-mais-menu button.is-on { background: var(--ls-sel); font-weight: 600; }
+
+.gf-esp { flex: 1; }
+.gf-bt { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.gf-bt svg.lucide { width: 16px; height: 16px; flex: none; }
+.gf-bt.is-ativo { border-color: var(--ls-mar); color: var(--ls-mar); font-weight: 600; }
+.gf-badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--ls-mar); color: #fff; font: 600 11px/1 var(--ls-mono);
+}
+
+/* o painel */
+.gf-pop {
+  position: fixed; z-index: 9400; width: 380px; max-height: 70vh; display: flex; flex-direction: column;
+  background: var(--ls-placa); color: var(--ls-tinta); font-size: 13.5px; color-scheme: light;
+  border: 1px solid var(--ls-fio-forte); border-radius: 10px; box-shadow: 0 12px 32px rgba(6,16,51,.18);
+}
+.gf-pop svg.lucide { width: 16px; height: 16px; stroke-width: 1.9; flex: none; }
+.gf-pop-cab { display: flex; align-items: center; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--ls-fio); font-size: 14px; flex: none; }
+.gf-ib { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--ls-muted); cursor: pointer; }
+.gf-ib:hover { background: var(--ls-hover); color: var(--ls-tinta); }
+.gf-pop-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 16px 8px; overscroll-behavior: contain; }
+.gf-pop-pe { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--ls-fio); background: var(--ls-placa-2); border-radius: 0 0 10px 10px; flex: none; }
+.gf-bt-txt-only { border: 0; background: none; padding: 6px 8px; border-radius: 6px; color: var(--ls-tinta-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.gf-bt-txt-only:hover { background: var(--ls-hover); color: var(--ls-tinta); }
+.gf-ver { height: 34px; padding: 0 16px; border: 1px solid var(--ls-am); border-radius: 7px; background: var(--ls-am); color: #030a26; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.gf-ver:hover { background: var(--ls-am-h); border-color: var(--ls-am-h); }
+.gf-bloco { padding: 12px 0; border-bottom: 1px solid var(--ls-fio-fraco); }
+.gf-bloco:last-child { border-bottom: 0; }
+.gf-bloco h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ls-muted); letter-spacing: 0; text-transform: none; }
+.gf-qt { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--ls-mar); color: #fff; font: 600 10px/1 var(--ls-mono); }
+.gf-mini-busca { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; margin: 0 0 6px; border: 1px solid var(--ls-fio-forte); border-radius: 6px; color: var(--ls-muted); background: var(--ls-placa); }
+.gf-mini-busca:focus-within { border-color: var(--ls-mar); }
+.gf-mini-busca svg.lucide { width: 14px; height: 14px; }
+.gf-mini-busca input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; padding: 0; box-shadow: none; font: inherit; font-size: 13px; color: var(--ls-tinta); }
+.gf-lista { display: flex; flex-direction: column; max-height: 196px; overflow-y: auto; margin: 0 -6px; }
+.gf-lista.is-curta { max-height: none; flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 0; }
+.gf-cx { display: flex; align-items: center; gap: 9px; margin: 0; padding: 6px; border-radius: 5px; font-size: 13px; font-weight: 400; color: var(--ls-tinta); cursor: pointer; }
+.gf-cx[hidden] { display: none; }
+.gf-cx:hover { background: var(--ls-hover); }
+.gf-cx input { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--ls-mar); cursor: pointer; }
+.gf-cx-t { flex: 1; min-width: 0; }
+.gf-cx-n { font: 600 11px/1 var(--ls-mono); color: var(--ls-muted-2); }
+.is-curta .gf-cx { height: 30px; padding: 0 11px 0 9px; border: 1px solid var(--ls-fio); border-radius: 15px; }
+.is-curta .gf-cx:has(input:checked) { border-color: var(--ls-mar); background: var(--ls-sel); font-weight: 600; }
+.gf-nada { margin: 0; padding: 6px; font-size: 13px; color: var(--ls-muted); }
+.gf-nada[hidden] { display: none; }
+.gf-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.gf-seg button { height: 30px; padding: 0 11px; border: 1px solid var(--ls-fio); border-radius: 15px; background: var(--ls-placa); color: var(--ls-tinta-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.gf-seg button:hover { border-color: var(--ls-fio-forte); }
+.gf-seg button.is-on { background: var(--ls-mar); border-color: var(--ls-mar); color: #fff; }
+.gf-par { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.gf-par[hidden] { display: none; }
+.gf-par label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12px; font-weight: 400; color: var(--ls-muted); }
+.gf-par input { width: 100%; height: 32px; padding: 0 8px; border: 1px solid var(--ls-fio-forte); border-radius: 6px; background: var(--ls-placa); color: var(--ls-tinta); font: inherit; font-size: 13px; box-shadow: none; }
+.gf-par input:focus { outline: 0; border-color: var(--ls-mar); }
+
+/* as etiquetas */
+.gf-etqs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--ls-fio); background: var(--ls-placa-2); flex: none; }
+.gf-etq { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 3px 0 10px; border-radius: 13px; background: var(--ls-sel); color: var(--ls-tinta); font-size: 12.5px; font-weight: 600; max-width: 100%; }
+.gf-etq-r { font-weight: 400; color: var(--ls-tinta-2); }
+.gf-etq button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ls-muted); cursor: pointer; flex: none; }
+.gf-etq button:hover { background: rgba(6,16,51,.1); color: var(--ls-tinta); }
+.gf-etq svg.lucide { width: 13px; height: 13px; }
+.gf-limpar { border: 0; background: none; padding: 0 6px; color: var(--ls-mar-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.gf-limpar:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* celular: o painel vira folha que sobe de baixo */
+@media (max-width: 768px) {
+  .gf-pop { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; max-height: 85vh !important; border-radius: 14px 14px 0 0; }
+  .gf-pop-pe { border-radius: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  /* os chips rolam de lado no celular (overflow), e menu absoluto ali dentro
+     seria cortado: o "Mais" vira folha fixa de baixo também */
+  /* fica ACIMA da barra de baixo (.mob-nav, 64px): a pilha do .main não
+     deixa o menu passar por cima dela, então ele sobe em vez de competir */
+  .ls-mais-menu { position: fixed; top: auto; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 9400; padding: 8px; }
+}
+
+/* Atendimento: o botão Filtros ao lado da busca e as etiquetas embaixo dos
+   chips (07/12/2026). Os tokens --ls-* chegam pelo .gf-escopo. */
+.at-busca-linha { display: flex; gap: 8px; align-items: center; }
+.at-busca-linha .at-busca { flex: 1; min-width: 0; }
+.at-bt-filtros {
+  height: 36px; padding: 0 11px; border: 1px solid rgba(6,16,51,.2); border-radius: 7px; background: #fff;
+  color: var(--ls-tinta-2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.at-bt-filtros:hover { background: var(--ls-hover); border-color: rgba(6,16,51,.4); }
+.at-bt-filtros.is-ativo { border-color: var(--ls-mar); color: var(--ls-mar); font-weight: 600; }
+.at-etqs[hidden] { display: none; }
+.at-etqs .gf-etqs { padding: 0; border: 0; background: none; }
+.at-vazio .at-bt { margin-top: 6px; }

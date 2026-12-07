@@ -7,7 +7,8 @@
 // Preventivas, Equipamentos, Colaboradores) é UMA configuração deste molde:
 //
 //   cabeçalho (título · frase · uma ação primária)
-//   → barra (visões em chip com contador · busca · Exportar)
+//   → barra (visões em chip com contador · Filtros · busca · Exportar)
+//   → etiquetas dos filtros ligados (admin-filtros.js), quando houver
 //   → tabela (seleção em lote · ordem pela coluna · paginação)
 //   → o item escolhido no painel ao lado.
 //
@@ -17,6 +18,15 @@
 //
 // ⚠️ NADA DE CRASE DENTRO DOS TEMPLATES (ver CLAUDE.md): uma crase num
 // comentário HTML fecha a string e vira "X is not a function" em runtime.
+//
+// ⚠️ A LISTA ABRE SEMPRE NA PRIMEIRA VISÃO, QUE É O "TODOS" (07/12/2026,
+// decisão do Pedro): abrir já em "Pede ação" escondia coisa. Por isso o
+// "Todos" vem PRIMEIRO em cada configuração, e a visão escolhida NÃO é mais
+// guardada no navegador. Visão, busca e filtros valem durante a visita;
+// clicar no menu zera (GBFiltros.aoEntrarPeloMenu). Só até 4 chips à vista
+// (VIS_FORA); o resto vai para o "Mais".
+//
+// Filtros: cfg.filtros = [defs] (ver o cabeçalho de admin-filtros.js).
 //
 // Estados que toda lista tem, de graça: carregando (esqueleto), vazio da
 // visão, erro com "Tentar de novo". No celular a tabela vira cartões e o
@@ -55,12 +65,14 @@
     setTimeout(() => URL.revokeObjectURL(url), 20000);
   }
 
+  const VIS_FORA = 4; // chips à vista; o resto mora no "Mais"
+
   function criar(cfg) {
     const id = cfg.id;
     const salvo = ler("lista:" + id, {}) || {};
     const ordSalva = ler("ordem:" + id, null);
     const st = {
-      visao: cfg.visoes.some(v => v[0] === salvo.visao) ? salvo.visao : cfg.visoes[0][0],
+      visao: cfg.visoes[0][0],
       busca: "",
       pagina: 1,
       porPagina: [25, 50, 100].includes(salvo.porPagina) ? salvo.porPagina : 50,
@@ -72,15 +84,42 @@
     const raiz = () => document.getElementById(cfg.raiz);
     const $ = s => raiz()?.querySelector(s);
 
-    function guardar() { gravar("lista:" + id, { visao: st.visao, porPagina: st.porPagina }); }
+    // Só o tamanho da página fica no navegador; a visão, não (ver o cabeçalho).
+    function guardar() { gravar("lista:" + id, { porPagina: st.porPagina }); }
+
+    const filtros = cfg.filtros && window.GBFiltros ? window.GBFiltros.criar({
+      id: "ls-" + id,
+      defs: cfg.filtros,
+      dados: () => todos(),
+      contar: () => filtrados().length,
+      aoMudar: () => { st.pagina = 1; desenhar(); },
+      aoLimparTudo: () => { st.busca = ""; const b = $("[data-ls-busca]"); if (b) b.value = ""; },
+    }) : null;
+    const filtrando = () => !!(st.busca.trim() || filtros?.algum());
+
+    // Entrar pelo menu: a tela abre limpa, na primeira visão.
+    function zerar() {
+      st.visao = cfg.visoes[0][0]; st.busca = ""; st.pagina = 1; st.sel = null; st.marc.clear(); st.ladoAberto = false;
+      filtros?.zerar();
+      const b = $("[data-ls-busca]");
+      if (b) b.value = "";
+      if (raiz()?.querySelector("[data-ls-lista]")) desenhar();
+    }
+    window.GBFiltros?.aoEntrarPeloMenu(zerar);
 
     // ===== dados =====
     const todos = () => { try { return cfg.dados() || []; } catch (_) { return []; } };
     const visaoFn = k => (cfg.visoes.find(v => v[0] === k) || cfg.visoes[0])[2];
-    function filtrados() {
+    // Filtros + busca, sem a visão: é sobre isto que os chips contam.
+    function semVisao() {
       const q = norm(st.busca.trim());
-      let d = todos().filter(visaoFn(st.visao));
+      let d = todos();
+      if (filtros) d = filtros.aplicar(d);
       if (q) d = d.filter(r => norm(cfg.texto(r)).includes(q));
+      return d;
+    }
+    function filtrados() {
+      let d = semVisao().filter(visaoFn(st.visao));
       if (st.ord) {
         const col = cfg.colunas.find(c => c.chave === st.ord.chave);
         if (col && col.ord) d = ordenar(d, col.ord, st.ord.dir);
@@ -105,9 +144,11 @@
           <div class="ls-barra">
             <div class="ls-chips" role="group" aria-label="Visões" data-ls-chips></div>
             <span class="ls-esp"></span>
+            ${filtros ? `<span data-ls-filtros></span>` : ""}
             <label class="ls-busca">${ico("search")}<input type="search" data-ls-busca placeholder="${esc(cfg.buscaDica || "Buscar")}" aria-label="Buscar"></label>
             ${cfg.exportar ? `<button type="button" class="ls-bt" data-ls-exportar title="Exporta em CSV o que está filtrado na tela">${ico("download")}<span class="ls-so-desk">Exportar</span></button>` : ""}
           </div>
+          ${filtros ? `<div data-ls-etqs></div>` : ""}
           <div class="ls-dividido${cfg.detalhe ? "" : " sem-painel"}" data-ls-div>
             <div class="ls-lista" data-ls-lista></div>
             ${cfg.detalhe ? `<aside class="ls-lado" data-ls-lado aria-label="Detalhe"></aside>` : ""}
@@ -131,15 +172,31 @@
       const ac = $("[data-ls-acoes]");
       if (ac) ac.innerHTML = cfg.acoes ? cfg.acoes(todos(), estado) : "";
 
-      // chips (contador sobre o conjunto inteiro, sem a busca)
+      // chips (contador sobre o que os filtros e a busca deixam): até
+      // VIS_FORA à vista, o resto no "Mais". O menu do "Mais" fica no DOM,
+      // escondido, para atalho que clica num chip achá-lo.
       const ch = $("[data-ls-chips]");
       if (ch) {
-        const base = todos();
-        ch.innerHTML = cfg.visoes.filter(v => !v[4] || v[4](base)).map(([k, nome, f, pt]) => {
-          const n = estado === "pronto" ? base.filter(f).length : "";
-          return `<button type="button" class="ls-chip${st.visao === k ? " is-on" : ""}" data-ls-visao="${k}" aria-pressed="${st.visao === k}">${pt ? `<i class="ls-pt is-${pt}"></i>` : ""}${esc(nome)}${n !== "" ? ` <span class="ls-n">${n}</span>` : ""}</button>`;
-        }).join("");
+        const tudo = todos(), base = semVisao();
+        const vis = cfg.visoes.filter(v => !v[4] || v[4](tudo) || v[0] === st.visao);
+        const fora = vis.slice(0, VIS_FORA), dentro = vis.slice(VIS_FORA);
+        const n = f => (estado === "pronto" ? base.filter(f).length : "");
+        const naMais = dentro.find(v => v[0] === st.visao);
+        ch.innerHTML = fora.map(([k, nome, f, pt]) => {
+          const c = n(f);
+          return `<button type="button" class="ls-chip${st.visao === k ? " is-on" : ""}" data-ls-visao="${k}" aria-pressed="${st.visao === k}">${pt ? `<i class="ls-pt is-${pt}"></i>` : ""}${esc(nome)}${c !== "" ? ` <span class="ls-n">${c}</span>` : ""}</button>`;
+        }).join("") + (dentro.length ? `<span class="ls-mais-anc">
+            <button type="button" class="ls-chip ls-chip-mais${naMais ? " is-on" : ""}" data-ls-mais aria-haspopup="menu" aria-expanded="false">${naMais ? `${esc(naMais[1])}${n(naMais[2]) !== "" ? ` <span class="ls-n">${n(naMais[2])}</span>` : ""}` : "Mais"}${ico("chevron-down")}</button>
+            <span class="ls-mais-menu" role="menu" data-ls-mais-menu hidden>${dentro.map(([k, nome, f, pt]) => {
+              const c = n(f);
+              return `<button type="button" role="menuitemradio" aria-checked="${st.visao === k}" class="${st.visao === k ? "is-on" : ""}" data-ls-visao="${k}"><i class="ls-pt is-${pt || "cz"}"></i><span>${esc(nome)}</span>${c !== "" ? `<span class="ls-n">${c}</span>` : ""}</button>`;
+            }).join("")}</span>
+          </span>` : "");
       }
+      const fb = $("[data-ls-filtros]");
+      if (fb && filtros) fb.innerHTML = filtros.botao("ls-bt");
+      const et = $("[data-ls-etqs]");
+      if (et && filtros) et.innerHTML = filtros.linha();
 
       const alvo = $("[data-ls-lista]");
       if (estado === "carregando") {
@@ -196,9 +253,10 @@
         </tr>`;
       }).join("");
 
-      const vazio = !total ? `<div class="ls-vazio">${ico(st.busca ? "search-x" : (cfg.icVazio || "circle-check"))}
-          <b>${st.busca ? "Nada com essa busca nesta visão." : esc((cfg.vazios || {})[st.visao] || "Nada nesta visão.")}</b>
-          ${st.busca ? `<button type="button" class="ls-bt is-p" data-ls-limpar-busca>Limpar busca</button>` : (st.visao !== cfg.visoes[cfg.visoes.length - 1][0] ? `<button type="button" class="ls-bt is-p" data-ls-visao="${cfg.visoes[cfg.visoes.length - 1][0]}">Ver ${esc(cfg.visoes[cfg.visoes.length - 1][1].toLowerCase())}</button>` : "")}
+      const v0 = cfg.visoes[0];
+      const vazio = !total ? `<div class="ls-vazio">${ico(filtrando() ? "search-x" : (cfg.icVazio || "circle-check"))}
+          <b>${filtrando() ? (filtros?.algum() ? "Nada com esses filtros nesta visão." : "Nada com essa busca nesta visão.") : esc((cfg.vazios || {})[st.visao] || "Nada nesta visão.")}</b>
+          ${filtrando() ? `<button type="button" class="ls-bt is-p" data-ls-limpar-busca>${filtros?.algum() ? "Limpar filtros" : "Limpar busca"}</button>` : (st.visao !== v0[0] ? `<button type="button" class="ls-bt is-p" data-ls-visao="${v0[0]}">Ver ${esc(v0[1].toLowerCase())}</button>` : "")}
         </div>` : "";
 
       alvo.innerHTML = barraLote + (total ? `
@@ -263,10 +321,17 @@
       ligado = true;
       document.addEventListener("click", e => {
         const r = raiz();
+        const m = r?.querySelector("[data-ls-mais-menu]");
+        if (m && !m.hidden && !e.target.closest?.(".ls-mais-anc")) { m.hidden = true; r.querySelector("[data-ls-mais]")?.setAttribute("aria-expanded", "false"); }
         if (!r || !r.contains(e.target)) return;
         let el;
+        if ((el = e.target.closest("[data-ls-mais]"))) {
+          const m = $("[data-ls-mais-menu]");
+          if (m) { m.hidden = !m.hidden; el.setAttribute("aria-expanded", String(!m.hidden)); }
+          return;
+        }
         if ((el = e.target.closest("[data-ls-visao]"))) {
-          st.visao = el.dataset.lsVisao; st.pagina = 1; guardar(); desenhar(); return;
+          st.visao = el.dataset.lsVisao; st.pagina = 1; desenhar(); return;
         }
         if ((el = e.target.closest("[data-ls-ord]"))) {
           const k = el.dataset.lsOrd, col = cfg.colunas.find(c => c.chave === k);
@@ -278,7 +343,7 @@
           st.pagina = 1; desenhar(); return;
         }
         if ((el = e.target.closest("[data-ls-pag]"))) { st.pagina += Number(el.dataset.lsPag); desenhar(); r.querySelector(".ls-rolagem")?.scrollTo(0, 0); return; }
-        if (e.target.closest("[data-ls-limpar-busca]")) { st.busca = ""; const b = $("[data-ls-busca]"); if (b) b.value = ""; desenhar(); return; }
+        if (e.target.closest("[data-ls-limpar-busca]")) { st.busca = ""; const b = $("[data-ls-busca]"); if (b) b.value = ""; if (filtros) filtros.limpar(); else desenhar(); return; }
         if (e.target.closest("[data-ls-recarregar]")) { cfg.recarregar?.(); return; }
         if (e.target.closest("[data-ls-exportar]")) {
           const d = filtrados();
@@ -345,7 +410,7 @@
     }
     ligar();
 
-    return { montar, desenhar, desenharLado, selecionar, estado: st, filtrados };
+    return { montar, desenhar, desenharLado, selecionar, estado: st, filtrados, filtros, zerar };
   }
 
   window.GBLista = { criar, esc, ico, icones };
