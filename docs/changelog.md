@@ -20189,3 +20189,13 @@ Backend: `nota-fiscal.service.js`, `nota-fiscal.routes.js` (rotas novas),
 `admin-cobranca-avisos.js?v=5`. Testes ajustados e a bateria inteira rodada
 com a 121 aplicada no banco de teste. Detalhes em
 [nota-fiscal.md](modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
+
+## 2026-12-09 — Orçamentos: "Pedido do operador" e a visão "Via operador"
+
+O orçamento pedido pelo operador (`origem = 'operador'`, migration 116) aparecia
+na lista do admin como **Rascunho**, misturado aos rascunhos do escritório.
+Agora, enquanto está em rascunho, tem a situação própria **Pedido do operador**
+(selo âmbar, conta em Pede ação, ação "Fazer orçamento"), e o "Mais" ganhou a
+visão **Via operador** com tudo o que o operador pediu, em qualquer estado.
+Só front: `admin-orc-lista.js?v=11`. Sem migration. Detalhes em
+[painel-operador.md](modulos/painel-operador.md#o-pedido-do-operador-no-admin-pedido-do-operador-não-rascunho-09122026).

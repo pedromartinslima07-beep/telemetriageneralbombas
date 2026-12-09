@@ -1964,6 +1964,11 @@ viraram uma; o pedido que ninguém começou é um **estado** da lista.
 | Filtro de condomínio em Solicitados | A busca acha prédio (fantasia e razão social), número, técnico, O.S. e o texto do pedido |
 | — | Exportar CSV, lote "Baixar PDFs" e "Dar baixa nas respostas" (com confirmação) |
 
+> **09/12/2026:** o pedido do operador (`origem = 'operador'`) ainda em
+> rascunho virou a situação **Pedido do operador**, fora de Rascunhos, e há a
+> visão **Via operador**. Ver
+> [painel-operador.md](painel-operador.md#o-pedido-do-operador-no-admin-pedido-do-operador-não-rascunho-09122026).
+
 Ações na linha: **Fazer orçamento** (pedido), **Enviar** (rascunho),
 **Dar baixa** (resposta). No painel, além delas: Reenviar (enviado), Emitir
 nota / Ver a nota com erro (aprovado), PDF, Abrir página, Ver a O.S. e

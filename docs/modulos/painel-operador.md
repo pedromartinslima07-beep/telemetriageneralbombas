@@ -1312,6 +1312,25 @@ colunas em [`../banco-de-dados.md`](../banco-de-dados.md).
 Teste: `node scripts/testes/orcamentos-solicitados.test.js` (rotas + JWT +
 banco de teste).
 
+### O pedido do operador no admin: "Pedido do operador", não "Rascunho" (09/12/2026)
+
+Pedido do Pedro: *"quero um filtro 'via operador' na lista de orçamentos, não
+é pra estar em rascunhos"*. No banco o pedido continua nascendo
+`status = 'rascunho'`, `origem = 'operador'`. A mudança é **só na lista**
+(`public/admin-orc-lista.js`, `sit()`):
+
+- Enquanto está em rascunho, a linha tem a situação **Pedido do operador**
+  (selo âmbar, como o Pedido do técnico), fora da visão **Rascunhos**. O texto
+  embaixo diz "ninguém montou ainda · <quem pediu>", ou "em montagem · falta
+  enviar ao cliente" quando já tem valor. A ação é **Fazer orçamento**, que abre
+  a página do documento. Conta em **Pede ação**.
+- Nova visão **Via operador** (no "Mais"): tudo com `origem = 'operador'`, em
+  qualquer estado.
+- Enviado ao cliente, segue o fluxo comum (Esperando o cliente → Aprovado…).
+- Na linha do tempo, o primeiro passo diz **Operador pediu** em vez de Criado.
+
+Sem migration e sem rota nova.
+
 ## O mapa: três camadas (31/08/2026)
 
 | Camada | O que é | Condição | Clique |

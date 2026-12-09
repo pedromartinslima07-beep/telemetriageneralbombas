@@ -67,6 +67,10 @@
     const r = x.r;
     if (pendente(r)) return "resposta";
     if (arquivado(r)) return "arquivado";
+    // O pedido do operador (116) nasce rascunho no banco, mas não é rascunho
+    // do escritório: ninguém montou nada ainda. Estado próprio, fora de
+    // "Rascunhos" (pedido do Pedro, 09/12/2026). Enviado, segue o fluxo comum.
+    if (r.status === "rascunho" && r.origem === "operador") return "operador";
     if (r.status === "rascunho") return "rascunho";
     if (r.status === "enviado") return "enviado";
     if (r.status === "aprovado") return "aprovado";
@@ -75,6 +79,7 @@
   }
   const SIT = {
     pedido: ["at", "Pedido do técnico"],
+    operador: ["at", "Pedido do operador"],
     rascunho: ["cz", "Rascunho"],
     enviado: ["info", "Esperando o cliente"],
     resposta: ["at", "Cliente respondeu"],
@@ -83,9 +88,9 @@
     arquivado: ["cz", "Arquivado"],
     outro: ["cz", "—"],
   };
-  const ORDEM_SIT = ["pedido", "resposta", "rascunho", "enviado", "aprovado", "recusado", "arquivado", "outro"];
+  const ORDEM_SIT = ["pedido", "operador", "resposta", "rascunho", "enviado", "aprovado", "recusado", "arquivado", "outro"];
   const rotulo = x => (sit(x) === "outro" ? (x.r.status ? x.r.status[0].toUpperCase() + x.r.status.slice(1) : "—") : SIT[sit(x)][1]);
-  const pedeAcao = x => ["pedido", "rascunho", "resposta"].includes(sit(x)) || venceu(x.r) || (sit(x) === "aprovado" && x.r.nota_status === "erro");
+  const pedeAcao = x => ["pedido", "operador", "rascunho", "resposta"].includes(sit(x)) || venceu(x.r) || (sit(x) === "aprovado" && x.r.nota_status === "erro");
 
   // ===== textos =====
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -129,6 +134,10 @@
       if (r.orcamento_revisao_feita_em) return "o operador aprofundou · ninguém começou";
       return "ninguém começou ainda";
     }
+    if (s === "operador") {
+      const quem = r.criado_por_nome ? ` · ${esc(r.criado_por_nome)}` : "";
+      return Number(r.valor_total || 0) > 0 ? `em montagem · falta enviar ao cliente${quem}` : `ninguém montou ainda${quem}`;
+    }
     if (s === "rascunho") return "falta enviar ao cliente";
     if (s === "enviado") {
       const base = venceu(r) ? `<span class="ls-txt-ri">validade venceu em ${dtSemFuso(r.valido_ate)}</span>` : (r.valido_ate ? `válido até ${dtSemFuso(r.valido_ate)}` : (r.enviado_em ? `enviado ${dt(r.enviado_em)}` : "sem prazo de validade"));
@@ -155,6 +164,7 @@
     if (!podeGravar()) return "";
     const s = sit(x), r = x.r;
     if (s === "pedido") return `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-fazer="${r.id}">${ico("file-plus")}Fazer orçamento</button>`;
+    if (s === "operador") return `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-abrir="${r.id}">${ico("file-plus")}Fazer orçamento</button>`;
     if (s === "rascunho") return `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Enviar</button>`;
     if (s === "resposta") return `<button type="button" class="ls-bt is-p viewer-only-hide" data-orc-baixa="${r.id}">${ico("check")}Dar baixa</button>`;
     return "";
@@ -179,7 +189,7 @@
     const enviado = !!r.enviado_em || ["enviado", "aprovado", "rejeitado"].includes(r.status);
     const decidido = r.status === "aprovado" || r.status === "rejeitado";
     const etapas = [
-      ["Criado", `${dt(r.criado_em, true)}${r.criado_por_nome ? " · " + esc(r.criado_por_nome) : ""}`, "feita"],
+      [r.origem === "operador" ? "Operador pediu" : "Criado", `${dt(r.criado_em, true)}${r.criado_por_nome ? " · " + esc(r.criado_por_nome) : ""}`, "feita"],
       ["Enviado ao cliente", r.enviado_em ? `${dt(r.enviado_em, true)}${r.enviado_para ? " · " + esc(r.enviado_para) : ""}` : (enviado ? "sem envio por e-mail" : "a seguir"), enviado ? "feita" : "atual"],
     ];
     if (r.status === "rejeitado") {
@@ -277,6 +287,7 @@
         g ? `<button type="button" class="ls-bt is-p is-ghost is-perigo viewer-only-hide" data-orc-excluir="${r.id}">${ico("trash-2")}Excluir pedido</button>` : "",
       ]
       : [
+        g && s === "operador" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-abrir="${r.id}">${ico("file-plus")}Fazer orçamento</button>` : "",
         g && s === "rascunho" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-enviar="${r.id}">${ico("send")}Enviar ao cliente</button>` : "",
         g && s === "resposta" ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-baixa="${r.id}">${ico("check")}Dar baixa</button>` : "",
         g && s === "aprovado" && ((!r.nota_status && !r.cobrado_fora_em) || r.nota_status === "erro") ? `<button type="button" class="ls-bt is-pri is-p viewer-only-hide" data-orc-nota="${r.id}">${ico("receipt")}${r.nota_status === "erro" ? "Ver a nota com erro" : "Emitir nota"}</button>` : "",
@@ -414,6 +425,9 @@
       ["aprovado", "Aprovados", x => !x.pedido && x.r.status === "aprovado", "ok"],
       // dali para baixo, no "Mais" (o molde mostra 4 chips)
       ["pedido", "Pedidos dos técnicos", x => sit(x) === "pedido", "at"],
+      // Tudo o que o operador pediu, em qualquer estado (116). O que ainda
+      // não foi montado é "Pedido do operador", nunca "Rascunho".
+      ["operador", "Via operador", x => !x.pedido && x.r.origem === "operador", "at"],
       ["rascunho", "Rascunhos", x => sit(x) === "rascunho"],
       ["respondidos", "Respondidos", x => !x.pedido && !!x.r.respondido_em],
       ["recusado", "Recusados", x => !x.pedido && x.r.status === "rejeitado", "cz", d => d.some(x => !x.pedido && x.r.status === "rejeitado")],
@@ -422,6 +436,7 @@
     vazios: {
       acao: "Nada pedindo ação: nenhum pedido parado, rascunho por enviar ou resposta sem baixa.",
       pedido: "Nenhum pedido dos técnicos esperando orçamento.",
+      operador: "Nenhum orçamento pedido pelo operador.",
       rascunho: "Nenhum rascunho por enviar.",
       enviado: "Nenhum orçamento esperando o cliente.",
       respondidos: "Nenhum cliente respondeu pelo painel ainda.",
@@ -456,7 +471,7 @@
         td: x => valor(x) == null ? `<span class="ls-mudo">—</span>` : `<span class="ls-mono">${moeda(valor(x))}</span>` },
       { chave: "acao", h: "", rotulo: "Ação", cls: "ls-c-om ls-num", w: "160px", td: acaoLinha },
     ],
-    classeLinha: x => (["pedido", "resposta"].includes(sit(x)) ? "is-pede" : (venceu(x.r) ? "is-risco" : "")),
+    classeLinha: x => (["pedido", "operador", "resposta"].includes(sit(x)) ? "is-pede" : (venceu(x.r) ? "is-risco" : "")),
     podeMarcar: x => !x.pedido,
     lote: sel => [
       ["pdf", "Baixar PDFs", "file-down", sel.length],
