@@ -265,6 +265,11 @@ há coordenada. Ver [ordens de serviço](modulos/ordens-servico.md).
 `aprovado_em`, `aprovado_por`, `motivo_rejeicao`. 036: `origem (admin|ia|os)`
 (071 + `bancada`, 113 + `nota`, 116 + `operador` — o pedido que o operador faz
 ao escritório, rascunho com o texto na `constatacao`).
+122: `revisao_pedida_em`, `revisao_motivo`, `revisao_pedida_por`,
+`revisao_resposta`, `revisao_feita_em`, `revisao_feita_por` — o pedido do
+operador **devolvido** a ele pedindo mais informação (mesma forma das
+`orcamento_revisao_*` da O.S., ver 116; índice parcial
+`idx_orcamentos_revisao_pendente`). A resposta fica à parte da `constatacao`.
 047: `enviado_em TIMESTAMPTZ`, `enviado_para TEXT` (rastreio do envio do PDF por
 e-mail ao cliente). 060: `tipo (pecas|limpeza_reservatorio|dedetizacao|
 limpeza_dedetizacao)` DEFAULT `'pecas'` — mesma tabela/timbrado, mas o PDF
@@ -811,6 +816,17 @@ conversa acontece; a resposta sai por ele. NULL = conversa de antes da 108.
 Aplicada em **teste** em 25/11/2026. ⏳ **Falta produção** (rodar antes do
 deploy desta branch: o webhook passa a filtrar conversa por
 `phone_number_id`).
+## 122 — devolver ao operador o pedido dele (09/12/2026)
+
+Seis colunas em `orcamentos`, iguais às `orcamento_revisao_*` da O.S. (116),
+sem o prefixo: `revisao_pedida_em TIMESTAMPTZ` (NULL = nada com o operador),
+`revisao_motivo TEXT`, `revisao_pedida_por → usuarios(id) ON DELETE SET NULL`,
+`revisao_resposta TEXT`, `revisao_feita_em TIMESTAMPTZ`, `revisao_feita_por →
+usuarios(id) ON DELETE SET NULL`. Índice parcial
+`idx_orcamentos_revisao_pendente`. Só vale para `origem = 'operador'` em
+rascunho (a rota recusa o resto). Fluxo em
+[painel-operador.md](modulos/painel-operador.md#devolver-ao-operador-o-pedido-dele-09122026-migration-122).
+
 ## 120 e 121 — a nota fiscal em tabela própria (07/12/2026)
 
 Fluxo e porquê em [nota-fiscal.md](modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).

@@ -20199,3 +20199,19 @@ Agora, enquanto está em rascunho, tem a situação própria **Pedido do operado
 visão **Via operador** com tudo o que o operador pediu, em qualquer estado.
 Só front: `admin-orc-lista.js?v=11`. Sem migration. Detalhes em
 [painel-operador.md](modulos/painel-operador.md#o-pedido-do-operador-no-admin-pedido-do-operador-não-rascunho-09122026).
+
+## 2026-12-09 — Devolver ao operador o pedido de orçamento dele
+
+Migration **122** (`revisao_*` em `orcamentos`; ✅ teste e produção em 09/12/2026). O admin devolve o pedido do
+operador ainda em rascunho pedindo mais informação ("Falta informação? Devolver
+ao operador" no painel da lista); o operador vê o selo **Responder** na aba
+Solicitados (e o número na aba e no Turno) e responde. A resposta aparece no
+painel ("O que o operador respondeu") e no trilho da página do orçamento, à
+parte da constatação. Rotas novas: `POST`/`DELETE
+/admin/orcamentos/avulsos/:id/devolver-operador` e `PUT
+/operador/orcamentos/pedidos/:id/responder`; `GET /operador/orcamentos/solicitados`,
+`GET /operador/fila` e `GET /admin/orcamentos/avulsos` leem as colunas novas.
+Front: `admin.js?v=475`, `admin-orc-lista.js?v=12`,
+`operador-orcamentos.js?v=28`. Teste `orcamentos-solicitados.test.js` 36/36.
+Detalhes em
+[painel-operador.md](modulos/painel-operador.md#devolver-ao-operador-o-pedido-dele-09122026-migration-122).

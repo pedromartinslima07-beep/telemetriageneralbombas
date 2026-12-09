@@ -1331,6 +1331,31 @@ Pedido do Pedro: *"quero um filtro 'via operador' na lista de orçamentos, não
 
 Sem migration e sem rota nova.
 
+### Devolver ao operador o pedido dele (09/12/2026, migration 122)
+
+Pedido do Pedro: *"tem que dar para mandar de volta para o operador pedindo
+mais informações"*. É a mesma conversa do "Para aprofundar" do pedido do
+técnico, só que o pedido do operador não tem O.S.: as colunas `revisao_*`
+moram no próprio orçamento ([banco](../banco-de-dados.md#122--devolver-ao-operador-o-pedido-dele-09122026)).
+
+| Onde | O que acontece |
+|---|---|
+| Admin, painel do pedido (situação "Pedido do operador") | Bloco **O que o operador pediu** com o texto original e o link "Falta informação? Devolver ao operador", que abre o campo do que falta. Enviado, vira o aviso "Devolvido ao operador em …" com **Cancelar**; a linha diz "devolvido ao operador · esperando resposta" |
+| Operador, aba Solicitados | O pedido devolvido sobe para o topo de "Pedidos ao escritório" com o selo âmbar cheio **Responder** (o único selo cheio entre os pedidos dele: aqui quem age é ele), "Você pediu" e "O escritório quer saber". Conta no número da aba e no número da barra do Turno (`orcamentos_aprofundar`) |
+| Operador responde | Diálogo "Responder ao escritório" → `PUT /operador/orcamentos/pedidos/:id/responder` |
+| Admin, depois | Bloco **O que o operador respondeu** (com a pergunta e quem respondeu) no painel da lista, e "Pedido do operador" no trilho da página do orçamento; a linha diz "o operador respondeu" |
+
+⚠️ **Só enquanto é rascunho.** Enviado ao cliente, a rota recusa (`400`) e a
+pendência deixa de contar dos dois lados, mesmo que a coluna tenha ficado
+preenchida.
+
+⚠️ **A resposta não reescreve a constatação**, pelo mesmo motivo do texto do
+técnico: a constatação é reescrita para o cliente por quem orça, e o pedido
+original tem de continuar legível.
+
+Teste: as asserções `122:` em `scripts/testes/orcamentos-solicitados.test.js`
+(36/36 com a 122 no banco de teste).
+
 ## O mapa: três camadas (31/08/2026)
 
 | Camada | O que é | Condição | Clique |

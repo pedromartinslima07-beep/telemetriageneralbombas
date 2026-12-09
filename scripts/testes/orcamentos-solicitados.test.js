@@ -123,6 +123,48 @@ const ok = (nome, cond, extra) => {
     ok("aparece em pedidos", !!ped);
     const chaves = JSON.stringify(x.j);
     ok("sem dinheiro na resposta", !/"valor|valor_unitario|valor_total/.test(chaves));
+
+    // ── admin devolve o pedido do operador (122) ──────────────────────
+    const pedId = criados.orc[0];
+    x = await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HO, { motivo: "qual boia?" });
+    ok("122: operador não devolve (403)", x.s === 403, x);
+    x = await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA, { motivo: "ab" });
+    ok("122: motivo curto é 400", x.s === 400, x);
+    const orcAdm = (await pool.query(
+      `INSERT INTO orcamentos (numero, condominio_id, status, origem) VALUES ($1, $2, 'rascunho', 'admin') RETURNING id`,
+      [`OR-TS-${suf}`, condoId])).rows[0].id;
+    criados.orc.push(orcAdm);
+    x = await req("POST", `/admin/orcamentos/avulsos/${orcAdm}/devolver-operador`, HA, { motivo: "Qual boia e onde?" });
+    ok("122: orçamento que não é do operador é 400", x.s === 400, x);
+    x = await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA, { motivo: "Qual boia e de qual caixa?" });
+    ok("122: admin devolve (200)", x.s === 200 && x.j.revisao_pedida_em, x);
+    x = await req("GET", "/operador/orcamentos/solicitados", HO);
+    const dev = (x.j.pedidos || []).find((p) => p.id === pedId);
+    ok("122: operador vê pendente com o motivo", dev && dev.revisao_pedida_em && dev.revisao_motivo === "Qual boia e de qual caixa?", dev);
+    x = await req("GET", "/operador/fila", HO);
+    ok("122: conta no /fila", x.s === 200 && x.j.orcamentos_aprofundar >= 1, { s: x.s, n: x.j.orcamentos_aprofundar });
+    x = await req("PUT", `/operador/orcamentos/pedidos/${pedId}/responder`, HO, { resposta: "curto" });
+    ok("122: resposta curta é 400", x.s === 400, x);
+    x = await req("PUT", `/operador/orcamentos/pedidos/${pedId}/responder`, HO,
+      { resposta: "Boia elétrica da caixa superior, bloco B. Falar com o zelador Zé." });
+    ok("122: operador responde (200)", x.s === 200, x);
+    const dbo = (await pool.query("SELECT * FROM orcamentos WHERE id = $1", [pedId])).rows[0];
+    ok("122: constatação intacta", dbo.constatacao === "TESTE-PEDIDO síndico pediu preço da boia");
+    ok("122: resposta à parte e pendência fechada",
+      /bloco B/.test(dbo.revisao_resposta) && dbo.revisao_pedida_em === null && dbo.revisao_feita_por === opr.id, dbo);
+    x = await req("PUT", `/operador/orcamentos/pedidos/${pedId}/responder`, HO, { resposta: "de novo, mais um texto" });
+    ok("122: responder sem pendência é 409", x.s === 409, x);
+    x = await req("GET", "/admin/orcamentos/avulsos?limit=300", HA);
+    const naAv = (Array.isArray(x.j) ? x.j : []).find((o) => o.id === pedId);
+    ok("122: admin vê a resposta", naAv && /bloco B/.test(naAv.revisao_resposta) && naAv.revisao_feita_em, x.s);
+    await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA, { motivo: "Mais um detalhe, por favor" });
+    x = await req("DELETE", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA);
+    ok("122: admin cancela (200)", x.s === 200, x);
+    x = await req("GET", "/operador/orcamentos/solicitados", HO);
+    ok("122: deixa de estar pendente", !((x.j.pedidos || []).find((p) => p.id === pedId) || {}).revisao_pedida_em);
+    await pool.query("UPDATE orcamentos SET status = 'enviado' WHERE id = $1", [pedId]);
+    x = await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA, { motivo: "Qual boia e de qual caixa?" });
+    ok("122: enviado ao cliente não volta (400)", x.s === 400, x);
   } catch (e) {
     ok("sem exceção", false, e.message);
   } finally {

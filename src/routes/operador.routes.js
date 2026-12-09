@@ -290,10 +290,15 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
     // derruba a fila (null = não deu para ler).
     let orcAprofundar = null;
     try {
+      // + os pedidos do próprio operador que o escritório devolveu (122).
       orcAprofundar = (await pool.query(
-        `SELECT count(*)::int AS n FROM ordens_servico
-          WHERE orcamento_revisao_pedida_em IS NOT NULL AND orcamento_necessario = TRUE`
+        `SELECT (SELECT count(*) FROM ordens_servico
+                  WHERE orcamento_revisao_pedida_em IS NOT NULL AND orcamento_necessario = TRUE)
+              + (SELECT count(*) FROM orcamentos
+                  WHERE revisao_pedida_em IS NOT NULL AND origem = 'operador' AND status = 'rascunho')
+                AS n`
       )).rows[0].n;
+      orcAprofundar = Number(orcAprofundar);
     } catch (e) {
       console.error("[operador] /fila contagem para aprofundar:", e.message);
     }
@@ -629,15 +634,21 @@ router.get("/orcamentos/solicitados", authRequired, adminOnly, async (req, res) 
         SELECT o.id, o.numero, o.status, o.constatacao, o.criado_em,
                o.enviado_em, o.respondido_em, o.aprovado_em, o.arquivado_em,
                uc.nome AS criado_por_nome,
+               -- Devolvido pelo escritório pedindo mais informação (122).
+               -- Só conta como pendente enquanto ainda é rascunho.
+               CASE WHEN o.status = 'rascunho' THEN o.revisao_pedida_em END AS revisao_pedida_em,
+               o.revisao_motivo, o.revisao_resposta, o.revisao_feita_em,
+               up.nome AS revisao_pedida_por_nome,
                COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome) AS condominio_nome,
                c.bairro, c.cidade
           FROM orcamentos o
           LEFT JOIN condominios c  ON c.id  = o.condominio_id
           LEFT JOIN usuarios    uc ON uc.id = o.criado_por
+          LEFT JOIN usuarios    up ON up.id = o.revisao_pedida_por
          WHERE o.origem = 'operador'
            AND (o.status IN ('rascunho','enviado')
                 OR COALESCE(o.respondido_em, o.aprovado_em, o.criado_em) > NOW() - INTERVAL '30 days')
-         ORDER BY o.criado_em DESC
+         ORDER BY (o.status = 'rascunho' AND o.revisao_pedida_em IS NOT NULL) DESC, o.criado_em DESC
          LIMIT 200`),
     ]);
     return res.json({ aprofundar: aprof.rows, pedidos: ped.rows });
@@ -685,6 +696,47 @@ router.post("/orcamentos/pedir", authRequired, adminOnly, async (req, res) => {
   } catch (err) {
     console.error("[operador] POST /orcamentos/pedir:", err);
     return res.status(500).json({ error: "Erro ao registrar o pedido de orçamento" });
+  }
+});
+
+/**
+ * PUT /operador/orcamentos/pedidos/:id/responder — o operador responde o que
+ * o escritório perguntou sobre um pedido que ELE fez (122). Body: { resposta }
+ *
+ * Mesmas regras do /aprofundar abaixo: só com a pergunta aberta, e a resposta
+ * vai para `revisao_resposta` — a constatação (o texto original do pedido, que
+ * quem orça reescreve para o cliente) não é tocada.
+ */
+router.put("/orcamentos/pedidos/:id/responder", authRequired, adminOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "Pedido inválido" });
+  const resposta = String(req.body?.resposta || "").trim();
+  if (resposta.length < PEDIDO_TEXTO_MIN) {
+    return res.status(400).json({ error: "Escreva a informação que o escritório pediu." });
+  }
+  if (resposta.length > PEDIDO_TEXTO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${PEDIDO_TEXTO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE orcamentos
+          SET revisao_resposta  = $1,
+              revisao_feita_em  = NOW(),
+              revisao_feita_por = $2,
+              revisao_pedida_em = NULL
+        WHERE id = $3 AND origem = 'operador' AND status = 'rascunho'
+          AND revisao_pedida_em IS NOT NULL
+        RETURNING id, revisao_feita_em`,
+      [resposta, req.user.id || null, id]
+    );
+    if (!r.rows.length) {
+      return res.status(409).json({ error: "Este pedido não está mais esperando você — o escritório pode ter cancelado." });
+    }
+    console.log(`[operador] orçamento #${id}: informação devolvida por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[operador] PUT /orcamentos/pedidos/:id/responder:", err);
+    return res.status(500).json({ error: "Erro ao gravar a resposta" });
   }
 });
 

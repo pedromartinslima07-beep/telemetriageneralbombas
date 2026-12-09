@@ -1107,6 +1107,8 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Migration 116 em teste ✅ · teste de rotas 21/21 ✅ · telas conferidas no navegador ✅
 - [x] Migration 116 em produção (30/11/2026, antes do push; colunas e CHECK conferidos) ✅
 - [x] No admin, "Pedido do operador" fora de Rascunhos + visão "Via operador" (09/12/2026, só front) ✅
+- [x] Devolver ao operador o pedido dele pedindo mais informação (122) · teste 36/36 · telas conferidas ✅
+- [x] Migration 122 em produção (09/12/2026, console SQL do Railway; colunas e índice conferidos) ✅
 - [x] Push (30/11/2026, acbd3c0) ✅
 - [ ] Depois de usar: o pedido do operador avisar o admin (hoje só aparece na lista como rascunho "via operador")
 - Ver [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116)

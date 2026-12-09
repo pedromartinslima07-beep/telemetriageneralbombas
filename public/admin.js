@@ -13586,6 +13586,21 @@ function _avRenderPainel() {
         </div>
         <div class="av-rail-hr"></div>` : ""}
 
+        <!-- PEDIDO DO OPERADOR devolvido pedindo mais informacao (migration
+             122, 09/12/2026). A resposta fica aqui, ao lado dos itens, para
+             quem esta montando o documento. -->
+        ${o.origem === "operador" && (o.revisao_resposta || (o.status === "rascunho" && o.revisao_pedida_em)) ? `
+        <div>
+          <div class="av-rail-h">Pedido do operador</div>
+          ${o.revisao_resposta
+            ? `<p class="orc-rail-obs">${_waEscaparHtml(o.revisao_resposta)}</p>`
+            : ""}
+          ${o.status === "rascunho" && o.revisao_pedida_em
+            ? `<p class="orc-rail-obs is-vazia">Devolvido ao operador pedindo mais informação. A resposta aparece aqui.</p>`
+            : ""}
+        </div>
+        <div class="av-rail-hr"></div>` : ""}
+
         <!-- PARA O CLIENTE (26/11/2026): as condições comerciais saíram do pé
              do formulário. Ficam lidas aqui, ao lado dos itens, e abrem no
              mesmo lugar. Os campos e os ids são os mesmos de antes. -->

@@ -32,6 +32,8 @@
     itens: new Map(), buscando: new Set(),
     // O.S. do pedido com o formulário "mandar ao operador" aberto (116).
     aprofundando: null,
+    // Pedido do operador com o formulário "devolver ao operador" aberto (122).
+    devolvendo: null,
   };
   // A nota sem orçamento tem tabela própria (migration 120) e mora no
   // Financeiro: não chega a _avData.
@@ -136,6 +138,9 @@
     }
     if (s === "operador") {
       const quem = r.criado_por_nome ? ` · ${esc(r.criado_por_nome)}` : "";
+      // Devolvido pedindo mais informação (122).
+      if (r.revisao_pedida_em) return `devolvido ao operador · esperando resposta${quem}`;
+      if (r.revisao_feita_em && !(Number(r.valor_total || 0) > 0)) return `o operador respondeu · ninguém montou ainda${quem}`;
       return Number(r.valor_total || 0) > 0 ? `em montagem · falta enviar ao cliente${quem}` : `ninguém montou ainda${quem}`;
     }
     if (s === "rascunho") return "falta enviar ao cliente";
@@ -257,6 +262,48 @@
     return `<p class="ls-nada"><button type="button" class="ls-lk viewer-only-hide" data-orc-aprof="${r.id}">Genérico demais? Mandar ao operador para aprofundar</button></p>`;
   }
 
+  // ===== devolver ao operador o pedido DELE (122, 09/12/2026) =====
+  // O pedido que o operador faz ao escritório às vezes chega curto demais
+  // para orçar. O admin devolve com o que quer saber; o operador liga para o
+  // prédio e responde pela aba Solicitados. Só enquanto é rascunho.
+  function blocoDevolver(r, g) {
+    if (r.status !== "rascunho") return "";
+    if (r.revisao_pedida_em) {
+      return `<div class="ls-aviso is-at">${ico("phone-forwarded")}<span><b>Devolvido ao operador em ${dt(r.revisao_pedida_em, true)}.</b> ${r.revisao_motivo ? "Pedimos: " + esc(r.revisao_motivo) : ""}${g ? ` · <button type="button" class="ls-lk viewer-only-hide" data-orc-dev-desistir="${r.id}">Cancelar</button>` : ""}</span></div>`;
+    }
+    if (!g) return "";
+    if (st.devolvendo === r.id) {
+      return `<div class="orc-aprof-form">
+        <label class="ls-mudo" for="orcDevMotivo">O que falta para orçar?</label>
+        <textarea class="input" id="orcDevMotivo" rows="3" maxlength="500">Qual equipamento, qual o problema e com quem falar no prédio.</textarea>
+        <span class="ls-txt-ri" id="orcDevErro" hidden></span>
+        <div class="ls-l-acoes">
+          <button type="button" class="ls-bt is-pri is-p" data-orc-dev-enviar="${r.id}">${ico("undo-2")}Devolver ao operador</button>
+          <button type="button" class="ls-bt is-p is-ghost" data-orc-dev-fechar>Cancelar</button>
+        </div>
+      </div>`;
+    }
+    return `<p class="ls-nada"><button type="button" class="ls-lk viewer-only-hide" data-orc-dev="${r.id}">Falta informação? Devolver ao operador</button></p>`;
+  }
+
+  async function devolver(id, motivo) {
+    try {
+      const r = await fetch(`/admin/orcamentos/avulsos/${id}/devolver-operador`, {
+        method: motivo ? "POST" : "DELETE",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: motivo ? JSON.stringify({ motivo }) : undefined,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+      st.devolvendo = null;
+      if (typeof carregarAvulsos === "function") await carregarAvulsos();
+      return true;
+    } catch (e) {
+      alert("Não foi possível " + (motivo ? "devolver ao operador" : "cancelar") + ": " + e.message);
+      return false;
+    }
+  }
+
   async function aprofundar(osId, motivo) {
     try {
       const r = await fetch(`/admin/orcamentos/${osId}/aprofundar`, {
@@ -311,6 +358,23 @@
     // O que o operador apurou (116): fica ao lado do texto do técnico, que
     // não é reescrito. No documento, chega pela O.S. de origem.
     const apurado = x.pedido ? r.orcamento_revisao_resposta : (r.os_orcamento_necessario ? r.os_orcamento_revisao_resposta : "");
+    // O pedido que o operador fez (116) e a conversa de devolução (122). O
+    // texto original fica na constatação até alguém reescrevê-la para o cliente.
+    const doOperador = !x.pedido && r.origem === "operador";
+    const blocoOperador = doOperador && (s === "operador" || r.revisao_resposta)
+      ? sec("O que o operador pediu",
+        (s === "operador"
+          ? (r.constatacao ? `<blockquote class="ls-cita">${esc(r.constatacao)}</blockquote>` : `<p class="ls-nada">Sem descrição.</p>`) +
+            `<p class="ls-cita-de">${[r.criado_por_nome, dt(r.criado_em, true)].filter(Boolean).map(esc).join(" · ")}</p>`
+          : "") +
+        blocoDevolver(r, g))
+      : "";
+    const blocoRespOp = doOperador && r.revisao_resposta
+      ? sec("O que o operador respondeu",
+        `<blockquote class="ls-cita">${esc(r.revisao_resposta)}</blockquote>` +
+        (r.revisao_motivo ? `<p class="ls-cita-de">Pergunta: ${esc(r.revisao_motivo)}</p>` : "") +
+        `<p class="ls-cita-de">${[r.revisao_feita_por_nome, dt(r.revisao_feita_em, true)].filter(Boolean).map(esc).join(" · ")}</p>`)
+      : "";
     const blocoApurado = apurado
       ? sec("O que o operador apurou",
         `<blockquote class="ls-cita">${esc(apurado)}</blockquote>` +
@@ -345,6 +409,8 @@
         <div class="ls-l-acoes">${acoes.join("")}</div>
       </div>
       ${blocoPedido}
+      ${blocoOperador}
+      ${blocoRespOp}
       ${blocoApurado}
       ${resposta}
       ${sec("Andamento", andamento(x))}
@@ -543,6 +609,27 @@
       }
       if ((el = e.target.closest("[data-orc-aprof-desistir]"))) {
         if (confirm("Cancelar o pedido ao operador? Ele some da tela dele.")) aprofundar(Number(el.dataset.orcAprofDesistir), null);
+        return true;
+      }
+      // Devolver ao operador o pedido que ele fez (122).
+      if ((el = e.target.closest("[data-orc-dev]"))) {
+        st.devolvendo = Number(el.dataset.orcDev);
+        lista.desenharLado();
+        const ta = document.getElementById("orcDevMotivo");
+        if (ta) { ta.focus(); ta.select(); }
+        return true;
+      }
+      if (e.target.closest("[data-orc-dev-fechar]")) { st.devolvendo = null; lista.desenharLado(); return true; }
+      if ((el = e.target.closest("[data-orc-dev-enviar]"))) {
+        const motivo = (document.getElementById("orcDevMotivo")?.value || "").trim();
+        const erro = document.getElementById("orcDevErro");
+        if (motivo.length < 5) { if (erro) { erro.textContent = "Escreva o que o operador precisa informar."; erro.hidden = false; } return true; }
+        el.disabled = true;
+        devolver(Number(el.dataset.orcDevEnviar), motivo).then(ok => { if (!ok) el.disabled = false; });
+        return true;
+      }
+      if ((el = e.target.closest("[data-orc-dev-desistir]"))) {
+        if (confirm("Cancelar a devolução? O pedido some da lista de pendências do operador.")) devolver(Number(el.dataset.orcDevDesistir), null);
         return true;
       }
       if ((el = e.target.closest("[data-orc-excluir]"))) { _orcExcluirPedido(Number(el.dataset.orcExcluir)); return true; }

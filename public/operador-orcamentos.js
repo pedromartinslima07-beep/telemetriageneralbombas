@@ -533,14 +533,15 @@ let SOLIC = null;          // { aprofundar: [], pedidos: [] } — null = ainda n
 let SOLIC_ERRO = null;
 
 function abas() {
-  const n = SOLIC ? SOLIC.aprofundar.length : 0;
+  // Pedidos de técnico para aprofundar + pedidos do operador devolvidos (122).
+  const n = SOLIC ? SOLIC.aprofundar.length + SOLIC.pedidos.filter((p) => p.revisao_pedida_em).length : 0;
   return `
   <nav class="orc-abas" aria-label="Orçamentos">
     <button type="button" class="orc-aba" data-acao="aba" data-aba="aprovados"
       aria-pressed="${ABA === "aprovados"}">Aprovados</button>
     <button type="button" class="orc-aba" data-acao="aba" data-aba="solicitados"
       aria-pressed="${ABA === "solicitados"}">Solicitados${
-      n ? ` <span class="orc-aba-n" title="${n} para aprofundar">${n}</span>` : ""}</button>
+      n ? ` <span class="orc-aba-n" title="${n} para responder">${n}</span>` : ""}</button>
   </nav>`;
 }
 
@@ -618,7 +619,41 @@ function placaAprofundar(a) {
   </article>`;
 }
 
+// O escritório devolveu o pedido pedindo mais informação (122). Esta é a
+// ÚNICA placa de pedido com selo âmbar cheio: aqui quem age é o operador.
+function placaPedidoDevolvido(p) {
+  const onde = [p.bairro, p.cidade].filter(Boolean).map(escapar).join(" · ");
+  const devolvido = [
+    "Devolvido",
+    dia(p.revisao_pedida_em) ? "em " + dia(p.revisao_pedida_em) : "",
+    p.revisao_pedida_por_nome ? "por " + escapar(p.revisao_pedida_por_nome) : "",
+  ].filter(Boolean).join(" ");
+  return `
+  <article class="orc" data-e="livre">
+    <div class="orc-cab">
+      <span class="orc-num">${escapar(p.numero || "#" + p.id)}</span>
+      <span class="orc-selo" data-e="livre">Responder</span>
+    </div>
+    <h3 class="orc-t">${escapar(p.condominio_nome || "Sem prédio vinculado")}${
+      onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
+    <div class="orc-aprov">
+      <span class="orc-aprov-rot">Você pediu</span>
+      <p class="orc-sol-txt">${p.constatacao ? escapar(p.constatacao) : "—"}</p>
+    </div>
+    ${p.revisao_motivo ? `
+    <div class="orc-aprov">
+      <span class="orc-aprov-rot">O escritório quer saber</span>
+      <p class="orc-sol-txt">${escapar(p.revisao_motivo)}</p>
+    </div>` : ""}
+    <div class="orc-pe">
+      <span class="orc-meta">${devolvido}</span>
+      <button type="button" class="btn" data-acao="responder-pedido" data-id="${p.id}">Responder</button>
+    </div>
+  </article>`;
+}
+
 function placaPedido(p) {
+  if (p.revisao_pedida_em) return placaPedidoDevolvido(p);
   const est = estadoPedido(p);
   const onde = [p.bairro, p.cidade].filter(Boolean).map(escapar).join(" · ");
   const quando = [
@@ -645,16 +680,18 @@ function renderSolicitados(tela) {
     return;
   }
   const { aprofundar, pedidos } = SOLIC;
-  const n = aprofundar.length;
+  const nDev = pedidos.filter((p) => p.revisao_pedida_em).length;
+  const n = aprofundar.length + nDev;
   const manchete = n
-    ? `<h1>${n} pedido${n > 1 ? "s" : ""} para <b>aprofundar</b></h1>
-       <p class="orc-lede">O escritório achou o pedido do técnico genérico demais.
-         Ligue para ele ou para o prédio e responda o que descobriu.</p>`
+    ? `<h1>${n} pedido${n > 1 ? "s" : ""} para <b>responder</b></h1>
+       <p class="orc-lede">${aprofundar.length
+        ? "O escritório precisa de mais detalhes para orçar. Ligue para o técnico ou para o prédio e responda o que descobriu."
+        : "O escritório devolveu o seu pedido: falta informação para orçar. Ligue para o prédio e responda."}</p>`
     : `<h1>Orçamentos <b>solicitados</b></h1>
        <p class="orc-lede">O que a equipe pediu ao escritório, e os pedidos de
          técnico que o escritório mandar para você aprofundar.</p>`;
 
-  const secAprof = n ? `
+  const secAprof = aprofundar.length ? `
     <section class="orc-grupo">
       <div class="orc-predio-cab"><h2 class="orc-predio">Para aprofundar</h2></div>
       ${aprofundar.map(placaAprofundar).join("")}
@@ -803,6 +840,62 @@ async function salvarAprofundar(osId, btn) {
       body: JSON.stringify({ resposta }),
     });
     const d = await lerJson(r, "Aprofundar");
+    if (!r.ok) throw new Error(d.error || "Erro ao enviar");
+    fechar();
+    avisarOk("Enviado ao escritório.");
+    carregarSolicitados();
+  } catch (e) {
+    btn.disabled = false; btn.textContent = "Mandar ao escritório";
+    if (msg) msg.textContent = e.message;
+  }
+}
+
+/* ── Responder o pedido que o escritório devolveu (122) ───────────── */
+function dlgResponderPedido(id) {
+  const p = (SOLIC?.pedidos || []).find((x) => x.id === id);
+  if (!p) return;
+  abrirFundo(`<div class="ficha" style="width:min(640px,100%)" role="dialog" aria-label="Responder ao escritório">
+    <div class="ficha-cab">
+      <div><h2>Responder ao escritório</h2>
+        <div class="onde" style="margin-top:7px">
+          <b class="onde-nome">${escapar(p.condominio_nome || "Sem prédio vinculado")}</b>
+          <span class="num">${escapar(p.numero || "")}</span>
+        </div></div>
+      <button class="ficha-x" data-acao="fechar" aria-label="Fechar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+      </button>
+    </div>
+    <div class="form">
+      <p class="dica" style="grid-column:1 / -1"><b>Você pediu:</b>
+        ${p.constatacao ? escapar(p.constatacao) : "—"}
+        ${p.revisao_motivo ? `<br><b>O escritório quer saber:</b> ${escapar(p.revisao_motivo)}` : ""}</p>
+      <div class="campo largo">
+        <label for="rpResp">Sua resposta</label>
+        <textarea id="rpResp" rows="7" maxlength="4000"
+          placeholder="Ex.: falei com o zelador. É a boia da caixa superior do bloco B; a bomba 2 faz barulho só na partida.">${escapar(p.revisao_resposta || "")}</textarea>
+      </div>
+    </div>
+    <div class="ficha-pe">
+      <p id="rpMsg"></p>
+      <button class="btn btn-fio" data-acao="fechar">Cancelar</button>
+      <button class="btn" data-acao="salvar-resposta-pedido" data-id="${p.id}">Mandar ao escritório</button>
+    </div>
+  </div>`);
+}
+
+async function salvarRespostaPedido(id, btn) {
+  const resposta = (document.getElementById("rpResp")?.value || "").trim();
+  const msg = document.getElementById("rpMsg");
+  if (resposta.length < 10) { if (msg) msg.textContent = "Escreva a informação que o escritório pediu."; return; }
+  btn.disabled = true; btn.textContent = "Enviando…";
+  if (msg) msg.textContent = "";
+  try {
+    const r = await fetch(`/operador/orcamentos/pedidos/${id}/responder`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: JSON.stringify({ resposta }),
+    });
+    const d = await lerJson(r, "Responder ao escritório");
     if (!r.ok) throw new Error(d.error || "Erro ao enviar");
     fechar();
     avisarOk("Enviado ao escritório.");
@@ -1382,6 +1475,8 @@ document.addEventListener("click", (e) => {
     if (a === "salvar-pedido") return salvarPedido(b);
     if (a === "aprofundar") return dlgAprofundar(Number(b.dataset.id));
     if (a === "salvar-aprofundar") return salvarAprofundar(Number(b.dataset.id), b);
+    if (a === "responder-pedido") return dlgResponderPedido(Number(b.dataset.id));
+    if (a === "salvar-resposta-pedido") return salvarRespostaPedido(Number(b.dataset.id), b);
   }
   const prio = e.target.closest(".prio");
   if (prio) {

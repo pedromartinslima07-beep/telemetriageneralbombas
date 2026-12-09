@@ -1659,6 +1659,69 @@ router.delete("/orcamentos/:os_id/aprofundar", authRequired, gestaoOnly, async (
   }
 });
 
+// POST   /admin/orcamentos/avulsos/:id/devolver-operador — devolve ao operador
+//        o pedido que ELE fez (origem 'operador'), pedindo mais informação.
+//        Body { motivo }.
+// DELETE /admin/orcamentos/avulsos/:id/devolver-operador — desiste.
+//
+// Migration 122 (09/12/2026). Irmã do /aprofundar acima, para o pedido que
+// não tem O.S. por trás: as colunas moram no próprio orçamento. Só enquanto
+// é rascunho — depois de enviado ao cliente, a conversa é outra.
+router.post("/orcamentos/avulsos/:id/devolver-operador", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  const motivo = String(req.body?.motivo || "").trim();
+  if (motivo.length < 5) return res.status(400).json({ error: "Escreva o que o operador precisa informar." });
+  if (motivo.length > APROFUNDAR_MOTIVO_MAX) {
+    return res.status(400).json({ error: `Texto muito longo (máx. ${APROFUNDAR_MOTIVO_MAX}).` });
+  }
+  try {
+    const r = await pool.query(
+      `UPDATE orcamentos
+          SET revisao_pedida_em  = NOW(),
+              revisao_motivo     = $1,
+              revisao_pedida_por = $2
+        WHERE id = $3 AND origem = 'operador' AND status = 'rascunho'
+        RETURNING id, revisao_pedida_em, revisao_motivo`,
+      [motivo, req.user.id || null, id]
+    );
+    if (!r.rows.length) {
+      const existe = await pool.query("SELECT origem, status FROM orcamentos WHERE id = $1", [id]);
+      if (!existe.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
+      return res.status(400).json({
+        error: existe.rows[0].origem !== "operador"
+          ? "Este orçamento não foi pedido pelo operador."
+          : "Só dá para devolver enquanto o orçamento não foi enviado ao cliente.",
+      });
+    }
+    console.log(`[admin] orçamento #${id} devolvido ao operador por ${req.user.role}#${req.user.id}`);
+    return res.json(r.rows[0]);
+  } catch (err) {
+    console.error("[admin] POST /orcamentos/avulsos/:id/devolver-operador:", err);
+    return res.status(500).json({ error: "Erro ao devolver ao operador" });
+  }
+});
+
+router.delete("/orcamentos/avulsos/:id/devolver-operador", authRequired, gestaoOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  try {
+    const r = await pool.query(
+      `UPDATE orcamentos
+          SET revisao_pedida_em = NULL,
+              revisao_motivo = NULL,
+              revisao_pedida_por = NULL
+        WHERE id = $1 RETURNING id`,
+      [id]
+    );
+    if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });
+    return res.json({ id, revisao_pedida_em: null });
+  } catch (err) {
+    console.error("[admin] DELETE /orcamentos/avulsos/:id/devolver-operador:", err);
+    return res.status(500).json({ error: "Erro ao cancelar" });
+  }
+});
+
 // ── Itens do orçamento (mantém :os_id na URL; opera em orcamento_linhas) ──────
 
 // GET /admin/orcamentos/:os_id/itens
@@ -1866,6 +1929,10 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- (quem deu baixa): sao tres pessoas diferentes no mesmo papel de
               -- "quem fez o que" e a ficha precisa distinguir as tres.
               o.criado_por, uc.nome AS criado_por_nome,
+              -- Pedido do operador devolvido a ele pedindo mais informacao
+              -- (migration 122). Sem crase: comentario dentro de template.
+              o.revisao_pedida_em, o.revisao_motivo, o.revisao_resposta, o.revisao_feita_em,
+              urv.nome AS revisao_feita_por_nome,
               -- CONTRATO COM O MODAL, NAO TIRE: o.valor e a COLUNA CRUA (total
               -- manual, NULL = somar os itens), e valor_total e o numero ja
               -- resolvido. O modal do admin le o.valor para saber se o modo
@@ -1926,6 +1993,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
        LEFT JOIN usuarios uc ON uc.id = o.criado_por
        LEFT JOIN usuarios ue ON ue.id = o.executado_por
        LEFT JOIN usuarios uf ON uf.id = o.cobrado_fora_por
+       LEFT JOIN usuarios urv ON urv.id = o.revisao_feita_por
        LEFT JOIN notas nf ON nf.orcamento_id = o.id
        -- O chamado mais recente ligado a este orcamento, priorizando o aberto.
        -- Mesma juncao do GET /operador/orcamentos: se as duas telas mostram o
