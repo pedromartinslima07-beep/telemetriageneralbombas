@@ -42,9 +42,10 @@ aprovar, e a aprovação aparece normalmente (o filtro de arquivado exige
 `respondido_em` nulo).
 
 Na tela (`public/admin-orc-lista.js`): o arquivado tem selo **Arquivado**, sai
-de "Pede ação" e de "Esperando o cliente" e vai para a visão **Arquivados**
-(que só aparece quando há algum). O andamento da ficha diz quando foi
-arquivado e como reabrir.
+de "Pede ação", de "Esperando o cliente" **e de "Todos"** (09/12/2026: fica
+escondido, não junto com os outros) e vai para a visão **Arquivados**, no
+"Mais", que só aparece quando há algum. A frase do cabeçalho também não conta
+arquivado. O andamento da ficha diz quando foi arquivado e como reabrir.
 
 **Como volta:** dando uma validade nova.
 

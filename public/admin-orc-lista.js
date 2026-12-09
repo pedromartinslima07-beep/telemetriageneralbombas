@@ -485,7 +485,9 @@
       { id: "valor", rot: "Valor", tipo: "faixa", moeda: true, valor: x => valor(x) },
     ],
     visoes: [
-      ["todos", "Todos", () => true],
+      // Arquivado não entra em "Todos": fica só na visão própria, no "Mais"
+      // (pedido do Pedro, 09/12/2026). É o vencido que ninguém respondeu.
+      ["todos", "Todos", x => sit(x) !== "arquivado"],
       ["acao", "Pede ação", pedeAcao],
       ["enviado", "Esperando o cliente", x => sit(x) === "enviado", "info"],
       ["aprovado", "Aprovados", x => !x.pedido && x.r.status === "aprovado", "ok"],
@@ -513,7 +515,7 @@
     },
     frase: (d, estado) => {
       if (estado !== "pronto") return "Do pedido do técnico até o aprovado. A nota fiscal é no Financeiro.";
-      const ds = d.filter(x => !x.pedido);
+      const ds = d.filter(x => !x.pedido && sit(x) !== "arquivado");
       const esperando = ds.filter(x => sit(x) === "enviado").length;
       const ini = new Date(); ini.setDate(1); ini.setHours(0, 0, 0, 0);
       const aprovMes = ds.filter(x => x.r.status === "aprovado" && new Date(x.r.respondido_em || x.r.aprovado_em || x.r.criado_em) >= ini);

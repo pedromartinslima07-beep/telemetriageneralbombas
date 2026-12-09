@@ -378,7 +378,7 @@ No ar em 24/11; falta ver na primeira NFS-e real. Ver
 [nota-fiscal.md](../docs/modulos/nota-fiscal.md).
 **Orçamento que vence (23/11):** o enviado que vence sem resposta é arquivado
 pelo job `orcamento-vencimento` (`orcamentos.arquivado_em`; o status continua
-`enviado`), vai para a visão "Arquivados" e volta com validade nova; lembrete
+`enviado`), vai só para a visão "Arquivados" (no "Mais"; fora de "Todos" desde 09/12) e volta com validade nova; lembrete
 "podemos seguir?" por e-mail `orcamento.lembrete_dias` (5) antes, para
 `enviado_para` (`ORCAMENTO_LEMBRETE_EMAIL=1`), com o PDF do orçamento
 anexado desde 27/11 (sem anexo se o PDF falhar; no ar em ae79d81); o arquivado é apagado depois de

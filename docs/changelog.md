@@ -20215,3 +20215,12 @@ Front: `admin.js?v=475`, `admin-orc-lista.js?v=12`,
 `operador-orcamentos.js?v=28`. Teste `orcamentos-solicitados.test.js` 36/36.
 Detalhes em
 [painel-operador.md](modulos/painel-operador.md#devolver-ao-operador-o-pedido-dele-09122026-migration-122).
+
+## 2026-12-09 — Orçamentos: arquivado sai de "Todos"
+
+O orçamento arquivado (vencido sem resposta, migration 103) aparecia em
+**Todos** junto com os outros. Agora só aparece na visão **Arquivados**, no
+"Mais"; a contagem da frase do cabeçalho também deixa de incluí-lo. Na busca
+dentro de "Todos" ele não aparece, mas o chip Arquivados mostra quantos batem.
+Só front: `admin-orc-lista.js?v=13`. Sem migration. Detalhes em
+[orcamentos-vencimento.md](modulos/orcamentos-vencimento.md).
