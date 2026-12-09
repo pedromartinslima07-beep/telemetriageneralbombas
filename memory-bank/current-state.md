@@ -226,7 +226,9 @@ do Turno. 116 ✅ teste e produção (30/11/2026). Desde 09/12/2026 o pedido do
 operador ainda em rascunho aparece no admin como **Pedido do operador** (fora
 de Rascunhos), com a visão **Via operador** na lista de Orçamentos. E o admin
 pode **devolver** o pedido ao operador pedindo mais informação (migration 122,
-09/12/2026; ✅ teste e produção, pelo console do Railway). Ver
+09/12/2026; ✅ teste e produção, pelo console do Railway); e o operador pode
+**acrescentar informação** ao pedido dele por conta própria enquanto é
+rascunho, sem esperar a devolução (09/12/2026, sem migration). Ver
 [painel-operador.md](../docs/modulos/painel-operador.md#solicitados-a-segunda-aba-de-orçamentos-30112026-migration-116).
 
 ### 🟡 App do técnico: sessão de 1 ano e repetição da 1ª falha de rede (30/11/2026)

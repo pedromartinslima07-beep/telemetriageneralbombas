@@ -14,6 +14,8 @@
 //   - cancelar (DELETE) tira da tela do operador;
 //   - o operador pede orçamento (POST /operador/orcamentos/pedir): vira
 //     rascunho origem 'operador' e aparece em "pedidos"; sem prédio é 400;
+//   - o operador acrescenta informação ao pedido dele sem devolução enquanto
+//     é rascunho (o texto novo substitui); enviado ou do escritório é 409;
 //   - nenhuma coluna de dinheiro na resposta do operador.
 //
 // ⚠️ ESCREVE NO BANCO DE TESTE e apaga o que criou no fim.
@@ -121,6 +123,19 @@ const ok = (nome, cond, extra) => {
     x = await req("GET", "/operador/orcamentos/solicitados", HO);
     const ped = (x.j.pedidos || []).find((p) => p.id === criados.orc[0]);
     ok("aparece em pedidos", !!ped);
+
+    // ── operador acrescenta informação sem devolução (09/12/2026) ──────
+    x = await req("PUT", `/operador/orcamentos/pedidos/${criados.orc[0]}/responder`, HO,
+      { resposta: "Contatores de 9 A, bobina 220 V; relé térmico 7 a 10 A." });
+    ok("acrescentar sem devolução (200)", x.s === 200, x);
+    const acr = (await pool.query("SELECT constatacao, revisao_resposta, revisao_pedida_em, revisao_feita_por FROM orcamentos WHERE id = $1", [criados.orc[0]])).rows[0];
+    ok("acrescentado à parte, constatação intacta",
+      acr.constatacao === "TESTE-PEDIDO síndico pediu preço da boia" && /9 A/.test(acr.revisao_resposta)
+      && acr.revisao_pedida_em === null && acr.revisao_feita_por === opr.id, acr);
+    x = await req("PUT", `/operador/orcamentos/pedidos/${criados.orc[0]}/responder`, HO,
+      { resposta: "Contatores de 12 A, bobina 220 V; relé térmico 7 a 10 A." });
+    const acr2 = (await pool.query("SELECT revisao_resposta FROM orcamentos WHERE id = $1", [criados.orc[0]])).rows[0];
+    ok("editar substitui o texto", x.s === 200 && /12 A/.test(acr2.revisao_resposta) && !/9 A/.test(acr2.revisao_resposta), acr2);
     const chaves = JSON.stringify(x.j);
     ok("sem dinheiro na resposta", !/"valor|valor_unitario|valor_total/.test(chaves));
 
@@ -152,8 +167,6 @@ const ok = (nome, cond, extra) => {
     ok("122: constatação intacta", dbo.constatacao === "TESTE-PEDIDO síndico pediu preço da boia");
     ok("122: resposta à parte e pendência fechada",
       /bloco B/.test(dbo.revisao_resposta) && dbo.revisao_pedida_em === null && dbo.revisao_feita_por === opr.id, dbo);
-    x = await req("PUT", `/operador/orcamentos/pedidos/${pedId}/responder`, HO, { resposta: "de novo, mais um texto" });
-    ok("122: responder sem pendência é 409", x.s === 409, x);
     x = await req("GET", "/admin/orcamentos/avulsos?limit=300", HA);
     const naAv = (Array.isArray(x.j) ? x.j : []).find((o) => o.id === pedId);
     ok("122: admin vê a resposta", naAv && /bloco B/.test(naAv.revisao_resposta) && naAv.revisao_feita_em, x.s);
@@ -165,6 +178,10 @@ const ok = (nome, cond, extra) => {
     await pool.query("UPDATE orcamentos SET status = 'enviado' WHERE id = $1", [pedId]);
     x = await req("POST", `/admin/orcamentos/avulsos/${pedId}/devolver-operador`, HA, { motivo: "Qual boia e de qual caixa?" });
     ok("122: enviado ao cliente não volta (400)", x.s === 400, x);
+    x = await req("PUT", `/operador/orcamentos/pedidos/${pedId}/responder`, HO, { resposta: "mais um texto depois de enviado" });
+    ok("enviado ao cliente não recebe informação (409)", x.s === 409, x);
+    x = await req("PUT", `/operador/orcamentos/pedidos/${orcAdm}/responder`, HO, { resposta: "texto num orçamento do escritório" });
+    ok("orçamento do escritório não recebe (409)", x.s === 409, x);
   } catch (e) {
     ok("sem exceção", false, e.message);
   } finally {

@@ -140,7 +140,7 @@
       const quem = r.criado_por_nome ? ` · ${esc(r.criado_por_nome)}` : "";
       // Devolvido pedindo mais informação (122).
       if (r.revisao_pedida_em) return `devolvido ao operador · esperando resposta${quem}`;
-      if (r.revisao_feita_em && !(Number(r.valor_total || 0) > 0)) return `o operador respondeu · ninguém montou ainda${quem}`;
+      if (r.revisao_feita_em && !(Number(r.valor_total || 0) > 0)) return `o operador ${r.revisao_motivo ? "respondeu" : "acrescentou informação"} · ninguém montou ainda${quem}`;
       return Number(r.valor_total || 0) > 0 ? `em montagem · falta enviar ao cliente${quem}` : `ninguém montou ainda${quem}`;
     }
     if (s === "rascunho") return "falta enviar ao cliente";
@@ -370,7 +370,9 @@
         blocoDevolver(r, g))
       : "";
     const blocoRespOp = doOperador && r.revisao_resposta
-      ? sec("O que o operador respondeu",
+      // Sem pergunta do escritório, foi o operador que completou por conta
+      // própria ("Acrescentar informação", 09/12/2026).
+      ? sec(r.revisao_motivo ? "O que o operador respondeu" : "O que o operador acrescentou",
         `<blockquote class="ls-cita">${esc(r.revisao_resposta)}</blockquote>` +
         (r.revisao_motivo ? `<p class="ls-cita-de">Pergunta: ${esc(r.revisao_motivo)}</p>` : "") +
         `<p class="ls-cita-de">${[r.revisao_feita_por_nome, dt(r.revisao_feita_em, true)].filter(Boolean).map(esc).join(" · ")}</p>`)

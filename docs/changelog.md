@@ -20224,3 +20224,15 @@ O orçamento arquivado (vencido sem resposta, migration 103) aparecia em
 dentro de "Todos" ele não aparece, mas o chip Arquivados mostra quantos batem.
 Só front: `admin-orc-lista.js?v=13`. Sem migration. Detalhes em
 [orcamentos-vencimento.md](modulos/orcamentos-vencimento.md).
+
+## 2026-12-09 — Operador acrescenta informação ao pedido de orçamento
+
+O operador completa o próprio pedido de orçamento sem esperar o escritório
+devolver: na aba Solicitados, todo pedido dele ainda em rascunho tem
+**Acrescentar informação** (depois, **Editar informação**). A rota é a mesma
+da devolução, `PUT /operador/orcamentos/pedidos/:id/responder`, agora sem exigir
+devolução aberta; enviado ao cliente continua recusado (`409`). No admin, sem
+pergunta do escritório o bloco se chama **O que o operador acrescentou**.
+Front: `operador-orcamentos.js?v=29`, `admin-orc-lista.js?v=14`. Sem migration.
+Teste `orcamentos-solicitados.test.js` 40/40. Detalhes em
+[painel-operador.md](modulos/painel-operador.md#acrescentar-informação-sem-esperar-a-devolução-09122026).

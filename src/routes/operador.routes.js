@@ -703,9 +703,15 @@ router.post("/orcamentos/pedir", authRequired, adminOnly, async (req, res) => {
  * PUT /operador/orcamentos/pedidos/:id/responder — o operador responde o que
  * o escritório perguntou sobre um pedido que ELE fez (122). Body: { resposta }
  *
- * Mesmas regras do /aprofundar abaixo: só com a pergunta aberta, e a resposta
- * vai para `revisao_resposta` — a constatação (o texto original do pedido, que
- * quem orça reescreve para o cliente) não é tocada.
+ * A resposta vai para `revisao_resposta` — a constatação (o texto original do
+ * pedido, que quem orça reescreve para o cliente) não é tocada.
+ *
+ * Também é o "Acrescentar informação" (09/12/2026): o operador completa o
+ * pedido por conta própria, SEM o escritório ter devolvido — o caso do
+ * operador que pede e diz "vou buscar as especificações". Vale enquanto o
+ * pedido for rascunho (depois de enviado ao cliente, não muda mais). O texto
+ * novo SUBSTITUI o anterior: o diálogo abre com o que já foi mandado, para
+ * editar e completar. Se havia devolução aberta, ela é fechada.
  */
 router.put("/orcamentos/pedidos/:id/responder", authRequired, adminOnly, async (req, res) => {
   const id = Number(req.params.id);
@@ -725,12 +731,11 @@ router.put("/orcamentos/pedidos/:id/responder", authRequired, adminOnly, async (
               revisao_feita_por = $2,
               revisao_pedida_em = NULL
         WHERE id = $3 AND origem = 'operador' AND status = 'rascunho'
-          AND revisao_pedida_em IS NOT NULL
         RETURNING id, revisao_feita_em`,
       [resposta, req.user.id || null, id]
     );
     if (!r.rows.length) {
-      return res.status(409).json({ error: "Este pedido não está mais esperando você — o escritório pode ter cancelado." });
+      return res.status(409).json({ error: "Este pedido já foi enviado ao cliente e não recebe mais informação. Fale com o escritório." });
     }
     console.log(`[operador] orçamento #${id}: informação devolvida por ${req.user.role}#${req.user.id}`);
     return res.json(r.rows[0]);

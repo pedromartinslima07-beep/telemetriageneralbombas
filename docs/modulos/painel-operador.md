@@ -1342,7 +1342,7 @@ moram no próprio orçamento ([banco](../banco-de-dados.md#122--devolver-ao-oper
 |---|---|
 | Admin, painel do pedido (situação "Pedido do operador") | Bloco **O que o operador pediu** com o texto original e o link "Falta informação? Devolver ao operador", que abre o campo do que falta. Enviado, vira o aviso "Devolvido ao operador em …" com **Cancelar**; a linha diz "devolvido ao operador · esperando resposta" |
 | Operador, aba Solicitados | O pedido devolvido sobe para o topo de "Pedidos ao escritório" com o selo âmbar cheio **Responder** (o único selo cheio entre os pedidos dele: aqui quem age é ele), "Você pediu" e "O escritório quer saber". Conta no número da aba e no número da barra do Turno (`orcamentos_aprofundar`) |
-| Operador responde | Diálogo "Responder ao escritório" → `PUT /operador/orcamentos/pedidos/:id/responder` |
+| Operador responde | Diálogo "Responder ao escritório" → `PUT /operador/orcamentos/pedidos/:id/responder` (a mesma rota do "Acrescentar informação", abaixo) |
 | Admin, depois | Bloco **O que o operador respondeu** (com a pergunta e quem respondeu) no painel da lista, e "Pedido do operador" no trilho da página do orçamento; a linha diz "o operador respondeu" |
 
 ⚠️ **Só enquanto é rascunho.** Enviado ao cliente, a rota recusa (`400`) e a
@@ -1355,6 +1355,28 @@ original tem de continuar legível.
 
 Teste: as asserções `122:` em `scripts/testes/orcamentos-solicitados.test.js`
 (36/36 com a 122 no banco de teste).
+
+### Acrescentar informação sem esperar a devolução (09/12/2026)
+
+Caso real: o operador pediu uma válvula de retenção e dois contatores com
+relé térmico, avisando que ia buscar as especificações. Até aqui ele só
+conseguia mandar o resto se o escritório devolvesse o pedido antes.
+
+Agora todo pedido dele **ainda em rascunho** tem, na aba Solicitados, o botão
+de fio **Acrescentar informação** (vira **Editar informação** depois do
+primeiro envio, e a placa ganha "Você acrescentou"). Selo e cor não mudam:
+não é pendência, ninguém está esperando por ele.
+
+| Ponto | Como ficou |
+|---|---|
+| Rota | A mesma `PUT /operador/orcamentos/pedidos/:id/responder`, sem exigir devolução aberta: basta `origem = 'operador'` e `status = 'rascunho'`. Se havia devolução aberta, fecha (é a resposta) |
+| Texto | Vai para `revisao_resposta` e **substitui** o anterior; o diálogo abre preenchido com o que já foi mandado, para editar e completar. A constatação não muda |
+| Depois de enviado ao cliente | `409` — "já foi enviado ao cliente e não recebe mais informação" |
+| Admin | Sem pergunta do escritório (`revisao_motivo` nulo), o bloco do painel se chama **O que o operador acrescentou** e a linha diz "o operador acrescentou informação · ninguém montou ainda"; com pergunta, continua "respondeu". O trilho da página do orçamento já mostrava `revisao_resposta` em "Pedido do operador" |
+
+Sem migration (as colunas são as da 122). Teste: 40/40 em
+`scripts/testes/orcamentos-solicitados.test.js` (acrescentar, editar
+substitui, enviado e orçamento do escritório recusados).
 
 ## O mapa: três camadas (31/08/2026)
 

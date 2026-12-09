@@ -669,7 +669,16 @@ function placaPedido(p) {
     <h3 class="orc-t">${escapar(p.condominio_nome || "Sem prédio vinculado")}${
       onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
     ${p.constatacao ? `<p class="orc-sol-txt">${escapar(p.constatacao)}</p>` : ""}
-    <div class="orc-pe"><span class="orc-meta">${quando}</span></div>
+    ${p.revisao_resposta ? `
+    <div class="orc-aprov">
+      <span class="orc-aprov-rot">Você acrescentou</span>
+      <p class="orc-sol-txt">${escapar(p.revisao_resposta)}</p>
+    </div>` : ""}
+    <div class="orc-pe">
+      <span class="orc-meta">${quando}</span>
+      ${p.status === "rascunho" ? `<button type="button" class="btn btn-fio" data-acao="responder-pedido" data-id="${p.id}">${
+        p.revisao_resposta ? "Editar informação" : "Acrescentar informação"}</button>` : ""}
+    </div>
   </article>`;
 }
 
@@ -850,13 +859,19 @@ async function salvarAprofundar(osId, btn) {
   }
 }
 
-/* ── Responder o pedido que o escritório devolveu (122) ───────────── */
+/* ── Responder o pedido que o escritório devolveu (122) ───────────────
+   Mesmo diálogo do "Acrescentar informação" (09/12/2026): sem devolução
+   aberta, o operador completa o pedido por conta própria enquanto ele é
+   rascunho. O texto abre preenchido com o que já foi mandado e o novo
+   substitui o anterior. */
 function dlgResponderPedido(id) {
   const p = (SOLIC?.pedidos || []).find((x) => x.id === id);
   if (!p) return;
-  abrirFundo(`<div class="ficha" style="width:min(640px,100%)" role="dialog" aria-label="Responder ao escritório">
+  const devolvido = !!p.revisao_pedida_em;
+  const titulo = devolvido ? "Responder ao escritório" : "Acrescentar informação";
+  abrirFundo(`<div class="ficha" style="width:min(640px,100%)" role="dialog" aria-label="${titulo}">
     <div class="ficha-cab">
-      <div><h2>Responder ao escritório</h2>
+      <div><h2>${titulo}</h2>
         <div class="onde" style="margin-top:7px">
           <b class="onde-nome">${escapar(p.condominio_nome || "Sem prédio vinculado")}</b>
           <span class="num">${escapar(p.numero || "")}</span>
@@ -868,11 +883,13 @@ function dlgResponderPedido(id) {
     <div class="form">
       <p class="dica" style="grid-column:1 / -1"><b>Você pediu:</b>
         ${p.constatacao ? escapar(p.constatacao) : "—"}
-        ${p.revisao_motivo ? `<br><b>O escritório quer saber:</b> ${escapar(p.revisao_motivo)}` : ""}</p>
+        ${devolvido && p.revisao_motivo ? `<br><b>O escritório quer saber:</b> ${escapar(p.revisao_motivo)}` : ""}</p>
       <div class="campo largo">
-        <label for="rpResp">Sua resposta</label>
+        <label for="rpResp">${devolvido ? "Sua resposta" : "O que você descobriu"}</label>
         <textarea id="rpResp" rows="7" maxlength="4000"
-          placeholder="Ex.: falei com o zelador. É a boia da caixa superior do bloco B; a bomba 2 faz barulho só na partida.">${escapar(p.revisao_resposta || "")}</textarea>
+          placeholder="${devolvido
+            ? "Ex.: falei com o zelador. É a boia da caixa superior do bloco B; a bomba 2 faz barulho só na partida."
+            : "Ex.: os contatores são de 9 A, bobina 220 V; o relé térmico é de 7 a 10 A."}">${escapar(p.revisao_resposta || "")}</textarea>
       </div>
     </div>
     <div class="ficha-pe">
@@ -886,7 +903,7 @@ function dlgResponderPedido(id) {
 async function salvarRespostaPedido(id, btn) {
   const resposta = (document.getElementById("rpResp")?.value || "").trim();
   const msg = document.getElementById("rpMsg");
-  if (resposta.length < 10) { if (msg) msg.textContent = "Escreva a informação que o escritório pediu."; return; }
+  if (resposta.length < 10) { if (msg) msg.textContent = "Escreva a informação para o escritório."; return; }
   btn.disabled = true; btn.textContent = "Enviando…";
   if (msg) msg.textContent = "";
   try {
