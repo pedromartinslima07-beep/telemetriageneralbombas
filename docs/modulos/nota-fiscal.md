@@ -72,6 +72,8 @@ Pedro, não limitação técnica.
   `orcamentos`, a tabela `orcamento_boletos` e o valor `'nota'` do CHECK de
   `origem`). **Não emitir nota entre a 120 e o deploy**: o código velho
   gravaria nas colunas antigas.
+- **No ar em 09/12/2026** (`8108da6`): 120 e 121 aplicadas em produção nessa
+  ordem; 8 notas (3 sem orçamento) e 7 boletos copiados.
 - Testes: `nota-sem-orcamento.test.js` (reescrito, 31/31), e os de DANFE,
   itens editados, cliente no Omie, cobrado fora, linha/produto, avisos e
   cobrança ajustados para semear a nota em `notas`.

@@ -1823,6 +1823,8 @@ situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
 
 ### Nota é nota: tabela própria (07/12/2026, migrations 120 e 121)
 
+✅ **No ar em 09/12/2026** (`8108da6`; 120 e 121 em produção).
+
 A nota fiscal deixou de morar em colunas de `orcamentos`: tabela `notas`
 (`orcamento_id` opcional e único), `nota_linhas` (itens da nota sem
 orçamento) e `nota_boletos`; títulos e avisos com `nota_id`. Não existe mais

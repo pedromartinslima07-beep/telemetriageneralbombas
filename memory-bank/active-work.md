@@ -23,10 +23,10 @@ aliases:
 > serviço Postgres no Railway antes do próximo `migrate.js --prod`. Ver
 > [redesenho-admin.md](../docs/modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
 
-> 🟡 **Nota é nota: a nota fiscal em tabela própria (07/12/2026) — no código, sem commit.**
-> Migrations **120** e **121** ✅ teste; ⏳ produção: **120 antes do push, 121 depois
-> do deploy** (pelo console SQL do serviço Postgres no Railway). Não emitir nota
-> entre a 120 e o deploy. Backend (`nota-fiscal.service/routes`, `admin`,
+> ✅ **Nota é nota: a nota fiscal em tabela própria — no ar em 09/12/2026 (`8108da6`).**
+> Migrations **120** e **121** ✅ teste e ✅ produção (09/12, pelo console SQL do
+> serviço Postgres no Railway: 120 → deploy → 121). Falta conferir na tela:
+> Aprovados do técnico sem NT-…, Rascunhos com NT-000354/355. Backend (`nota-fiscal.service/routes`, `admin`,
 > `cliente`, `relatorios`, `financeiro`, `omie-receber`, `cobranca-avisos`,
 > `orcamento-vencimento`, `linha-produto.service.js` novo) e os fronts de nota,
 > Financeiro, ficha, carteira, busca e cobrança. Testes de nota/cobrança

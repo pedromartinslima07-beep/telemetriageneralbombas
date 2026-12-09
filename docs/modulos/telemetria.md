@@ -22,6 +22,25 @@ Envia JSON via HTTPS a cada ~10s com `device_id`, `adc_raw`, `bomba_rms`.
 **Nenhuma calibração ou threshold vive no firmware** — tudo é configurado
 remotamente pelo painel.
 
+### Placa pronta: CLP ESP32 8x8 com 4-20 mA (09/12/2026)
+
+`firmware/clp_esp32_telemetria.ino` é a versão para a CLP comprada pronta
+(ELETRONICA_SUDESTE, ML MLB-5625642373), que substitui o ESP32 montado à mão.
+Mesmo protocolo, com três diferenças:
+
+- **Sonda** nos bornes `1+`/`1-` (GPIO36) ou `2+`/`2-` (GPIO39). A placa tem
+  shunt de 150 Ω e amplificador diferencial, mas **não alimenta a malha**: a
+  sonda Lenister (mín. 12 V) vai numa fonte 24 V externa —
+  fonte `+` → sonda `+`, sonda `−` → borne `1+`, borne `1−` → fonte `−` (e
+  fonte `−` ao `GND` da placa). Sonda seca ≈ 0,6 V entre `1+` e `1−`.
+- **Bomba** pelo contato auxiliar NA do contator numa entrada optoacoplada
+  (IN1 = GPIO32, IN2 = GPIO33; 5-36 V, contato seco sozinho não aciona):
+  fonte 24 V `+` → contato → borne IN, outro borne IN → fonte `−`. O firmware
+  manda `bomba_ligada` (boolean) em vez de `bomba_rms`, então `limiar_bomba`
+  não se aplica a esses reservatórios.
+- **Até 2 reservatórios por placa**, cada um com o seu POST, `device_id` e
+  chave. Os relés ficam forçados desligados — a placa só lê.
+
 ## Ingestão — `POST /telemetria` (`telemetriaLimiter`)
 
 1. **Validação** de `device_id`, `adc_raw`, `bomba_rms`.

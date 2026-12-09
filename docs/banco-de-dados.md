@@ -814,8 +814,9 @@ deploy desta branch: o webhook passa a filtrar conversa por
 ## 120 e 121 — a nota fiscal em tabela própria (07/12/2026)
 
 Fluxo e porquê em [nota-fiscal.md](modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
-✅ Teste: 120 e 121 aplicadas (07/12/2026). ⏳ **Produção: 120 ANTES do push;
-121 DEPOIS do deploy** (o código novo não lê mais as colunas que a 121 tira).
+✅ Teste: 120 e 121 aplicadas (07/12/2026). ✅ **Produção (09/12/2026):** 120
+pelo console do Railway → deploy `8108da6` → 121. Ficaram 8 notas (3 sem
+orçamento: NT-000354/355/356) e 7 boletos.
 
 **120 (cria e copia; não apaga nada):**
 

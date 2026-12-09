@@ -1389,7 +1389,7 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] Migrations 120 (`notas`, `nota_linhas`, `nota_boletos`, `nota_id`; copia) e 121 (tira as colunas de `orcamentos`), aplicadas no teste.
 - [x] Backend pela nota (`/admin/notas/...`), sem nenhum `origem = 'nota'`; front lendo `_nfData`.
 - [x] Testes ajustados; bateria inteira com a 121 no teste; painel local conferido.
-- [ ] Produção: 120 pelo console do Railway → commit e push (deploy) → 121. Não emitir nota entre a 120 e o deploy.
+- [x] Produção (09/12/2026): 120 pelo console do Railway → deploy `8108da6` → 121.
 - [ ] Conferir em produção: Aprovados do técnico sem NT-…, Notas → Rascunhos com os NT-000354/355, cobrança dos títulos de nota sem orçamento.
 - Ver [nota-fiscal.md](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
 
