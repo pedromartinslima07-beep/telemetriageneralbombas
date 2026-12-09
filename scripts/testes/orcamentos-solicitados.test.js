@@ -123,6 +123,17 @@ const ok = (nome, cond, extra) => {
     x = await req("GET", "/operador/orcamentos/solicitados", HO);
     const ped = (x.j.pedidos || []).find((p) => p.id === criados.orc[0]);
     ok("aparece em pedidos", !!ped);
+    ok("123: pedido_texto gravado e devolvido ao operador", ped && ped.pedido_texto === "TESTE-PEDIDO síndico pediu preço da boia", ped);
+
+    // ── 123: reescrever a constatação não apaga o pedido ────────────────
+    x = await req("PATCH", `/admin/orcamentos/avulsos/${criados.orc[0]}`, HA, { constatacao: "Texto reescrito para o cliente." });
+    ok("123: admin reescreve a constatação (200)", x.s === 200, x);
+    const pt = (await pool.query("SELECT constatacao, pedido_texto FROM orcamentos WHERE id = $1", [criados.orc[0]])).rows[0];
+    ok("123: pedido_texto intacto", pt.constatacao === "Texto reescrito para o cliente." && pt.pedido_texto === "TESTE-PEDIDO síndico pediu preço da boia", pt);
+    x = await req("GET", "/admin/orcamentos/avulsos?limit=300", HA);
+    const naLista123 = (Array.isArray(x.j) ? x.j : []).find((o) => o.id === criados.orc[0]);
+    ok("123: admin recebe pedido_texto", naLista123 && naLista123.pedido_texto === "TESTE-PEDIDO síndico pediu preço da boia", x.s);
+    await pool.query("UPDATE orcamentos SET constatacao = pedido_texto WHERE id = $1", [criados.orc[0]]);
 
     // ── operador acrescenta informação sem devolução (09/12/2026) ──────
     x = await req("PUT", `/operador/orcamentos/pedidos/${criados.orc[0]}/responder`, HO,

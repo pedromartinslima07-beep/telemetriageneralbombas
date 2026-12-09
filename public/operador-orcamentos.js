@@ -638,7 +638,7 @@ function placaPedidoDevolvido(p) {
       onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
     <div class="orc-aprov">
       <span class="orc-aprov-rot">Você pediu</span>
-      <p class="orc-sol-txt">${p.constatacao ? escapar(p.constatacao) : "—"}</p>
+      <p class="orc-sol-txt">${pedidoTexto(p) ? escapar(pedidoTexto(p)) : "—"}</p>
     </div>
     ${p.revisao_motivo ? `
     <div class="orc-aprov">
@@ -651,6 +651,11 @@ function placaPedidoDevolvido(p) {
     </div>
   </article>`;
 }
+
+// O pedido como o operador escreveu (123). A constatação é o texto que o
+// escritório reescreve para o cliente; só serve de reserva para pedido
+// antigo, de antes da coluna, que já tinha saído do rascunho.
+const pedidoTexto = (p) => p.pedido_texto || p.constatacao || "";
 
 function placaPedido(p) {
   if (p.revisao_pedida_em) return placaPedidoDevolvido(p);
@@ -668,7 +673,7 @@ function placaPedido(p) {
     </div>
     <h3 class="orc-t">${escapar(p.condominio_nome || "Sem prédio vinculado")}${
       onde ? ` <span class="orc-sol-onde">${onde}</span>` : ""}</h3>
-    ${p.constatacao ? `<p class="orc-sol-txt">${escapar(p.constatacao)}</p>` : ""}
+    ${pedidoTexto(p) ? `<p class="orc-sol-txt">${escapar(pedidoTexto(p))}</p>` : ""}
     ${p.revisao_resposta ? `
     <div class="orc-aprov">
       <span class="orc-aprov-rot">Você acrescentou</span>
@@ -882,7 +887,7 @@ function dlgResponderPedido(id) {
     </div>
     <div class="form">
       <p class="dica" style="grid-column:1 / -1"><b>Você pediu:</b>
-        ${p.constatacao ? escapar(p.constatacao) : "—"}
+        ${pedidoTexto(p) ? escapar(pedidoTexto(p)) : "—"}
         ${devolvido && p.revisao_motivo ? `<br><b>O escritório quer saber:</b> ${escapar(p.revisao_motivo)}` : ""}</p>
       <div class="campo largo">
         <label for="rpResp">${devolvido ? "Sua resposta" : "O que você descobriu"}</label>

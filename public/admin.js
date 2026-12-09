@@ -13586,14 +13586,20 @@ function _avRenderPainel() {
         </div>
         <div class="av-rail-hr"></div>` : ""}
 
-        <!-- PEDIDO DO OPERADOR devolvido pedindo mais informacao (migration
-             122, 09/12/2026). A resposta fica aqui, ao lado dos itens, para
-             quem esta montando o documento. -->
-        ${o.origem === "operador" && (o.revisao_resposta || (o.status === "rascunho" && o.revisao_pedida_em)) ? `
+        <!-- PEDIDO DO OPERADOR (09/12/2026). Igual ao do tecnico: o texto
+             original fica aqui, ao lado dos itens, e NAO e a constatacao (que
+             quem orca reescreve para o cliente). Vem de pedido_texto, coluna
+             que ninguem edita (migration 123). Embaixo, o que ele acrescentou
+             ou respondeu a uma devolucao (122). -->
+        ${o.origem === "operador" && (o.pedido_texto || o.revisao_resposta || (o.status === "rascunho" && o.revisao_pedida_em)) ? `
         <div>
-          <div class="av-rail-h">Pedido do operador</div>
+          <div class="av-rail-h">O que o operador pediu</div>
+          ${o.pedido_texto
+            ? `<p class="orc-rail-obs">${_waEscaparHtml(o.pedido_texto)}</p>`
+            : `<p class="orc-rail-obs is-vazia">Pedido de antes de 09/12/2026: o texto original não foi guardado à parte.</p>`}
           ${o.revisao_resposta
-            ? `<p class="orc-rail-obs">${_waEscaparHtml(o.revisao_resposta)}</p>`
+            ? `<div class="av-rail-h" style="margin-top:10px">${o.revisao_motivo ? "O que o operador respondeu" : "O que o operador acrescentou"}</div>
+               <p class="orc-rail-obs">${_waEscaparHtml(o.revisao_resposta)}</p>`
             : ""}
           ${o.status === "rascunho" && o.revisao_pedida_em
             ? `<p class="orc-rail-obs is-vazia">Devolvido ao operador pedindo mais informação. A resposta aparece aqui.</p>`

@@ -361,10 +361,14 @@
     // O pedido que o operador fez (116) e a conversa de devolução (122). O
     // texto original fica na constatação até alguém reescrevê-la para o cliente.
     const doOperador = !x.pedido && r.origem === "operador";
-    const blocoOperador = doOperador && (s === "operador" || r.revisao_resposta)
+    // O pedido vem de pedido_texto (123), que ninguém edita: reescrever a
+    // constatação para o cliente apagava o pedido. A constatação só serve de
+    // reserva para o pedido antigo ainda em rascunho, de antes da coluna.
+    const pedidoOp = doOperador ? (r.pedido_texto || (s === "operador" ? r.constatacao : "")) : "";
+    const blocoOperador = doOperador && (pedidoOp || s === "operador" || r.revisao_resposta)
       ? sec("O que o operador pediu",
-        (s === "operador"
-          ? (r.constatacao ? `<blockquote class="ls-cita">${esc(r.constatacao)}</blockquote>` : `<p class="ls-nada">Sem descrição.</p>`) +
+        (pedidoOp || s === "operador"
+          ? (pedidoOp ? `<blockquote class="ls-cita">${esc(pedidoOp)}</blockquote>` : `<p class="ls-nada">Sem descrição.</p>`) +
             `<p class="ls-cita-de">${[r.criado_por_nome, dt(r.criado_em, true)].filter(Boolean).map(esc).join(" · ")}</p>`
           : "") +
         blocoDevolver(r, g))

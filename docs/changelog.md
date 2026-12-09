@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 123 | orcamento_pedido_texto | `orcamentos.pedido_texto`: o pedido do operador como ele escreveu, que ninguém edita (a `constatacao` é reescrita para o cliente e apagava o pedido). Backfill dos pedidos do operador ainda em rascunho. ✅ Teste (09/12/2026). ✅ Produção (09/12/2026, antes do deploy) |
 | 121 | notas_limpar_orcamentos | Confere que a 120 copiou tudo (senão para com erro) e tira de `orcamentos` as colunas `nota_*`, `boleto_*` e `omie_*_codigo`, a tabela `orcamento_boletos` e o `'nota'` do CHECK de `origem`. ✅ Teste (07/12/2026). ✅ Produção (09/12/2026, depois do deploy `8108da6`) |
 | 120 | notas | A nota fiscal ganha tabela própria: **`notas`** (`orcamento_id` opcional e único; sem orçamento, NT-… e prédio próprios), **`nota_linhas`**, **`nota_boletos`**; `nota_id` em `cobranca_avisos`, `omie_receber_atrasados` e `omie_receber_avencer`. Copia as notas das colunas de `orcamentos` e transforma os orçamentos falsos (`origem = 'nota'`) em notas, apagando-os. ✅ Teste (07/12/2026). ✅ Produção (09/12/2026, antes do deploy) |
 | 119 | alertas_assumido | `alertas.assumido_por` (FK `usuarios`, `ON DELETE SET NULL`) e `assumido_em`: quem assumiu o alerta de telemetria no Monitoramento. ✅ Teste e produção (03/12/2026; produção pelo console do Railway). Ver a entrada de 03/12/2026 abaixo |
@@ -20236,3 +20237,15 @@ pergunta do escritório o bloco se chama **O que o operador acrescentou**.
 Front: `operador-orcamentos.js?v=29`, `admin-orc-lista.js?v=14`. Sem migration.
 Teste `orcamentos-solicitados.test.js` 40/40. Detalhes em
 [painel-operador.md](modulos/painel-operador.md#acrescentar-informação-sem-esperar-a-devolução-09122026).
+
+## 2026-12-09 — O pedido do operador não se perde mais ao reescrever a constatação
+
+Migration **123** (`orcamentos.pedido_texto`). O pedido de orçamento do
+operador era gravado só na `constatacao`, que quem orça reescreve para o
+cliente; reescrever apagava o pedido. Agora o texto fica também numa coluna
+que ninguém edita e aparece sempre na lateral da página do orçamento ("O que o
+operador pediu", como o do técnico), no painel da lista e na aba Solicitados do
+operador. Front: `admin.js?v=476`, `admin-orc-lista.js?v=15`,
+`operador-orcamentos.js?v=30`. Teste `orcamentos-solicitados.test.js` 44/44.
+Detalhes em
+[painel-operador.md](modulos/painel-operador.md#o-pedido-do-operador-em-coluna-própria-09122026-migration-123).

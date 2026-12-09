@@ -1933,6 +1933,9 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- (migration 122). Sem crase: comentario dentro de template.
               o.revisao_pedida_em, o.revisao_motivo, o.revisao_resposta, o.revisao_feita_em,
               urv.nome AS revisao_feita_por_nome,
+              -- O pedido do operador como ele escreveu (123); a constatacao e
+              -- o texto reescrito para o cliente. Sem crase: dentro de template.
+              o.pedido_texto,
               -- CONTRATO COM O MODAL, NAO TIRE: o.valor e a COLUNA CRUA (total
               -- manual, NULL = somar os itens), e valor_total e o numero ja
               -- resolvido. O modal do admin le o.valor para saber se o modo

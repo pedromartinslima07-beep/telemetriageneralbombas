@@ -1378,6 +1378,26 @@ Sem migration (as colunas são as da 122). Teste: 40/40 em
 `scripts/testes/orcamentos-solicitados.test.js` (acrescentar, editar
 substitui, enviado e orçamento do escritório recusados).
 
+### O pedido do operador em coluna própria (09/12/2026, migration 123)
+
+O texto do pedido ia só para a `constatacao`, o campo que quem orça reescreve
+para o cliente. Reescrever apagava o pedido sem volta, e foi o que aconteceu
+com um pedido em 09/12/2026, sem histórico de onde recuperar. O do técnico
+nunca teve o problema: mora na O.S. e o orçamento só lê.
+
+Agora o `POST /operador/orcamentos/pedir` grava o texto também em
+`orcamentos.pedido_texto` ([banco](../banco-de-dados.md#123--o-pedido-do-operador-em-coluna-própria-09122026)),
+que nenhuma rota edita. A constatação nasce igual e continua livre.
+
+| Onde | O que mostra |
+|---|---|
+| Página do orçamento, lateral | **O que o operador pediu** (`pedido_texto`), sempre, em qualquer estado, como "O que o técnico pediu"; embaixo, "O que o operador acrescentou" ou "respondeu" (`revisao_resposta`). Pedido antigo sem a coluna mostra que o texto original não foi guardado |
+| Lista, painel do pedido | **O que o operador pediu** com `pedido_texto`, também depois de enviado; sem a coluna, cai na constatação só enquanto é rascunho |
+| Operador, aba Solicitados | "Você pediu" e a placa mostram o `pedido_texto`, não o texto reescrito para o cliente |
+
+Teste: asserções `123:` em `scripts/testes/orcamentos-solicitados.test.js`
+(44/44): o PATCH da constatação não toca em `pedido_texto`.
+
 ## O mapa: três camadas (31/08/2026)
 
 | Camada | O que é | Condição | Clique |

@@ -631,7 +631,7 @@ router.get("/orcamentos/solicitados", authRequired, adminOnly, async (req, res) 
       // O pedido some da lista 30 dias depois de decidido; enquanto está em
       // rascunho ou com o cliente, fica.
       pool.query(`
-        SELECT o.id, o.numero, o.status, o.constatacao, o.criado_em,
+        SELECT o.id, o.numero, o.status, o.constatacao, o.pedido_texto, o.criado_em,
                o.enviado_em, o.respondido_em, o.aprovado_em, o.arquivado_em,
                uc.nome AS criado_por_nome,
                -- Devolvido pelo escritório pedindo mais informação (122).
@@ -686,8 +686,12 @@ router.post("/orcamentos/pedir", authRequired, adminOnly, async (req, res) => {
       "SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n"
     )).rows[0].n;
     const r = await pool.query(
-      `INSERT INTO orcamentos (numero, condominio_id, status, origem, constatacao, criado_por)
-       VALUES ($1, $2, 'rascunho', 'operador', $3, $4)
+      // O texto vai para os dois: `constatacao` é o rascunho que quem orça
+      // reescreve para o cliente; `pedido_texto` (123) é o pedido como o
+      // operador escreveu e nunca é editado — reescrever a constatação
+      // apagava o pedido sem volta.
+      `INSERT INTO orcamentos (numero, condominio_id, status, origem, constatacao, pedido_texto, criado_por)
+       VALUES ($1, $2, 'rascunho', 'operador', $3, $3, $4)
        RETURNING id, numero, status, criado_em`,
       [num, condominioId, texto, req.user.id || null]
     );

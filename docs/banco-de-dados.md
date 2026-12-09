@@ -816,6 +816,18 @@ conversa acontece; a resposta sai por ele. NULL = conversa de antes da 108.
 Aplicada em **teste** em 25/11/2026. ⏳ **Falta produção** (rodar antes do
 deploy desta branch: o webhook passa a filtrar conversa por
 `phone_number_id`).
+## 123 — o pedido do operador em coluna própria (09/12/2026)
+
+`orcamentos.pedido_texto TEXT`: o texto que o operador escreveu ao pedir
+orçamento (`POST /operador/orcamentos/pedir` grava nele e na `constatacao`).
+**Ninguém edita depois**: a `constatacao` é o texto que quem orça reescreve
+para o cliente, e reescrevê-la apagava o pedido sem volta (um pedido se perdeu
+assim em 09/12/2026). Backfill: copia a `constatacao` só dos pedidos do
+operador ainda em rascunho; os já enviados ficam nulos (a constatação deles já
+é o texto do escritório). ✅ Teste (09/12/2026). ✅ Produção (09/12/2026, console do Railway, antes do deploy; 4 pedidos em rascunho receberam o texto).
+Fluxo em
+[painel-operador.md](modulos/painel-operador.md#o-pedido-do-operador-em-coluna-própria-09122026-migration-123).
+
 ## 122 — devolver ao operador o pedido dele (09/12/2026)
 
 Seis colunas em `orcamentos`, iguais às `orcamento_revisao_*` da O.S. (116),
