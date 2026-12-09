@@ -80,8 +80,11 @@ async function main() {
 
   const condoOrc = (await pool.query(`INSERT INTO condominios (nome, ativo, telefone) VALUES ('TESTE cobranca orçamento', TRUE, '(11) 3333-4444') RETURNING id`)).rows[0].id;
   const condoCtr = (await pool.query(`INSERT INTO condominios (nome, ativo, cnpj) VALUES ('TESTE cobranca contrato', TRUE, '12.345.678/0001-95') RETURNING id`)).rows[0].id;
-  const orcOs = (await pool.query(`INSERT INTO orcamentos (numero, condominio_id, status, criado_por, omie_os_codigo) VALUES ('TESTE-COB-1', $1, 'aprovado', $2, $3) RETURNING id`, [condoOrc, adm, OS_ORC])).rows[0].id;
-  await pool.query(`INSERT INTO orcamentos (numero, condominio_id, status, criado_por, omie_pedido_codigo) VALUES ('TESTE-COB-2', $1, 'aprovado', $2, $3)`, [condoOrc, adm, PED_ORC]);
+  // A nota mora em notas (migration 120); apagar o orçamento leva a nota junto.
+  const orcOs = (await pool.query(`INSERT INTO orcamentos (numero, condominio_id, status, criado_por) VALUES ('TESTE-COB-1', $1, 'aprovado', $2) RETURNING id`, [condoOrc, adm])).rows[0].id;
+  await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao, status, omie_os_codigo) VALUES ($1, 'ORC-' || $1::int, 'emitida', $2)`, [orcOs, OS_ORC]);
+  const orcPed = (await pool.query(`INSERT INTO orcamentos (numero, condominio_id, status, criado_por) VALUES ('TESTE-COB-2', $1, 'aprovado', $2) RETURNING id`, [condoOrc, adm])).rows[0].id;
+  await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao, status, omie_pedido_codigo) VALUES ($1, 'ORC-' || $1::int, 'emitida', $2)`, [orcPed, PED_ORC]);
   await pool.query(`INSERT INTO omie_contratos (omie_codigo, numero, omie_cliente, situacao) VALUES ($1, 'TESTE/0001', $2, '10')`, [CTR, CLI.ctr]);
   await pool.query(`INSERT INTO omie_faturamento_itens (competencia, omie_contrato, status, omie_os) VALUES ('2099-01', $1, 'faturado', $2)`, [CTR, OS_CTR]);
 

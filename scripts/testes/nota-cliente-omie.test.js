@@ -35,7 +35,9 @@ const CNPJ_OK = "11222333000181", CNPJ_NAO = "99888777000166", CNPJ_FORA = "5544
       const o = (await pool.query(`INSERT INTO orcamentos (numero, condominio_id, status, criado_por, tipo, origem) VALUES ('TESTE-CLOMIE-' || $1, $2, 'aprovado', $3, 'pecas', 'admin') RETURNING id`, [cnpj, c, adm])).rows[0].id;
       criados.orcs.push(o);
       await pool.query(`INSERT INTO orcamento_linhas (orcamento_id, descricao, quantidade, valor_unitario, natureza) VALUES ($1, 'Conserto', 1, 100, 'servico')`, [o]);
-      return { c, o };
+      // A nota do orçamento (migration 120): a página abre por ela.
+      const n = await nf.notaDoOrcamento(o, adm);
+      return { c, o, n };
     };
 
     const chamadas = [];
@@ -50,28 +52,28 @@ const CNPJ_OK = "11222333000181", CNPJ_NAO = "99888777000166", CNPJ_FORA = "5544
 
     // 1. Achado pelo CNPJ.
     const a = await novoCaso(CNPJ_OK);
-    let p = await nf.preparar(a.o);
+    let p = await nf.preparar(a.n);
     ok("acha o cliente pelo CNPJ e traz os e-mails do Omie", p.emails.lista.join() === "financeiro@lk2.com.br" && p.emails.fonte === "cadastro", p.emails);
     const cod = (await pool.query("SELECT omie_cliente_codigo FROM condominios WHERE id = $1", [a.c])).rows[0].omie_cliente_codigo;
     ok("grava o código do Omie no prédio", Number(cod) === COD, cod);
     ok("a prévia já diz que o cliente está no Omie", Number(p.destinatario.omie_codigo) === COD && Number(p.cliente.omie_codigo) === COD, { d: p.destinatario.omie_codigo, c: p.cliente.omie_codigo });
     const n1 = chamadas.length;
-    await nf.preparar(a.o);
+    await nf.preparar(a.n);
     ok("com o código gravado, não procura de novo", chamadas.length === n1);
 
     // 2. O Omie não conhece o CNPJ.
     const b = await novoCaso(CNPJ_NAO);
-    p = await nf.preparar(b.o);
+    p = await nf.preparar(b.n);
     const codB = (await pool.query("SELECT omie_cliente_codigo FROM condominios WHERE id = $1", [b.c])).rows[0].omie_cliente_codigo;
     ok("CNPJ desconhecido: sem e-mail e nada gravado", p.emails.lista.length === 0 && codB == null, { e: p.emails, codB });
     const n2 = chamadas.filter(d => d === CNPJ_NAO).length;
-    await nf.preparar(b.o);
+    await nf.preparar(b.n);
     ok("a segunda abertura não pergunta de novo ao Omie", chamadas.filter(d => d === CNPJ_NAO).length === n2);
 
     // 3. O Omie fora do ar.
     const c = await novoCaso(CNPJ_FORA);
     let erro = null;
-    try { p = await nf.preparar(c.o); } catch (e) { erro = e.message; }
+    try { p = await nf.preparar(c.n); } catch (e) { erro = e.message; }
     ok("Omie fora do ar: a página abre, sem e-mail", !erro && p.emails.lista.length === 0, erro);
   } catch (e) {
     console.error("ERRO:", e);

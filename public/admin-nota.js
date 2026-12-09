@@ -16,9 +16,16 @@
 // aqui só aparecem como pendência, com o atalho que grava na linha (mesma
 // rota do editor) ou que leva até ela.
 //
+// ⚠️ A PÁGINA É DA NOTA, NÃO DO ORÇAMENTO (07/12/2026, migration 120). Tudo
+// aqui usa o id da nota (`notas.id`, rotas /admin/notas/:id). O orçamento é
+// só um jeito de chegar: _nfAbrirPagina(orcId) pede ao servidor a nota dele
+// (acha ou cria) e abre por ela. A nota sem orçamento abre direto
+// (_nfAbrirNota) e mora no Financeiro: #/financeiro/notas/<id da nota>.
+//
 // ⚠️ NADA DE CRASE DENTRO DOS TEMPLATES (ver CLAUDE.md).
 
-let _nfpId = null;        // orçamento da página aberta
+let _nfpId = null;        // a NOTA da página aberta (notas.id)
+let _nfpOrcId = null;     // o orçamento dela, ou null (nota sem orçamento)
 let _nfpDados = null;     // a prévia do servidor (GET /nota)
 let _nfpPag = null;       // a cobrança na tela
 let _nfpOcupado = false;  // gravando, conferindo ou emitindo
@@ -51,23 +58,50 @@ function _nfpNaPagina() {
   return Boolean(document.querySelector('.section[data-section="nota-detalhe"].is-active'));
 }
 
-// Abre a página (de um botão ou do endereço).
-// A nota sem orçamento (migration 113): o registro por trás tem origem 'nota'.
+// A nota sem orçamento (migration 120): itens próprios, mora no Financeiro.
 function _nfpDireta() {
-  const o = (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).find(x => Number(x.id) === Number(_nfpId));
-  return !!o && o.origem === "nota";
+  if (_nfpDados && Number(_nfpDados.id) === Number(_nfpId)) return Boolean(_nfpDados.sem_orcamento);
+  const n = (typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : []).find(x => Number(x.id) === Number(_nfpId));
+  return !!n && !n.orcamento_id;
 }
 
+// A nota de um orçamento (de um botão ou do endereço #/orcamentos/<id>/nota).
+// O servidor acha a nota dele ou cria uma vazia (rascunho); a página abre
+// pela nota.
 async function _nfAbrirPagina(orcId, { daRota = false } = {}) {
   orcId = Number(orcId);
   if (!Number.isInteger(orcId) || orcId <= 0) return;
+  // Já é a nota deste orçamento: não pergunta de novo.
+  if (_nfpOrcId === orcId && _nfpId) return _nfAbrirNota(_nfpId, { daRota, orcId });
+  const conhecida = (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).find(o => o.id === orcId)?.nota_id;
+  if (conhecida) return _nfAbrirNota(conhecida, { daRota, orcId });
+  try {
+    const r = await fetch(`/admin/orcamentos/avulsos/${orcId}/nota`, { method: "POST", headers: authHeaders() });
+    const j = await lerRespostaJson(r, "Nota fiscal");
+    if (!r.ok || !j.id) throw new Error(j.error || "Não consegui abrir a nota deste orçamento.");
+    const o = (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).find(x => x.id === orcId);
+    if (o) o.nota_id = j.id;
+    return _nfAbrirNota(j.id, { daRota, orcId });
+  } catch (e) { alert(e.message); }
+}
+
+// Abre a página pela nota. `orcId` = o orçamento dela, quando quem chama sabe
+// (decide o endereço antes de a nota chegar do servidor).
+async function _nfAbrirNota(notaId, { daRota = false, orcId } = {}) {
+  notaId = Number(notaId);
+  if (!Number.isInteger(notaId) || notaId <= 0) return;
   // A página em branco (admin-nota-nova.js) divide a seção com esta.
   if (typeof _nfn !== "undefined") _nfn = null;
-  if (_nfpId !== orcId) _nfpNovo = null;
-  // Nota sem orçamento (113): mora no Financeiro (menu, barra, endereço).
-  const direta = (typeof _avData !== "undefined" ? _avData : []).some(o => o.id === orcId && o.origem === "nota");
-  if (typeof _gbNotaAberta !== "undefined") _gbNotaAberta = direta ? orcId : null;
-  const destino = direta ? `#/financeiro/notas/${orcId}/nota` : `#/orcamentos/${orcId}/nota`;
+  if (_nfpId !== notaId) _nfpNovo = null;
+  if (orcId === undefined) {
+    const n = (typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : []).find(x => Number(x.id) === notaId);
+    orcId = n ? (n.orcamento_id || null) : (_nfpId === notaId ? _nfpOrcId : null);
+  }
+  orcId = orcId ? Number(orcId) : null;
+  // Nota sem orçamento: mora no Financeiro (menu, barra, endereço).
+  const direta = !orcId;
+  if (typeof _gbNotaAberta !== "undefined") _gbNotaAberta = direta ? notaId : null;
+  const destino = direta ? `#/financeiro/notas/${notaId}` : `#/orcamentos/${orcId}/nota`;
   const de = _pgOrigemAtual();
   if (!_nfpNaPagina()) {
     _rotaAplicando = true;
@@ -75,21 +109,24 @@ async function _nfAbrirPagina(orcId, { daRota = false } = {}) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
     window.scrollTo?.(0, 0);
   }
-  // Vindo da página em branco a seção já está aberta (sem showSection): a
-  // barra ainda diria "Nova nota".
+  // Vindo da página em branco (ou de outra nota) a seção já está aberta, sem
+  // showSection: o menu e a barra acompanham daqui (de orçamento acende
+  // Orçamentos; sem orçamento, Financeiro).
+  if (typeof _navSincronizar === "function") _navSincronizar();
   for (const tid of ["topbarTitle", "topbarTitleDesktop"]) { const t = document.getElementById(tid); if (t) t.textContent = "Nota fiscal"; }
   if (!daRota && location.hash !== destino) history.pushState(_pgEstado(de), "", destino);
   // O roteador pode chamar de novo para o mesmo endereço (boot, hashchange):
   // a mesma nota já aberta ou a caminho não é pedida outra vez.
-  if (daRota && _nfpId === orcId && (_nfpDados || _nfpCarregando === orcId)) return;
-  if (_nfpId !== orcId) { _nfpDados = null; _nfpPag = null; _nfpAviso = null; _nfpImpErro = null; _nfpSalvoEm = null; }
-  _nfpId = orcId;
+  if (daRota && _nfpId === notaId && (_nfpDados || _nfpCarregando === notaId)) return;
+  if (_nfpId !== notaId) { _nfpDados = null; _nfpPag = null; _nfpAviso = null; _nfpImpErro = null; _nfpSalvoEm = null; }
+  _nfpId = notaId;
+  _nfpOrcId = orcId;
   const raiz = document.getElementById("nfPagina");
   // Esboço (26/11/2026): voltar, cabeçalho, linha do tempo, o papel e o
   // trilho no lugar, no formato final (ver _esq no admin.js).
   if (raiz && !_nfpDados) {
-    const num = (typeof _avData !== "undefined" ? _avData : []).find(o => o.id === orcId)?.numero;
-    raiz.innerHTML = `${_pgVoltarHtml("nf", num || "Orçamento")}
+    const num = orcId ? (typeof _avData !== "undefined" ? _avData : []).find(o => o.id === orcId)?.numero : null;
+    raiz.innerHTML = `${_pgVoltarHtml("nf", num || (direta ? "Notas" : "Orçamento"))}
       <div class="esq-cx" aria-busy="true" aria-label="Carregando a nota">
         <section class="nfp-topo">
           <header class="nfp-cab"><div class="nfp-cab-txt">${_esq("300px", 22)}${_esq("360px", 12, "esq-mt")}</div><div class="nfp-acoes">${_esq("130px", 34)}</div></header>
@@ -108,14 +145,15 @@ async function _nfpCarregar() {
   const id = _nfpId;
   _nfpCarregando = id;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}/nota`, { headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${id}`, { headers: authHeaders() });
     const j = await lerRespostaJson(r, "Nota fiscal");
     if (!r.ok) throw new Error(j.error || "Erro ao abrir a nota");
     if (id !== _nfpId) return;
     _nfpDados = j;
+    _nfpOrcId = j.orcamento?.id || null;
     // A nota sem orçamento muda os itens aqui: a lista de Rascunhos lê o
-    // valor de _avData.
-    if (_nfpDireta() && j.total != null) { const o = _avData.find(x => Number(x.id) === Number(id)); if (o) o.valor_total = Number(j.total); }
+    // valor de _nfData.
+    _nfpSincronizarLista();
     _nfpSincPag();
     _nfpSalvoEm = j.rascunho?.salvo_em || null;
     _nfpRender();
@@ -177,12 +215,13 @@ function _nfpRender() {
   const rotEmitir = nfe ? "Emitir DANFE" : "Emitir NFS-e";
   const [stRot, stCls] = st ? (_NFP_STATUS[st] || [st, ""]) : ["Rascunho", "is-rasc"];
   const podeEmitir = editavel && !bloq && !pend.length && p.emissao_ligada && !_nfpOcupado;
-  const orcNum = p.orcamento?.numero || ("#" + _nfpId);
+  // Nota sem orçamento: o número dela (NT-…); de orçamento: o OR-… dele.
+  const orcNum = p.orcamento?.numero || p.numero || ("#" + _nfpId);
 
   let sub;
   if (st === "emitida") sub = `Nº ${_nfpEsc(n.nota_numero || "—")} · autorizada${n.nota_emitida_em ? " em " + _nfpHora(n.nota_emitida_em) : ""}${n.nota_emitida_por_nome ? " · pedida por " + _nfpEsc(n.nota_emitida_por_nome) : ""}`;
   else if (st === "processando") sub = `Pedida ao Omie${n.nota_solicitada_em ? " em " + _nfpHora(n.nota_solicitada_em) : ""}. ${nfe ? "A SEFAZ" : "A prefeitura"} está processando.`;
-  else if (st === "cancelada") sub = "Cancelada no Omie. Uma nota nova para este orçamento precisa ser emitida por lá.";
+  else if (st === "cancelada") sub = `Cancelada no Omie. Uma nota nova ${_nfpDireta() ? "" : "para este orçamento "}precisa ser emitida por lá.`;
   else sub = `${_nfpDireta() ? "Sem orçamento · " + _nfpEsc(orcNum) : "Do " + _nfpEsc(orcNum)} · ${_nfpEsc(p.cliente?.nome || "—")} · ${_nfpSalvoEm ? "rascunho salvo " + _nfpHora(_nfpSalvoEm) + (p.rascunho?.salvo_por_nome ? " por " + _nfpEsc(p.rascunho.salvo_por_nome) : "") : "nada alterado ainda"}`;
 
   // O MOTIVO DO EMITIR APAGADO FICA AO LADO DELE (26/11/2026, maquete
@@ -210,7 +249,7 @@ function _nfpRender() {
   const autorizada = st === "emitida";
   const passos = [
     { rot: "Rascunho", feito: true,
-      txt: _nfpSalvoEm ? "salvo " + _nfpHora(_nfpSalvoEm) : "do " + _nfpEsc(orcNum) },
+      txt: _nfpSalvoEm ? "salvo " + _nfpHora(_nfpSalvoEm) : (_nfpDireta() ? _nfpEsc(orcNum) : "do " + _nfpEsc(orcNum)) },
     { rot: "Impostos conferidos", feito: Boolean(p.impostos) || autorizada || st === "processando",
       txt: p.impostos ? (p.impostos_vencidos ? "itens mudaram, conferir de novo" : "simulados no Omie") : "" },
     { rot: nfe ? "Autorizada pela SEFAZ" : "Autorizada pela prefeitura", feito: autorizada,
@@ -485,7 +524,7 @@ function _nfpPapelHtml(editavel, pend, bloq) {
       </div>
       <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>${_nfpEsc(end || "—")}</b></div></div>
 
-      <h4 class="pp-h">${diretaEd ? "Itens" : nfe ? "Produtos" : "Serviços"}${editavel && !editando && !diretaEd ? `<span class="nfp-lks">${!_nfpDireta() && (p.itens || []).length ? `<button type="button" class="nfp-lk" data-nfp="itens-editar">editar na nota</button>` : ""}<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a></span>` : ""}</h4>
+      <h4 class="pp-h">${diretaEd ? "Itens" : nfe ? "Produtos" : "Serviços"}${editavel && !editando && !diretaEd ? `<span class="nfp-lks">${!_nfpDireta() && (p.itens || []).length ? `<button type="button" class="nfp-lk" data-nfp="itens-editar">editar na nota</button>` : ""}<a class="nfp-lk" href="${_nfpDireta() ? `#/financeiro/notas/${_nfpId}` : `#/orcamentos/${_nfpOrcId}`}">${_nfpDireta() ? "editar os itens" : "editar no orçamento"}</a></span>` : ""}</h4>
       ${diretaEd ? tabDireta + (_nfpNovo ? `<p class="nfp-nota">O item novo entra sozinho quando tiver descrição, quantidade e valor. <button type="button" class="nfp-lk" data-nfp="novo-cancelar">desistir dele</button></p>` : "") : linhas ? `
         <div class="nfp-tab-wrap"><table class="nfp-tab pp-tab${editando ? " is-editando" : ""}">
           <thead><tr>${nfe ? "<th>Código</th>" : ""}<th>Descrição</th>${nfe ? "<th>NCM</th><th>CFOP</th>" : ""}<th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th>${imp ? "<th>ICMS</th>" : ""}</tr></thead>
@@ -723,7 +762,7 @@ async function _nfpItensGravar(itens) {
   const id = _nfpId;
   _nfpOcupado = "gravando"; _nfpAviso = null; _nfpRender();
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}/nota/rascunho`, {
+    const r = await fetch(`/admin/notas/${id}/rascunho`, {
       method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ itens }),
     });
     const j = await lerRespostaJson(r, "Itens da nota");
@@ -767,7 +806,7 @@ async function _nfpSalvarAgora() {
   if (!campos) return;
   const id = _nfpId;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}/nota/rascunho`, {
+    const r = await fetch(`/admin/notas/${id}/rascunho`, {
       method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(campos),
     });
     const j = await lerRespostaJson(r, "Salvar rascunho");
@@ -782,7 +821,7 @@ async function _nfpSalvarAgora() {
     else {
       const sub = document.querySelector(".nfp-sub");
       if (sub && _nfpDados && _nfpEstado().editavel) {
-        sub.textContent = `Do ${_nfpDados.orcamento?.numero || ""} · ${_nfpDados.cliente?.nome || "—"} · rascunho salvo ${_nfpHora(j.salvo_em)}${j.salvo_por_nome ? " por " + j.salvo_por_nome : ""}`;
+        sub.textContent = `${_nfpDados.orcamento ? "Do " + (_nfpDados.orcamento.numero || "") : "Sem orçamento · " + (_nfpDados.numero || "")} · ${_nfpDados.cliente?.nome || "—"} · rascunho salvo ${_nfpHora(j.salvo_em)}${j.salvo_por_nome ? " por " + j.salvo_por_nome : ""}`;
       }
     }
   } catch (e) {
@@ -806,7 +845,7 @@ async function _nfpConferir() {
   const id = _nfpId;
   _nfpOcupado = "conferindo"; _nfpImpErro = null; _nfpRender();
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}/nota/impostos`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${id}/impostos`, { method: "POST", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Impostos");
     if (!r.ok) throw new Error(j.error || "Não consegui conferir os impostos");
     if (id !== _nfpId) return;
@@ -815,11 +854,13 @@ async function _nfpConferir() {
   finally { _nfpOcupado = false; _nfpRender(); }
 }
 
+// As linhas são as do orçamento ou, na nota sem orçamento, as da nota.
 async function _nfpGravarLinhas(mudancas) {
-  _nfpOcupado = "gravando"; _nfpAviso = { txt: "Gravando no orçamento…" }; _nfpRender();
+  const direta = _nfpDireta();
+  _nfpOcupado = "gravando"; _nfpAviso = { txt: direta ? "Gravando nos itens…" : "Gravando no orçamento…" }; _nfpRender();
   try {
     for (const [id, corpo] of mudancas) {
-      const r = await fetch(`/admin/orcamentos/avulsos/linhas/${id}`, {
+      const r = await fetch(direta ? `/admin/notas/linhas/${id}` : `/admin/orcamentos/avulsos/linhas/${id}`, {
         method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(corpo),
       });
       const j = await lerRespostaJson(r, "Atualizar item");
@@ -833,7 +874,7 @@ async function _nfpGravarLinhas(mudancas) {
 
 // Vai ao orçamento, destaca a linha e (buscar) abre a busca do Omie dela.
 function _nfpIrParaLinha(linhaId, buscar) {
-  const orcId = _nfpId;
+  const orcId = _nfpOrcId;
   if (_nfpDireta() && document.querySelector(`#nfPagina [data-nfi-k="${linhaId}"]`)) {
     const tr = document.querySelector(`#nfPagina [data-nfi-k="${linhaId}"]`);
     tr.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -843,6 +884,7 @@ function _nfpIrParaLinha(linhaId, buscar) {
     if (bt) bt.click(); else tr.querySelector('[data-nfi-campo="descricao"]')?.focus({ preventScroll: true });
     return;
   }
+  if (!orcId) return;
   location.hash = `#/orcamentos/${orcId}`;
   let tentativas = 0;
   const achar = () => {
@@ -870,13 +912,13 @@ async function _nfpEmitir() {
   clearTimeout(_nfpSalvando);
   _nfpOcupado = "emitindo"; _nfpAviso = { txt: "Emitindo no Omie… pode levar alguns segundos." }; _nfpRender();
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/emitir`, {
+    const r = await fetch(`/admin/notas/${_nfpId}/emitir`, {
       method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify({ pagamento: _nfpPag, emails, info_adicional: info }),
     });
     const j = await lerRespostaJson(r, "Emitir nota");
     if (!r.ok) {
-      console.error(`[nota] FALHA orcamento=${_nfpId} call=${j.call || "-"}\n${j.error || "sem detalhe"}`);
+      console.error(`[nota] FALHA nota=${_nfpId} call=${j.call || "-"}\n${j.error || "sem detalhe"}`);
       _nfpAviso = { txt: j.error || "Erro ao emitir", erro: true };
     } else {
       _nfpAviso = { txt: j.nota_status === "emitida" ? `${nfe ? "DANFE" : "NFS-e"} nº ${j.nota_numero} autorizada.` : `Enviada ao Omie. ${nfe ? "A SEFAZ" : "A prefeitura"} está processando: use Atualizar em instantes.` };
@@ -889,16 +931,34 @@ async function _nfpEmitir() {
 
 // A lista de orçamentos (e o trilho dele) leem nota_* de _avData.
 function _nfpSincronizarOrcamento() {
-  const n = _nfpDados?.nota;
-  if (!n || typeof _avData === "undefined" || !Array.isArray(_avData)) return;
-  const o = _avData.find(x => x.id === _nfpId);
-  if (o) Object.assign(o, n);
+  _nfpSincronizarLista();
+}
+
+// As listas leem a nota de _nfData (Financeiro, ficha, busca) e, quando ela
+// é de um orçamento, os nota_* de _avData (lista e trilho do orçamento).
+function _nfpSincronizarLista() {
+  const p = _nfpDados;
+  if (!p || Number(p.id) !== Number(_nfpId)) return;
+  const n = p.nota || {};
+  if (typeof _nfData !== "undefined" && Array.isArray(_nfData)) {
+    let e = _nfData.find(x => Number(x.id) === Number(p.id));
+    if (!e && (n.nota_status || p.sem_orcamento)) {
+      e = { id: p.id, numero: p.numero, orcamento_id: p.orcamento?.id || null, orcamento_numero: p.orcamento?.numero || null,
+        condominio_id: p.condominio_id, condominio_nome: p.cliente?.nome || null, cliente_nome: p.cliente?.nome || null, criado_em: p.criado_em };
+      _nfData.unshift(e);
+    }
+    if (e) Object.assign(e, n, { valor_total: p.total });
+  }
+  if (p.orcamento?.id && typeof _avData !== "undefined" && Array.isArray(_avData)) {
+    const o = _avData.find(x => x.id === p.orcamento.id);
+    if (o) Object.assign(o, n, { nota_id: p.id });
+  }
 }
 
 async function _nfpAtualizar() {
   _nfpOcupado = "atualizando"; _nfpAviso = { txt: "Consultando o Omie…" }; _nfpRender();
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/atualizar`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${_nfpId}/atualizar`, { method: "POST", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Atualizar nota");
     if (!r.ok) throw new Error(j.error || "Erro ao consultar o Omie");
     _nfpAviso = null;
@@ -911,7 +971,7 @@ async function _nfpAtualizar() {
 async function _nfpGerarBoletos() {
   _nfpOcupado = "boletos"; _nfpAviso = { txt: "Pedindo o boleto ao Omie…" }; _nfpRender();
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/boletos`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${_nfpId}/boletos`, { method: "POST", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Gerar boletos");
     if (!r.ok) throw new Error(j.error || "Erro ao gerar o boleto");
     _nfpAviso = null;
@@ -920,16 +980,16 @@ async function _nfpGerarBoletos() {
   await _nfpCarregar();
 }
 
-// O PDF da nota do orçamento. O link do Omie vence em 24 h (ver linkPdf em
+// O PDF da nota (pelo id da nota). O link do Omie vence em 24 h (ver linkPdf em
 // nota-fiscal.service.js), então o servidor o pede ao Omie a cada clique. A
 // janela abre já no clique (senão o bloqueador de pop-up segura) e recebe o
 // endereço quando o servidor responde. Usado também pelo Financeiro e pelo
 // trilho do orçamento (admin.js).
-async function _nfpAbrirPdf(orcId, el) {
+async function _nfpAbrirPdf(notaId, el) {
   const w = window.open("", "_blank");
   if (el) el.disabled = true;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${orcId}/nota/link`, { headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${notaId}/link`, { headers: authHeaders() });
     const j = await lerRespostaJson(r, "PDF da nota");
     if (!r.ok) throw new Error(j.error || "Não consegui o PDF da nota");
     if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
@@ -941,7 +1001,7 @@ async function _nfpAbrirBoleto(titulo, el) {
   const w = window.open("", "_blank");
   if (el) el.disabled = true;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/boletos/${encodeURIComponent(titulo)}/link`, { headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${_nfpId}/boletos/${encodeURIComponent(titulo)}/link`, { headers: authHeaders() });
     const j = await lerRespostaJson(r, "Boleto");
     if (!r.ok) throw new Error(j.error || "Não consegui o link do boleto");
     if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
@@ -952,7 +1012,7 @@ async function _nfpAbrirBoleto(titulo, el) {
 async function _nfpDescartar() {
   if (!confirm("Descartar o rascunho desta nota? Cobrança, e-mails, informações adicionais e itens editados voltam ao padrão do orçamento.")) return;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${_nfpId}/nota/rascunho`, { method: "DELETE", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${_nfpId}/rascunho`, { method: "DELETE", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Descartar rascunho");
     if (!r.ok) throw new Error(j.error || "Não consegui descartar");
     _nfpDados = j; _nfpSincPag(); _nfpSalvoEm = null; _nfpImpErro = null; _nfpAviso = { txt: "Rascunho descartado." };
@@ -1003,7 +1063,7 @@ function _nfpNovoGravarSeCompleto() {
   const l = _nfpNovo;
   if (!l || !GBNotaItens.completa(l)) return;
   _nfpNovo = null;
-  _nfpLinhaGravar(`/admin/orcamentos/avulsos/${_nfpId}/linhas`, "POST", {
+  _nfpLinhaGravar(`/admin/notas/${_nfpId}/linhas`, "POST", {
     descricao: String(l.descricao).trim(), quantidade: GBNotaItens.qtdNum(l.quantidade), valor_unitario: GBNotaItens.valNum(l.valor_unitario),
     natureza: l.natureza, ...(l.natureza === "peca" && l.produto ? { omie_produto_codigo: l.produto.codigo_produto } : {}),
   });
@@ -1017,15 +1077,15 @@ const _nfpDonoItens = {
     if (campo === "descricao") { v = String(valor).trim(); if (!v) { _nfpAviso = { txt: "A descrição não pode ficar vazia.", erro: true }; _nfpRender(); return; } }
     else if (campo === "quantidade") { v = GBNotaItens.qtdNum(valor); if (!(v > 0)) { _nfpAviso = { txt: "A quantidade é um número inteiro maior que zero.", erro: true }; _nfpRender(); return; } }
     else { v = GBNotaItens.valNum(valor); if (!(v > 0)) { _nfpAviso = { txt: "Valor inválido.", erro: true }; _nfpRender(); return; } }
-    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", { [campo]: v });
+    _nfpLinhaGravar(`/admin/notas/linhas/${k}`, "PATCH", { [campo]: v });
   },
   natureza(k, nat) {
     if (k === "novo") { if (_nfpNovo) { _nfpNovo.natureza = nat; if (nat === "servico") _nfpNovo.produto = null; _nfpRender(); } return; }
-    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", nat === "servico" ? { natureza: "servico", omie_produto_codigo: null } : { natureza: "peca" });
+    _nfpLinhaGravar(`/admin/notas/linhas/${k}`, "PATCH", nat === "servico" ? { natureza: "servico", omie_produto_codigo: null } : { natureza: "peca" });
   },
   tirar(k) {
     if ((_nfpDados?.linhas || []).length <= 1) { _nfpAviso = { txt: "A nota precisa de pelo menos um item. Para desistir dela, use Descartar.", erro: true }; _nfpRender(); return; }
-    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "DELETE");
+    _nfpLinhaGravar(`/admin/notas/linhas/${k}`, "DELETE");
   },
   adicionar() {
     const ult = (_nfpDados?.linhas || []).slice(-1)[0];
@@ -1042,21 +1102,21 @@ const _nfpDonoItens = {
       _nfpNovoGravarSeCompleto();
       return;
     }
-    _nfpLinhaGravar(`/admin/orcamentos/avulsos/linhas/${k}`, "PATCH", { natureza: "peca", omie_produto_codigo: p.codigo_produto, ...(p.descricao ? { descricao: p.descricao } : {}) });
+    _nfpLinhaGravar(`/admin/notas/linhas/${k}`, "PATCH", { natureza: "peca", omie_produto_codigo: p.codigo_produto, ...(p.descricao ? { descricao: p.descricao } : {}) });
   },
 };
 
 // Descartar a nota sem orçamento ainda não emitida: o registro sai.
 async function _nfpExcluirDireta() {
   const p = _nfpDados;
-  if (!confirm(`Descartar a nota ${p?.orcamento?.numero || ""} para ${p?.cliente?.nome || "este prédio"}?\n\nO rascunho e os itens são apagados. Nada foi emitido.`)) return;
+  if (!confirm(`Descartar a nota ${p?.numero || ""} para ${p?.cliente?.nome || "este prédio"}?\n\nO rascunho e os itens são apagados. Nada foi emitido.`)) return;
   const id = _nfpId;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${id}`, { method: "DELETE", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${id}`, { method: "DELETE", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Descartar nota");
     if (!r.ok) throw new Error(j.error || "Não consegui descartar a nota.");
-    if (typeof _avData !== "undefined" && Array.isArray(_avData)) { const i = _avData.findIndex(o => o.id === id); if (i >= 0) _avData.splice(i, 1); }
-    _nfpId = null; _nfpDados = null; _nfpNovo = null;
+    if (typeof _nfData !== "undefined" && Array.isArray(_nfData)) { const i = _nfData.findIndex(n => Number(n.id) === Number(id)); if (i >= 0) _nfData.splice(i, 1); }
+    _nfpId = null; _nfpOrcId = null; _nfpDados = null; _nfpNovo = null;
     window.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
     history.replaceState(null, "", "#/financeiro/notas");
     if (window.GBFinanceiro) window.GBFinanceiro.ir("notas", { visao: "rascunhos" });

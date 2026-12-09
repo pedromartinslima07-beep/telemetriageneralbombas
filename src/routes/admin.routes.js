@@ -1063,7 +1063,7 @@ async function _trazerPecas(orcId, pecaIds) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const o = (await client.query("SELECT id, os_id, nota_status FROM orcamentos WHERE id = $1 FOR UPDATE", [orcId])).rows[0];
+    const o = (await client.query("SELECT o.id, o.os_id, (SELECT status FROM notas WHERE orcamento_id = o.id) AS nota_status FROM orcamentos o WHERE o.id = $1 FOR UPDATE OF o", [orcId])).rows[0];
     if (!o) throw Object.assign(new Error("Orçamento não encontrado"), { status: 404 });
     if (!o.os_id) throw Object.assign(new Error("Este orçamento não está ligado a uma O.S."), { status: 400 });
     if (o.nota_status === "emitida" || o.nota_status === "processando") {
@@ -1892,17 +1892,21 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               --  FECHA o template. Ver CLAUDE.md — e eu acabei de errar isso
               --  duas vezes hoje.)
               o.executado_em, ue.nome AS executado_por_nome,
-              -- A NOTA FISCAL pelo Omie (migration 090). So o resumo: o
-              -- trilho da ficha mostra situacao e numero; a previa completa
-              -- vem de GET /admin/orcamentos/avulsos/:id/nota ao abrir o modal.
-              o.nota_tipo, o.nota_status, o.nota_numero, o.nota_url, o.nota_erro,
+              -- A NOTA FISCAL pelo Omie. So o resumo: o trilho da ficha
+              -- mostra situacao e numero; a pagina da nota le o resto.
+              -- ⚠️ DESDE A 120 A NOTA MORA EM notas (07/12/2026), ligada pelo
+              -- orcamento_id. Os nomes nota_* ficaram os de antes porque e
+              -- deles que a lista, a ficha, o Hoje e o Financeiro leem.
+              -- (Sem crase: comentario dentro de template literal.)
+              nf.id AS nota_id,
+              nf.tipo AS nota_tipo, nf.status AS nota_status, nf.numero_nf AS nota_numero, nf.url AS nota_url, nf.erro AS nota_erro,
               -- QUANDO E QUANTO (30/11/2026). Financeiro, aba Notas, filtra pelo
               -- mes da emissao: sem estas tres colunas a nota de orcamento nunca
               -- caia em mes nenhum e a lista De orcamento ficava vazia.
               -- (Sem crase: comentario dentro de template literal.)
-              o.nota_emitida_em, o.nota_solicitada_em, o.nota_valor,
+              nf.emitida_em AS nota_emitida_em, nf.solicitada_em AS nota_solicitada_em, nf.valor AS nota_valor,
               -- O boleto que saiu junto com a nota (migration 101).
-              o.nota_conta_corrente, o.boleto_status, o.boleto_erro,
+              nf.conta_corrente AS nota_conta_corrente, nf.boleto_status, nf.boleto_erro,
               -- COBRADO PELO OMIE, fora do sistema (migration 117). Tira o
               -- aprovado da fila de sem nota sem fingir que houve nota.
               o.cobrado_fora_em, o.cobrado_fora_obs, uf.nome AS cobrado_fora_por_nome,
@@ -1922,6 +1926,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
        LEFT JOIN usuarios uc ON uc.id = o.criado_por
        LEFT JOIN usuarios ue ON ue.id = o.executado_por
        LEFT JOIN usuarios uf ON uf.id = o.cobrado_fora_por
+       LEFT JOIN notas nf ON nf.orcamento_id = o.id
        -- O chamado mais recente ligado a este orcamento, priorizando o aberto.
        -- Mesma juncao do GET /operador/orcamentos: se as duas telas mostram o
        -- mesmo selo, elas tem de escolher a mesma linha.
@@ -1952,18 +1957,16 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
           cliente_nome, cliente_documento, cliente_endereco, cliente_email, origem } = req.body || {};
   const TIPOS_VALIDOS = ["pecas", "limpeza_reservatorio", "dedetizacao", "limpeza_dedetizacao"];
   if (tipo != null && !TIPOS_VALIDOS.includes(tipo)) return res.status(400).json({ error: "tipo inválido" });
-  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): origem 'nota' nasce
-  // APROVADA, numerada NT-…, sempre Peças/Serviço. Não aparece na lista de
-  // Orçamentos nem para o cliente; existe para a página da nota ter de onde
-  // ler as linhas. Ver docs/modulos/nota-fiscal.md.
-  const notaDireta = origem === "nota";
-  if (origem != null && !notaDireta) return res.status(400).json({ error: "origem inválida" });
-  if (notaDireta) return _criarNotaDireta(req, res);
+  // ⚠️ NOTA SEM ORÇAMENTO NÃO É MAIS ORÇAMENTO (07/12/2026, migration 120).
+  // De 30/11 a 07/12 o origem 'nota' criava aqui um orçamento falso, já
+  // aprovado, e ele vazou como serviço a executar na tela do técnico. Agora
+  // ela é POST /admin/notas (nota-fiscal.routes.js).
+  if (origem != null) return res.status(400).json({ error: "origem inválida (nota sem orçamento é POST /admin/notas)" });
   try {
-    // número sequencial automático: OR-000001, OR-000002… (a nota direta usa a
-    // mesma sequência com NT-, para nunca repetir número)
+    // número sequencial automático: OR-000001, OR-000002… (a nota sem
+    // orçamento usa a mesma sequência com NT-, para nunca repetir número)
     const numSeq = (await pool.query(
-      `SELECT '${notaDireta ? "NT-" : "OR-"}' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`
+      `SELECT 'OR-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`
     )).rows[0].n;
     const num = numero ? String(numero).trim().slice(0, 30) : numSeq;
     const r = await pool.query(
@@ -1998,60 +2001,6 @@ router.post("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) =>
     return res.status(500).json({ error: "Erro ao criar orçamento" });
   }
 });
-
-// ⚠️ A NOTA SEM ORÇAMENTO SÓ NASCE COM PRÉDIO E ITENS (02/12/2026, maquete
-// /dev/_nota-avulsa-preview.html). Até aqui o "Nova nota" criava o registro
-// vazio no clique e abria o editor; quem desistia deixava um NT-… aprovado e
-// sem nada, contado como "aprovado sem nota" (NT-000354/355). Agora a página
-// em branco fica só no navegador e o registro nasce no "Salvar", inteiro, numa
-// transação: prédio + linhas (peça/serviço, produto do Omie da peça).
-async function _criarNotaDireta(req, res) {
-  const b = req.body || {};
-  const condo = Number(b.condominio_id);
-  if (!Number.isInteger(condo) || condo <= 0) return res.status(400).json({ error: "Escolha o prédio da nota." });
-  const brutas = Array.isArray(b.linhas) ? b.linhas : [];
-  if (!brutas.length) return res.status(400).json({ error: "Lance pelo menos um item." });
-  if (brutas.length > 60) return res.status(400).json({ error: "Itens demais para uma nota." });
-  const linhas = [];
-  for (let k = 0; k < brutas.length; k++) {
-    const l = brutas[k] || {};
-    const descricao = String(l.descricao || "").trim().slice(0, 500);
-    const qtd = Number(l.quantidade);
-    const vu = Number(l.valor_unitario);
-    if (!descricao) return res.status(400).json({ error: `Item ${k + 1}: falta a descrição.` });
-    if (!Number.isInteger(qtd) || qtd <= 0) return res.status(400).json({ error: `Item ${k + 1}: a quantidade é um número inteiro.` });
-    if (!(vu > 0)) return res.status(400).json({ error: `Item ${k + 1}: falta o valor.` });
-    const pr = await _linhaProduto({ natureza: l.natureza === "peca" ? "peca" : "servico",
-      ...(l.omie_produto_codigo ? { omie_produto_codigo: l.omie_produto_codigo } : {}) });
-    if (pr.erro) return res.status(pr.status).json({ error: `Item ${k + 1}: ${pr.erro}` });
-    linhas.push({ descricao, qtd, vu: Math.round(vu * 100) / 100, natureza: pr.campos.natureza, produto: pr.campos.omie_produto_codigo ?? null });
-  }
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const c = await client.query("SELECT 1 FROM condominios WHERE id = $1", [condo]);
-    if (!c.rows.length) { await client.query("ROLLBACK"); return res.status(400).json({ error: "Prédio não encontrado." }); }
-    const num = (await client.query(`SELECT 'NT-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`)).rows[0].n;
-    const o = await client.query(
-      `INSERT INTO orcamentos (numero, condominio_id, tipo, criado_por, origem, status, aprovado_em,
-                               forma_pagamento, prazo_entrega, garantia, disponibilidade)
-       VALUES ($1, $2, 'pecas', $3, 'nota', 'aprovado', NOW(), NULL, NULL, NULL, NULL) RETURNING *`,
-      [num, condo, req.user.id]);
-    for (const l of linhas) {
-      await client.query(
-        `INSERT INTO orcamento_linhas (orcamento_id, descricao, quantidade, valor_unitario, natureza, omie_produto_codigo)
-         VALUES ($1, $2, $3, $4, $5::varchar, $6::bigint)`,
-        [o.rows[0].id, l.descricao, l.qtd, l.vu, l.natureza, l.produto]);
-    }
-    await client.query("COMMIT");
-    const total = linhas.reduce((s, l) => s + l.qtd * l.vu, 0);
-    return res.status(201).json({ ...o.rows[0], valor_total: Math.round(total * 100) / 100 });
-  } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
-    console.error("[admin] POST /orcamentos/avulsos (nota):", err);
-    return res.status(500).json({ error: "Erro ao salvar a nota" });
-  } finally { client.release(); }
-}
 
 // PATCH /admin/orcamentos/avulsos/:id — atualizar
 router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, res) => {
@@ -2223,14 +2172,15 @@ router.post("/orcamentos/avulsos/:id/cobrado-fora", authRequired, gestaoOnly, as
     const r = marcar
       ? await pool.query(
           `UPDATE orcamentos SET cobrado_fora_em = NOW(), cobrado_fora_por = $2, cobrado_fora_obs = NULL
-            WHERE id = $1 AND status = 'aprovado' AND nota_status IS NULL AND cobrado_fora_em IS NULL
+            WHERE id = $1 AND status = 'aprovado' AND cobrado_fora_em IS NULL
+              AND NOT EXISTS (SELECT 1 FROM notas n WHERE n.orcamento_id = orcamentos.id AND n.status IS NOT NULL)
             RETURNING id, cobrado_fora_em,
               (SELECT nome FROM usuarios WHERE id = $2) AS cobrado_fora_por_nome`, [id, req.user.id])
       : await pool.query(
           `UPDATE orcamentos SET cobrado_fora_em = NULL, cobrado_fora_por = NULL, cobrado_fora_obs = NULL
             WHERE id = $1 RETURNING id, cobrado_fora_em`, [id]);
     if (!r.rowCount) {
-      const ex = await pool.query(`SELECT status, nota_status, cobrado_fora_em FROM orcamentos WHERE id = $1`, [id]);
+      const ex = await pool.query(`SELECT o.status, n.status AS nota_status, o.cobrado_fora_em FROM orcamentos o LEFT JOIN notas n ON n.orcamento_id = o.id WHERE o.id = $1`, [id]);
       if (!ex.rowCount) return res.status(404).json({ error: "Orçamento não encontrado." });
       const o = ex.rows[0];
       if (o.cobrado_fora_em) return res.json({ ok: true, id, cobrado_fora_em: o.cobrado_fora_em, ja_estava: true });
@@ -2250,11 +2200,11 @@ router.delete("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, r
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
   try {
-    // Nota já pedida ao Omie não some daqui (02/12/2026: o "Descartar" do
-    // rascunho de nota sem orçamento usa esta rota).
-    const st = await pool.query("SELECT nota_status FROM orcamentos WHERE id = $1", [id]);
-    if (["emitida", "processando"].includes(st.rows[0]?.nota_status)) {
-      return res.status(409).json({ error: "A nota deste registro já foi pedida ao Omie: não dá para apagar." });
+    // Orçamento com nota já pedida ao Omie não some daqui: a nota (notas,
+    // migration 120) cairia junto, e ela existe lá.
+    const st = await pool.query("SELECT status FROM notas WHERE orcamento_id = $1", [id]);
+    if (["emitida", "processando"].includes(st.rows[0]?.status)) {
+      return res.status(409).json({ error: "A nota deste orçamento já foi pedida ao Omie: não dá para apagar." });
     }
     await pool.query("DELETE FROM orcamentos WHERE id = $1", [id]);
     return res.json({ ok: true });
@@ -2298,41 +2248,16 @@ const _LINHA_SELECT = `
          p.unidade AS produto_unidade, p.inativo AS produto_inativo
     FROM orcamento_linhas l
     LEFT JOIN omie_produtos p ON p.codigo_produto = l.omie_produto_codigo`;
-const NATUREZAS_LINHA = new Set(["servico", "peca"]);
-
-// Valida produto e natureza vindos do corpo. Devolve { campos } com o que
-// gravar, ou { erro, status }. Só olha as chaves que vieram.
-async function _linhaProduto(body) {
-  const campos = {};
-  if ("natureza" in body) {
-    const n = body.natureza == null || body.natureza === "" ? null : String(body.natureza);
-    if (n !== null && !NATUREZAS_LINHA.has(n)) return { erro: "natureza deve ser servico, peca ou vazia", status: 400 };
-    campos.natureza = n;
-  }
-  if ("peca_usada" in body) campos.peca_usada = body.peca_usada === true || body.peca_usada === "true";
-  if ("omie_produto_codigo" in body) {
-    const v = body.omie_produto_codigo;
-    if (v == null || v === "") campos.omie_produto_codigo = null;
-    else {
-      const cod = Number(v);
-      if (!Number.isSafeInteger(cod) || cod <= 0) return { erro: "omie_produto_codigo inválido", status: 400 };
-      const pr = await pool.query("SELECT inativo FROM omie_produtos WHERE codigo_produto = $1", [cod]);
-      if (!pr.rows.length) return { erro: "Produto não está no catálogo do Omie. Atualize o catálogo e tente de novo.", status: 422 };
-      if (pr.rows[0].inativo) return { erro: "Este produto está inativo no Omie.", status: 422 };
-      campos.omie_produto_codigo = cod;
-      // Produto escolhido é peça: o produto do Omie só existe na DANFE.
-      if (!("natureza" in campos)) campos.natureza = "peca";
-    }
-  }
-  return { campos };
-}
+// Valida produto e natureza vindos do corpo (src/services/linha-produto.service.js:
+// a nota sem orçamento usa a mesma regra nas linhas dela).
+const { linhaProduto: _linhaProduto } = require("../services/linha-produto.service");
 
 // ⚠️ NOTA EMITIDA (ou emitindo) TRAVA PRODUTO E NATUREZA. A nota já saiu
 // com aquelas escolhas; trocar aqui deixaria o orçamento dizendo uma coisa e
 // a nota outra. Descrição e valor continuam como sempre foram.
 async function _notaTravaLinha(orcamentoId) {
-  const r = await pool.query("SELECT nota_status FROM orcamentos WHERE id = $1", [orcamentoId]);
-  const st = r.rows[0]?.nota_status;
+  const r = await pool.query("SELECT status FROM notas WHERE orcamento_id = $1", [orcamentoId]);
+  const st = r.rows[0]?.status;
   return st === "emitida" || st === "processando" ? st : null;
 }
 router.post("/orcamentos/avulsos/:id/linhas", authRequired, gestaoOnly, async (req, res) => {

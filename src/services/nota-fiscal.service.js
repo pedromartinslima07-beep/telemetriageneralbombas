@@ -333,32 +333,121 @@ function _lerEditados(tipo, lista, calc) {
   });
 }
 
-// ── Carregar e conferir ─────────────────────────────────────────────────────
-async function _carregar(orcId, db = pool) {
-  const r = await db.query(
-    `SELECT o.*, c.nome AS condo_nome, c.nome_fantasia AS condo_fantasia, c.cnpj AS condo_cnpj,
-            c.endereco AS condo_endereco, c.bairro AS condo_bairro, c.cidade AS condo_cidade,
-            c.uf AS condo_uf, c.cep AS condo_cep, c.email AS condo_email,
-            c.omie_cliente_codigo, u.nome AS nota_emitida_por_nome
-       FROM orcamentos o
-       LEFT JOIN condominios c ON c.id = o.condominio_id
-       LEFT JOIN usuarios u ON u.id = o.nota_emitida_por
-      WHERE o.id = $1`,
-    [orcId]
-  );
-  if (!r.rowCount) throw new NotaErro(404, "Orçamento não encontrado.");
+// ── A nota e o orçamento dela (migration 120) ───────────────────────────────
+// ⚠️ NOTA É NOTA, ORÇAMENTO É ORÇAMENTO (07/12/2026). Até a 120 a nota era um
+// punhado de colunas em `orcamentos`, e a nota sem orçamento era um orçamento
+// falso já aprovado — que apareceu como "Pode executar" na tela do técnico.
+// Agora tudo aqui trabalha com o id da NOTA (`notas.id`). O que é do
+// orçamento (status, total manual, forma de pagamento, cliente avulso, as
+// linhas) vem dele quando a nota tem um; a nota sem orçamento tem os itens
+// em `nota_linhas`.
+//
+// O objeto `orc` que as funções recebem é a nota com o orçamento por baixo,
+// e os campos da nota mantêm o nome antigo (`nota_status`, `nota_numero`…),
+// que é o que a página e as listas sempre leram. `id` é o da nota;
+// `orcamento_id` o do orçamento (NULL = sem orçamento); `numero` o do
+// orçamento (OR-…) e `nota_codigo` o NT-… da nota sem orçamento.
+const _SELECT_NOTA = `
+  SELECT n.id, n.orcamento_id, n.numero AS nota_codigo, n.omie_integracao, n.criado_em AS nota_criada_em,
+         n.tipo AS nota_tipo, n.status AS nota_status, n.numero_nf AS nota_numero, n.url AS nota_url,
+         n.valor AS nota_valor, n.erro AS nota_erro, n.solicitada_em AS nota_solicitada_em,
+         n.emitida_em AS nota_emitida_em, n.emitida_por AS nota_emitida_por,
+         n.conta_corrente AS nota_conta_corrente, n.emails AS nota_emails, n.rascunho AS nota_rascunho,
+         n.boleto_status, n.boleto_erro, n.boleto_atualizado_em,
+         n.omie_os_codigo, n.omie_pedido_codigo, n.omie_nf_codigo,
+         o.numero, o.status, o.valor, o.tipo, o.forma_pagamento,
+         o.cliente_nome, o.cliente_documento, o.cliente_endereco, o.cliente_email,
+         COALESCE(o.condominio_id, n.condominio_id) AS condominio_id,
+         c.nome AS condo_nome, c.nome_fantasia AS condo_fantasia, c.cnpj AS condo_cnpj,
+         c.endereco AS condo_endereco, c.bairro AS condo_bairro, c.cidade AS condo_cidade,
+         c.uf AS condo_uf, c.cep AS condo_cep, c.email AS condo_email,
+         c.omie_cliente_codigo, u.nome AS nota_emitida_por_nome
+    FROM notas n
+    LEFT JOIN orcamentos o ON o.id = n.orcamento_id
+    LEFT JOIN condominios c ON c.id = COALESCE(o.condominio_id, n.condominio_id)
+    LEFT JOIN usuarios u ON u.id = n.emitida_por`;
+
+// Onde moram as linhas desta nota: as do orçamento, ou as dela.
+function _tabLinhas(orc) {
+  return orc.orcamento_id
+    ? { tabela: "orcamento_linhas", dono: "orcamento_id", id: orc.orcamento_id }
+    : { tabela: "nota_linhas", dono: "nota_id", id: orc.id };
+}
+
+async function _carregar(notaId, db = pool) {
+  const r = await db.query(`${_SELECT_NOTA} WHERE n.id = $1`, [notaId]);
+  if (!r.rowCount) throw new NotaErro(404, "Nota não encontrada.");
+  const orc = r.rows[0];
+  const t = _tabLinhas(orc);
   const l = await db.query(
-    `SELECT id, descricao, ficha_tecnica, quantidade, valor_unitario, tipo_servico, natureza, omie_produto_codigo
-       FROM orcamento_linhas WHERE orcamento_id = $1 ORDER BY id`,
-    [orcId]
+    `SELECT id, descricao, ficha_tecnica, quantidade, valor_unitario,
+            ${t.tabela === "orcamento_linhas" ? "tipo_servico" : "NULL::text AS tipo_servico"}, natureza, omie_produto_codigo
+       FROM ${t.tabela} WHERE ${t.dono} = $1 ORDER BY id`,
+    [t.id]
   );
   const b = await db.query(
     `SELECT omie_titulo, parcela, to_char(vencimento, 'YYYY-MM-DD') AS vencimento, valor, nosso_numero, gerado, erro
-       FROM orcamento_boletos WHERE orcamento_id = $1 ORDER BY parcela, omie_titulo`,
-    [orcId]
+       FROM nota_boletos WHERE nota_id = $1 ORDER BY parcela, omie_titulo`,
+    [notaId]
   );
-  r.rows[0]._boletos = b.rows;
-  return { orc: r.rows[0], linhas: l.rows };
+  orc._boletos = b.rows;
+  return { orc, linhas: l.rows };
+}
+
+// A nota do orçamento: acha a que existe ou cria a dele (vazia, em rascunho).
+// Uma por orçamento (UNIQUE). O código de integração é ORC-<orçamento>, o
+// mesmo que as notas emitidas antes da 120 usaram no Omie.
+async function notaDoOrcamento(orcId, usuarioId = null) {
+  const o = await pool.query(`SELECT id FROM orcamentos WHERE id = $1`, [orcId]);
+  if (!o.rowCount) throw new NotaErro(404, "Orçamento não encontrado.");
+  await pool.query(
+    `INSERT INTO notas (orcamento_id, omie_integracao, criado_por) VALUES ($1, 'ORC-' || $1::int, $2)
+     ON CONFLICT DO NOTHING`,
+    [orcId, usuarioId]
+  );
+  const r = await pool.query(`SELECT id FROM notas WHERE orcamento_id = $1`, [orcId]);
+  if (!r.rowCount) throw new NotaErro(409, "Não consegui abrir a nota deste orçamento.");
+  return r.rows[0].id;
+}
+
+// Nota sem orçamento (02/12/2026, maquete /dev/_nota-avulsa-preview.html):
+// nasce no "Salvar", inteira, numa transação — prédio + itens. Numerada NT-…
+// pela mesma sequência do OR- (nunca repete número). `linhas` já validadas
+// pela rota: { descricao, qtd, vu, natureza, produto }.
+async function criarSemOrcamento({ condominioId, linhas, usuarioId }) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const c = await client.query("SELECT 1 FROM condominios WHERE id = $1", [condominioId]);
+    if (!c.rowCount) throw new NotaErro(400, "Prédio não encontrado.");
+    const num = (await client.query(`SELECT 'NT-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`)).rows[0].n;
+    const n = await client.query(
+      `INSERT INTO notas (numero, condominio_id, omie_integracao, criado_por) VALUES ($1, $2, $1, $3) RETURNING id`,
+      [num, condominioId, usuarioId]);
+    for (const l of linhas) {
+      await client.query(
+        `INSERT INTO nota_linhas (nota_id, descricao, quantidade, valor_unitario, natureza, omie_produto_codigo)
+         VALUES ($1, $2, $3, $4, $5::varchar, $6::bigint)`,
+        [n.rows[0].id, l.descricao, l.qtd, l.vu, l.natureza, l.produto]);
+    }
+    await client.query("COMMIT");
+    return { id: n.rows[0].id, numero: num };
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+
+// Descartar a nota sem orçamento (o rascunho em Financeiro → Notas). Nota já
+// pedida ao Omie não some. A nota de orçamento não se apaga por aqui: o
+// rascunho dela se descarta (descartarRascunho) e ela continua do orçamento.
+async function apagarSemOrcamento(notaId) {
+  const r = await pool.query(`SELECT orcamento_id, status FROM notas WHERE id = $1`, [notaId]);
+  if (!r.rowCount) throw new NotaErro(404, "Nota não encontrada.");
+  if (r.rows[0].orcamento_id) throw new NotaErro(409, "Esta nota é de um orçamento: descarte o rascunho em vez de apagar.");
+  if (["emitida", "processando"].includes(r.rows[0].status)) throw new NotaErro(409, "Esta nota já foi pedida ao Omie: não dá para apagar.");
+  await pool.query(`DELETE FROM notas WHERE id = $1`, [notaId]);
+  return { ok: true };
 }
 
 function _resumoNota(orc) {
@@ -413,19 +502,20 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
   // O produto da peça é do ORÇAMENTO: o modal mostra esses dois como
   // pendência, com o atalho para resolver, e não como bloqueio (23/11/2026).
   let bloqueioPendencia = false;
-  if (orc.status !== "aprovado") bloqueio = "Só orçamento aprovado vira nota.";
-  else if (orc.nota_status === "emitida") bloqueio = "Este orçamento já tem nota emitida.";
-  // O código de integração ORC-<id> já pertence à OS/pedido cancelado no
-  // Omie; reemitir pelo sistema acharia ele de novo. Nota nova é no Omie.
-  else if (orc.nota_status === "cancelada") bloqueio = "A nota deste orçamento foi cancelada no Omie — uma nova precisa ser emitida por lá.";
-  else if (orc.nota_status === "processando") bloqueio = "A nota deste orçamento está sendo processada — use Atualizar.";
+  // Nota sem orçamento não tem aprovação a conferir: quem a lança é o escritório.
+  if (orc.orcamento_id && orc.status !== "aprovado") bloqueio = "Só orçamento aprovado vira nota.";
+  else if (orc.nota_status === "emitida") bloqueio = "Esta nota já foi emitida.";
+  // O código de integração (ORC-<id> / NT-…) já pertence à OS/pedido
+  // cancelado no Omie; reemitir pelo sistema acharia ele de novo. Nota nova é no Omie.
+  else if (orc.nota_status === "cancelada") bloqueio = "Esta nota foi cancelada no Omie — uma nova precisa ser emitida por lá.";
+  else if (orc.nota_status === "processando") bloqueio = "Esta nota está sendo processada — use Atualizar.";
   else if ((orc.tipo || "pecas") !== "pecas") bloqueio = "Limpeza de reservatório e dedetização usam outro código de serviço na nota — por enquanto, emita no Omie.";
   else if (!cobraveis.length || totalCent <= 0) bloqueio = "Nenhuma linha com valor para a nota.";
   // Uma tentativa anterior que falhou deixou uma OS (ou um pedido) no Omie, e
   // agora a classificação pede a outra nota. Seguir criaria o segundo
   // documento para o mesmo orçamento — duas notas.
-  else if (tipo === "nfe" && orc.omie_os_codigo) bloqueio = "Uma tentativa anterior já criou uma OS (NFS-e) no Omie para este orçamento. Confira no Omie antes de emitir como DANFE.";
-  else if (tipo === "nfse" && orc.omie_pedido_codigo) bloqueio = "Uma tentativa anterior já criou um pedido de venda (DANFE) no Omie para este orçamento. Confira no Omie antes de emitir como NFS-e.";
+  else if (tipo === "nfe" && orc.omie_os_codigo) bloqueio = "Uma tentativa anterior já criou uma OS (NFS-e) no Omie para esta nota. Confira no Omie antes de emitir como DANFE.";
+  else if (tipo === "nfse" && orc.omie_pedido_codigo) bloqueio = "Uma tentativa anterior já criou um pedido de venda (DANFE) no Omie para esta nota. Confira no Omie antes de emitir como NFS-e.";
   else if (!orc.condominio_id && !String(orc.cliente_documento || "").replace(/\D/g, "")) bloqueio = "Cliente sem CPF/CNPJ.";
   else if (orc.condominio_id && !String(orc.condo_cnpj || "").replace(/\D/g, "")) bloqueio = "Condomínio sem CNPJ no cadastro.";
   // CFOP 5.xxx é venda dentro do estado. Fora de SP seria 6.xxx, com outra
@@ -504,8 +594,8 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
 // Prévia completa: a conferência + o que só o catálogo sabe (o produto
 // escolhido e as sugestões de cada peça). Ainda não fala com o Omie — o
 // catálogo é a cópia local; se passou de 24 h, ela se atualiza por trás.
-async function preparar(orcId, naturezas, escolhas, pagamento) {
-  const { orc, linhas } = await _carregar(orcId);
+async function preparar(notaId, naturezas, escolhas, pagamento) {
+  const { orc, linhas } = await _carregar(notaId);
   // Sem cobrança na chamada, vale a do rascunho salvo (migration 104).
   const rasc = orc.nota_rascunho || null;
   if (!pagamento && rasc && rasc.pagamento) pagamento = rasc.pagamento;
@@ -537,7 +627,16 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
   if (orc.condominio_id && orc.omie_cliente_codigo && conf.cliente && !conf.cliente.omie_codigo) conf.cliente.omie_codigo = orc.omie_cliente_codigo;
   // A página da nota (23/11/2026): cabeçalho do orçamento, destinatário
   // completo, o rascunho salvo e a simulação de impostos ainda válida.
-  conf.orcamento = { id: orc.id, numero: orc.numero || null, status: orc.status, condominio_id: orc.condominio_id || null };
+  // A nota (migration 120) e o orçamento dela, se houver. Sem orçamento,
+  // `orcamento` é null e `numero` é o NT-….
+  conf.id = orc.id;
+  conf.numero = orc.nota_codigo || null;
+  conf.sem_orcamento = !orc.orcamento_id;
+  conf.criado_em = orc.nota_criada_em || null;
+  conf.condominio_id = orc.condominio_id || null;
+  conf.orcamento = orc.orcamento_id
+    ? { id: orc.orcamento_id, numero: orc.numero || null, status: orc.status, condominio_id: orc.condominio_id || null }
+    : null;
   conf.destinatario = _destinatario(orc);
   conf.rascunho = rasc ? {
     emails: rasc.emails ?? null,
@@ -555,8 +654,8 @@ async function preparar(orcId, naturezas, escolhas, pagamento) {
 
 // ── Página da nota: rascunho e impostos (23/11/2026, migration 104) ─────────
 function _infoPadrao(orc) {
-  // Nota sem orçamento (113): não há orçamento para citar na nota.
-  if (orc.origem === "nota") return "";
+  // Nota sem orçamento: não há orçamento para citar na nota.
+  if (!orc.orcamento_id) return "";
   return orc.numero ? `Orçamento ${orc.numero}` : "";
 }
 
@@ -589,9 +688,9 @@ const _RASC_EDITAVEL = (orc) => !orc.nota_status || orc.nota_status === "erro";
 
 // Salva o que a página tem (cobrança, e-mails, informações adicionais) por
 // cima do rascunho, sem apagar a simulação de impostos.
-async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adicional, itens } = {}) {
-  const { orc, linhas } = await _carregar(orcId);
-  if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "A nota deste orçamento já foi pedida ao Omie: o rascunho não muda mais.");
+async function salvarRascunho(notaId, usuario, { pagamento, emails, info_adicional, itens } = {}) {
+  const { orc, linhas } = await _carregar(notaId);
+  if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "Esta nota já foi pedida ao Omie: o rascunho não muda mais.");
   // Itens editados só na nota: null volta a seguir o orçamento. A lista é
   // conferida contra os itens que o orçamento produz agora (sem a edição).
   let itensEditados;
@@ -609,17 +708,17 @@ async function salvarRascunho(orcId, usuario, { pagamento, emails, info_adiciona
   if (info_adicional !== undefined) patch.info_adicional = info_adicional == null ? null : String(info_adicional).slice(0, 1500);
   if (itensEditados !== undefined) patch.itens_editados = itensEditados;
   await pool.query(
-    `UPDATE orcamentos SET nota_rascunho = COALESCE(nota_rascunho, '{}'::jsonb) || $2::jsonb WHERE id = $1`,
-    [orcId, JSON.stringify(patch)]
+    `UPDATE notas SET rascunho = COALESCE(rascunho, '{}'::jsonb) || $2::jsonb WHERE id = $1`,
+    [notaId, JSON.stringify(patch)]
   );
   return { salvo_em: patch.salvo_em, salvo_por_nome: patch.salvo_por_nome };
 }
 
-async function descartarRascunho(orcId) {
-  const { orc } = await _carregar(orcId);
-  if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "A nota deste orçamento já foi pedida ao Omie: não há rascunho para descartar.");
-  await pool.query(`UPDATE orcamentos SET nota_rascunho = NULL WHERE id = $1`, [orcId]);
-  return preparar(orcId);
+async function descartarRascunho(notaId) {
+  const { orc } = await _carregar(notaId);
+  if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "Esta nota já foi pedida ao Omie: não há rascunho para descartar.");
+  await pool.query(`UPDATE notas SET rascunho = NULL WHERE id = $1`, [notaId]);
+  return preparar(notaId);
 }
 
 // Os impostos antes de emitir.
@@ -630,9 +729,9 @@ async function descartarRascunho(orcId) {
 // NFS-e: o Omie não tem simulação da OS (o ISS sai no ConsultarOS, depois
 // de incluída). A tela diz o que é sabido pelo molde (serviço 14.01, ISS não
 // retido) e que o valor vem com a nota.
-async function conferirImpostos(orcId) {
-  const conf = await preparar(orcId);
-  const { orc } = await _carregar(orcId);
+async function conferirImpostos(notaId) {
+  const conf = await preparar(notaId);
+  const { orc } = await _carregar(notaId);
   const assinatura = _assinaturaImpostos(orc, conf);
   const antes = orc.nota_rascunho && orc.nota_rascunho.impostos;
   if (antes && antes.assinatura === assinatura) return antes;
@@ -672,8 +771,8 @@ async function conferirImpostos(orcId) {
     imp = { tipo: "nfe", assinatura, em: new Date().toISOString(), ..._lerSimulacao(r) };
   }
   await pool.query(
-    `UPDATE orcamentos SET nota_rascunho = COALESCE(nota_rascunho, '{}'::jsonb) || jsonb_build_object('impostos', $2::jsonb) WHERE id = $1`,
-    [orcId, JSON.stringify(imp)]
+    `UPDATE notas SET rascunho = COALESCE(rascunho, '{}'::jsonb) || jsonb_build_object('impostos', $2::jsonb) WHERE id = $1`,
+    [notaId, JSON.stringify(imp)]
   );
   return imp;
 }
@@ -729,7 +828,7 @@ async function _codigoOmiePeloDocumento(orc) {
   if (visto && Date.now() - visto < 10 * 60e3) return null;
   let achado = null;
   try { achado = await omie.acharClientePorDocumento(doc); }
-  catch (e) { console.error(`[nota] orcamento=${orc.id} não consegui procurar o cliente no Omie:`, e.message); return null; }
+  catch (e) { console.error(`[nota] nota=${orc.id} não consegui procurar o cliente no Omie:`, e.message); return null; }
   const cod = achado && achado.codigo_cliente_omie ? Number(achado.codigo_cliente_omie) : null;
   if (!cod) { _semClienteOmie.set(doc, Date.now()); return null; }
   if (orc.condominio_id) {
@@ -844,7 +943,7 @@ function montarOs({ orc, itens, nCodCli, pagamento, emails }) {
   return {
     ..._blocoEmailOs(emails, pagamento),
     Cabecalho: {
-      cCodIntOS: `ORC-${orc.id}`,
+      cCodIntOS: orc.omie_integracao,
       nCodCli,
       cEtapa: "50",
       dDtPrevisao: _hojeBR(),
@@ -885,7 +984,7 @@ function montarPedido({ orc, itens, nCodCli, pagamento, emails }) {
   const parc = pagamento && pagamento.lista?.length && pagamento.lista.every(p => p.vencimento) ? pagamento : null;
   return {
     cabecalho: {
-      codigo_pedido_integracao: `ORC-${orc.id}`,
+      codigo_pedido_integracao: orc.omie_integracao,
       codigo_cliente: nCodCli,
       data_previsao: _hojeBR(),
       etapa: "50",                       // "Faturar", como o cEtapa 50 da OS
@@ -939,7 +1038,7 @@ function montarPedido({ orc, itens, nCodCli, pagamento, emails }) {
 // acha a OS/pedido já criado, com as parcelas que foram).
 // `info` = as informações adicionais da página da nota (migration 104);
 // sem ela, a do rascunho; sem rascunho, "Orçamento OR-…".
-async function emitir(orcId, usuarioId, naturezas = {}, escolhas = {}, pagamento = null, emails = null, info = undefined) {
+async function emitir(notaId, usuarioId, naturezas = {}, escolhas = {}, pagamento = null, emails = null, info = undefined) {
   // Os destinatários conferidos no modal. Lista digitada com endereço
   // inválido é recusada antes de tudo (melhor que nota sem e-mail).
   let lista = null;
@@ -949,19 +1048,21 @@ async function emitir(orcId, usuarioId, naturezas = {}, escolhas = {}, pagamento
     if (ruins.length) throw new NotaErro(400, `E-mail inválido: ${ruins.join(", ")}`);
     lista = emailsOmie.separar(txt);
   }
+  // As linhas são as do orçamento (ou as da nota sem orçamento).
+  const t = _tabLinhas((await _carregar(notaId)).orc);
   for (const [id, nat] of Object.entries(naturezas || {})) {
     if (nat !== "servico" && nat !== "peca") continue;
-    await pool.query(`UPDATE orcamento_linhas SET natureza = $3 WHERE id = $1 AND orcamento_id = $2`, [Number(id), orcId, nat]);
+    await pool.query(`UPDATE ${t.tabela} SET natureza = $3 WHERE id = $1 AND ${t.dono} = $2`, [Number(id), t.id, nat]);
   }
   const codsEscolhidos = Object.values(escolhas || {}).map(Number).filter(c => Number.isSafeInteger(c) && c > 0);
   const validos = codsEscolhidos.length ? await catalogo.porCodigos(codsEscolhidos) : new Map();
   for (const [id, cod] of Object.entries(escolhas || {})) {
     const c = cod == null || cod === "" ? null : Number(cod);
     if (c != null && !validos.has(c)) throw new NotaErro(422, "Produto escolhido não está no catálogo do Omie — atualize o catálogo e escolha de novo.");
-    await pool.query(`UPDATE orcamento_linhas SET omie_produto_codigo = $3 WHERE id = $1 AND orcamento_id = $2`, [Number(id), orcId, c]);
+    await pool.query(`UPDATE ${t.tabela} SET omie_produto_codigo = $3 WHERE id = $1 AND ${t.dono} = $2`, [Number(id), t.id, c]);
   }
 
-  const { orc, linhas } = await _carregar(orcId);
+  const { orc, linhas } = await _carregar(notaId);
   const prodInfo = await catalogo.porCodigos(linhas.map(l => l.omie_produto_codigo).filter(Boolean));
   const conf = _conferir(orc, linhas, null, null, prodInfo, pagamento);
   // Sem lista vinda do modal (quem chama direto), vale a mesma da prévia.
@@ -979,29 +1080,29 @@ async function emitir(orcId, usuarioId, naturezas = {}, escolhas = {}, pagamento
   // parado há mais de 5 min é emissão que morreu no meio (deploy, queda) —
   // pode retomar.
   const trava = await pool.query(
-    `UPDATE orcamentos
-        SET nota_tipo = $3, nota_status = 'processando', nota_erro = NULL,
-            nota_solicitada_em = now(), nota_emitida_por = $2,
-            nota_conta_corrente = $4, boleto_status = $5, boleto_erro = NULL,
-            nota_emails = $6
+    `UPDATE notas
+        SET tipo = $3, status = 'processando', erro = NULL,
+            solicitada_em = now(), emitida_por = $2,
+            conta_corrente = $4, boleto_status = $5, boleto_erro = NULL,
+            emails = $6
       WHERE id = $1
-        AND (nota_status IS NULL OR nota_status = 'erro'
-             OR (nota_status = 'processando' AND omie_os_codigo IS NULL AND omie_pedido_codigo IS NULL
-                 AND nota_solicitada_em < now() - interval '5 minutes'))
+        AND (status IS NULL OR status = 'erro'
+             OR (status = 'processando' AND omie_os_codigo IS NULL AND omie_pedido_codigo IS NULL
+                 AND solicitada_em < now() - interval '5 minutes'))
       RETURNING id`,
-    [orcId, usuarioId, conf.tipo, conf.pagamento.conta, conf.pagamento.boleto ? "pendente" : null, conf.emails.length ? conf.emails.join(", ") : null]
+    [notaId, usuarioId, conf.tipo, conf.pagamento.conta, conf.pagamento.boleto ? "pendente" : null, conf.emails.length ? conf.emails.join(", ") : null]
   );
-  if (!trava.rowCount) throw new NotaErro(409, "Já existe uma emissão em andamento para este orçamento.");
+  if (!trava.rowCount) throw new NotaErro(409, "Já existe uma emissão em andamento para esta nota.");
 
   try {
     const nCodCli = await _garantirCliente(orc);
     if (conf.tipo === "nfe") await _emitirDanfe(orc, conf, nCodCli, linhas);
     else await _emitirNfse(orc, conf, nCodCli);
-    return await atualizar(orcId);
+    return await atualizar(notaId);
   } catch (e) {
     const msg = e.message || "Falha ao emitir.";
-    await pool.query(`UPDATE orcamentos SET nota_status = 'erro', nota_erro = $2 WHERE id = $1`, [orcId, msg.slice(0, 1000)]);
-    console.error(`[nota] orcamento=${orcId} FALHA call=${e.call || "-"} code=${e.faultcode || "-"}: ${msg}`);
+    await pool.query(`UPDATE notas SET status = 'erro', erro = $2 WHERE id = $1`, [notaId, msg.slice(0, 1000)]);
+    console.error(`[nota] nota=${notaId} FALHA call=${e.call || "-"} code=${e.faultcode || "-"}: ${msg}`);
     throw e instanceof NotaErro || e instanceof omie.OmieErro ? e : new NotaErro(500, msg);
   }
 }
@@ -1009,7 +1110,7 @@ async function emitir(orcId, usuarioId, naturezas = {}, escolhas = {}, pagamento
 async function _emitirNfse(orc, conf, nCodCli) {
   // Retomável: o código de integração é determinístico, então uma OS criada
   // numa tentativa que caiu é ACHADA aqui em vez de duplicada.
-  const os = await omie.consultarOsPorIntegracao(`ORC-${orc.id}`);
+  const os = await omie.consultarOsPorIntegracao(orc.omie_integracao);
   let nCodOS = os?.Cabecalho?.nCodOS || null;
   if (!nCodOS) {
     // Os itens são OS MESMOS da prévia que quem emitiu viu e confirmou.
@@ -1018,7 +1119,7 @@ async function _emitirNfse(orc, conf, nCodCli) {
     nCodOS = novo.nCodOS;
     if (!nCodOS) throw new NotaErro(502, "O Omie não devolveu o código da OS criada.");
   }
-  await pool.query(`UPDATE orcamentos SET omie_os_codigo = $2, nota_valor = $3 WHERE id = $1`, [orc.id, nCodOS, conf.total]);
+  await pool.query(`UPDATE notas SET omie_os_codigo = $2, valor = $3 WHERE id = $1`, [orc.id, nCodOS, conf.total]);
 
   const st0 = await omie.statusOs(nCodOS);
   if (st0.cFaturada !== "S") await omie.faturarOs(nCodOS);
@@ -1026,7 +1127,7 @@ async function _emitirNfse(orc, conf, nCodCli) {
 
 async function _emitirDanfe(orc, conf, nCodCli, linhas) {
   // Mesma retomada da OS: ORC-<id> acha o pedido de uma tentativa que caiu.
-  const ped = await omie.consultarPedidoPorIntegracao(`ORC-${orc.id}`);
+  const ped = await omie.consultarPedidoPorIntegracao(orc.omie_integracao);
   let nCodPed = ped?.cabecalho?.codigo_pedido || null;
   let etapa = ped?.cabecalho?.etapa || null;
   if (!nCodPed) {
@@ -1047,7 +1148,7 @@ async function _emitirDanfe(orc, conf, nCodCli, linhas) {
         .map(l => ({ descricao: l.descricao, codigo_produto: l.omie_produto_codigo }))
     ).catch(e => console.error("[nota] não gravou o vínculo de produto:", e.message));
   }
-  await pool.query(`UPDATE orcamentos SET omie_pedido_codigo = $2, nota_valor = $3 WHERE id = $1`, [orc.id, nCodPed, conf.total]);
+  await pool.query(`UPDATE notas SET omie_pedido_codigo = $2, valor = $3 WHERE id = $1`, [orc.id, nCodPed, conf.total]);
 
   // Etapa 60 = faturado (o pedido de uma tentativa anterior pode já estar).
   if (etapa !== "60") await omie.faturarPedido(nCodPed);
@@ -1056,8 +1157,8 @@ async function _emitirDanfe(orc, conf, nCodCli, linhas) {
 // ── Atualizar (consulta o Omie, não muda nada lá) ───────────────────────────
 // A prefeitura (NFS-e) e a SEFAZ (DANFE) processam depois do faturamento,
 // então o número pode chegar minutos depois. Lê e grava o que tiver.
-async function atualizar(orcId) {
-  const { orc } = await _carregar(orcId);
+async function atualizar(notaId) {
+  const { orc } = await _carregar(notaId);
   let r;
   if (orc.nota_tipo === "nfe") {
     if (!orc.omie_pedido_codigo) return _resumoNota(orc);
@@ -1077,23 +1178,23 @@ async function atualizar(orcId) {
   // "autorizada em 01/12, 12:46" — e o prazo de 24 h para cancelar foi lido
   // errado. Sem a data do Omie, fica a hora da descoberta (comportamento antigo).
   await pool.query(
-    `UPDATE orcamentos
-        SET nota_status = $2::varchar, nota_numero = COALESCE($3, nota_numero), nota_url = COALESCE($4, nota_url),
-            nota_erro = $5, omie_nf_codigo = COALESCE($6, omie_nf_codigo),
-            nota_emitida_em = CASE WHEN $2::varchar = 'emitida' THEN COALESCE($7::timestamptz, nota_emitida_em, now()) ELSE nota_emitida_em END
+    `UPDATE notas
+        SET status = $2::varchar, numero_nf = COALESCE($3, numero_nf), url = COALESCE($4, url),
+            erro = $5, omie_nf_codigo = COALESCE($6, omie_nf_codigo),
+            emitida_em = CASE WHEN $2::varchar = 'emitida' THEN COALESCE($7::timestamptz, emitida_em, now()) ELSE emitida_em END
       WHERE id = $1`,
-    [orcId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null, r.emitidaEm || null]
+    [notaId, r.status, r.numero, r.url, r.status === "erro" ? (r.erro || "").slice(0, 1000) : null, r.nfCodigo || null, r.emitidaEm || null]
   );
-  console.log(`[nota] orcamento=${orcId} tipo=${orc.nota_tipo || "nfse"} status=${r.status} numero=${r.numero || "-"}`);
+  console.log(`[nota] nota=${notaId} tipo=${orc.nota_tipo || "nfse"} status=${r.status} numero=${r.numero || "-"}`);
 
   // O boleto pedido junto com a nota sai quando a nota existe: antes disso o
   // Omie ainda não criou os títulos. Falha aqui não derruba a nota — fica
   // registrada no boleto, e o botão "Gerar boletos" tenta de novo.
   if (r.status === "emitida" && orc.boleto_status === "pendente" && emissaoLigada()) {
-    try { await gerarBoletos(orcId, { automatico: true }); }
-    catch (e) { console.error(`[nota] orcamento=${orcId} boleto automático: ${e.message}`); }
+    try { await gerarBoletos(notaId, { automatico: true }); }
+    catch (e) { console.error(`[nota] nota=${notaId} boleto automático: ${e.message}`); }
   }
-  const { orc: depois } = await _carregar(orcId);
+  const { orc: depois } = await _carregar(notaId);
   return _resumoNota(depois);
 }
 
@@ -1112,18 +1213,18 @@ async function atualizar(orcId) {
 const _brData = (d) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 const _isoDeBr = (s) => { const m = String(s || "").match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 
-async function gerarBoletos(orcId, { automatico = false } = {}) {
-  const { orc } = await _carregar(orcId);
+async function gerarBoletos(notaId, { automatico = false } = {}) {
+  const { orc } = await _carregar(notaId);
   if (orc.nota_status !== "emitida") throw new NotaErro(409, "O boleto sai depois que a nota é emitida. Use Atualizar na nota antes.");
-  if (!orc.omie_os_codigo && !orc.omie_pedido_codigo) throw new NotaErro(409, "A nota deste orçamento não tem OS nem pedido no Omie.");
+  if (!orc.omie_os_codigo && !orc.omie_pedido_codigo) throw new NotaErro(409, "Esta nota não tem OS nem pedido no Omie.");
   if (orc.boleto_status === "gerado") return _resumoNota(orc);
   if (!emissaoLigada()) throw new NotaErro(503, "Geração de boleto desligada neste ambiente (OMIE_EMISSAO). Nada foi enviado.");
 
   const trava = await pool.query(
-    `UPDATE orcamentos SET boleto_atualizado_em = now()
+    `UPDATE notas SET boleto_atualizado_em = now()
       WHERE id = $1 AND (boleto_atualizado_em IS NULL OR boleto_atualizado_em < now() - interval '70 seconds')
       RETURNING id`,
-    [orcId]
+    [notaId]
   );
   if (!trava.rowCount) {
     if (automatico) return _resumoNota(orc);
@@ -1131,7 +1232,7 @@ async function gerarBoletos(orcId, { automatico = false } = {}) {
   }
 
   const marcar = (status, erro) => pool.query(
-    `UPDATE orcamentos SET boleto_status = $2, boleto_erro = $3 WHERE id = $1`, [orcId, status, erro ? String(erro).slice(0, 1000) : null]);
+    `UPDATE notas SET boleto_status = $2, boleto_erro = $3 WHERE id = $1`, [notaId, status, erro ? String(erro).slice(0, 1000) : null]);
 
   // Um dia antes da solicitação: a virada da meia-noite não esconde o título.
   const de = _brData(new Date(new Date(orc.nota_solicitada_em || Date.now()).getTime() - 86400000));
@@ -1151,20 +1252,20 @@ async function gerarBoletos(orcId, { automatico = false } = {}) {
 
   if (!nossos.length) {
     await marcar("pendente", "Os títulos da nota ainda não apareceram no Omie. Tente de novo em alguns minutos.");
-    console.log(`[nota] orcamento=${orcId} boleto: títulos ainda não apareceram`);
-    const { orc: o2 } = await _carregar(orcId);
+    console.log(`[nota] nota=${notaId} boleto: títulos ainda não apareceram`);
+    const { orc: o2 } = await _carregar(notaId);
     return _resumoNota(o2);
   }
 
   const guardar = (t, { gerado, nosso, erro }) => pool.query(
-    `INSERT INTO orcamento_boletos (omie_titulo, orcamento_id, parcela, vencimento, valor, conta_corrente, nosso_numero, gerado, erro, gerado_em)
+    `INSERT INTO nota_boletos (omie_titulo, nota_id, parcela, vencimento, valor, conta_corrente, nosso_numero, gerado, erro, gerado_em)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::boolean, $9, CASE WHEN $8::boolean THEN now() END)
      ON CONFLICT (omie_titulo) DO UPDATE SET
        parcela = EXCLUDED.parcela, vencimento = EXCLUDED.vencimento, valor = EXCLUDED.valor,
-       conta_corrente = EXCLUDED.conta_corrente, nosso_numero = COALESCE(EXCLUDED.nosso_numero, orcamento_boletos.nosso_numero),
-       gerado = orcamento_boletos.gerado OR EXCLUDED.gerado, erro = EXCLUDED.erro,
-       gerado_em = COALESCE(orcamento_boletos.gerado_em, EXCLUDED.gerado_em), atualizado_em = now()`,
-    [t.codigo_lancamento_omie, orcId, t.numero_parcela || null, _isoDeBr(t.data_vencimento), t.valor_documento ?? null,
+       conta_corrente = EXCLUDED.conta_corrente, nosso_numero = COALESCE(EXCLUDED.nosso_numero, nota_boletos.nosso_numero),
+       gerado = nota_boletos.gerado OR EXCLUDED.gerado, erro = EXCLUDED.erro,
+       gerado_em = COALESCE(nota_boletos.gerado_em, EXCLUDED.gerado_em), atualizado_em = now()`,
+    [t.codigo_lancamento_omie, notaId, t.numero_parcela || null, _isoDeBr(t.data_vencimento), t.valor_documento ?? null,
      t.id_conta_corrente || null, nosso || null, !!gerado, erro ? String(erro).slice(0, 500) : null]);
 
   // O que este sistema já gerou vale mesmo que a listagem do Omie ainda não
@@ -1179,26 +1280,26 @@ async function gerarBoletos(orcId, { automatico = false } = {}) {
     try {
       const b = await omie.gerarBoleto(Number(t.codigo_lancamento_omie));
       await guardar(t, { gerado: true, nosso: b.cNumBancario || b.cNumBoleto || null });
-      console.log(`[nota] orcamento=${orcId} boleto gerado titulo=${t.codigo_lancamento_omie} nosso=${b.cNumBancario || "-"}`);
+      console.log(`[nota] nota=${notaId} boleto gerado titulo=${t.codigo_lancamento_omie} nosso=${b.cNumBancario || "-"}`);
     } catch (e) {
       // Sem resposta, o boleto pode ter saído: a próxima volta lê o título e,
       // se ele já tiver boleto, só guarda. Recusa fica com o motivo do Omie.
       const msg = e.status === 504 ? "O Omie não respondeu — o boleto pode ter saído; a próxima tentativa confere antes." : `O Omie recusou: ${e.message}`;
       await guardar(t, { gerado: false, erro: msg });
       falhas.push(`parcela ${t.numero_parcela || t.codigo_lancamento_omie}: ${msg}`);
-      console.error(`[nota] orcamento=${orcId} boleto FALHA titulo=${t.codigo_lancamento_omie}: ${e.message}`);
+      console.error(`[nota] nota=${notaId} boleto FALHA titulo=${t.codigo_lancamento_omie}: ${e.message}`);
     }
   }
   await marcar(falhas.length ? "erro" : "gerado", falhas.length ? falhas.join(" · ") : null);
-  const { orc: depois } = await _carregar(orcId);
+  const { orc: depois } = await _carregar(notaId);
   return _resumoNota(depois);
 }
 
 // O PDF do boleto de uma parcela (ObterBoleto; o link vale 24 h, então não
 // se guarda). Só leitura no Omie.
-async function linkBoleto(orcId, omieTitulo) {
-  const r = await pool.query(`SELECT gerado FROM orcamento_boletos WHERE orcamento_id = $1 AND omie_titulo = $2`, [orcId, omieTitulo]);
-  if (!r.rowCount) throw new NotaErro(404, "Esta parcela não é deste orçamento.");
+async function linkBoleto(notaId, omieTitulo) {
+  const r = await pool.query(`SELECT gerado FROM nota_boletos WHERE nota_id = $1 AND omie_titulo = $2`, [notaId, omieTitulo]);
+  if (!r.rowCount) throw new NotaErro(404, "Esta parcela não é desta nota.");
   const b = await omie.obterBoleto(Number(omieTitulo));
   if (!b || !b.cLinkBoleto) throw new NotaErro(404, "O Omie não devolveu o link do boleto desta parcela.");
   return { link: b.cLinkBoleto };
@@ -1214,8 +1315,8 @@ async function linkBoleto(orcId, omieTitulo) {
 // `nota_url` da NF-e passa a guardar o `cLinkPortal` (a página pública da
 // nota, que o próprio Omie manda ao cliente) — é o que vai no e-mail de
 // cobrança. A NFS-e não muda: o `cUrlNfse` é o link da prefeitura.
-async function linkPdf(orcId) {
-  const { orc } = await _carregar(orcId);
+async function linkPdf(notaId) {
+  const { orc } = await _carregar(notaId);
   if (orc.nota_tipo !== "nfe") {
     if (!orc.nota_url) throw new NotaErro(404, "Esta nota ainda não tem link.");
     return { link: orc.nota_url };
@@ -1225,8 +1326,8 @@ async function linkPdf(orcId) {
   const link = docs.cPdf || docs.cLinkPortal || null;
   if (!link) throw new NotaErro(404, "O Omie não devolveu o PDF desta nota.");
   if (docs.cLinkPortal && docs.cLinkPortal !== orc.nota_url) {
-    await pool.query(`UPDATE orcamentos SET nota_url = $2 WHERE id = $1`, [orc.id, docs.cLinkPortal])
-      .catch(e => console.error(`[nota] orcamento=${orc.id} não regravou o link do portal: ${e.message}`));
+    await pool.query(`UPDATE notas SET url = $2 WHERE id = $1`, [orc.id, docs.cLinkPortal])
+      .catch(e => console.error(`[nota] nota=${orc.id} não regravou o link do portal: ${e.message}`));
   }
   return { link };
 }
@@ -1275,7 +1376,7 @@ async function _lerDanfe(orc) {
     } catch (e) {
       // Sem os documentos ainda: a nota existe mas a SEFAZ não devolveu. Fica
       // processando e o Atualizar tenta de novo.
-      console.error(`[nota] orcamento=${orc.id} ObterNfe: ${e.message}`);
+      console.error(`[nota] nota=${orc.id} ObterNfe: ${e.message}`);
     }
   }
   return { status, numero, url, nfCodigo, emitidaEm: _quandoOmie(ide.dEmi, ide.hEmi) };
@@ -1283,6 +1384,9 @@ async function _lerDanfe(orc) {
 
 module.exports = {
   _infoPadrao, // para o teste da nota sem orçamento
+  notaDoOrcamento,
+  criarSemOrcamento,
+  apagarSemOrcamento,
   salvarRascunho,
   descartarRascunho,
   conferirImpostos,

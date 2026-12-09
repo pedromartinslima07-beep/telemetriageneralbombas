@@ -86,9 +86,9 @@ const ok = (n, c, extra) => { r.push([n, Boolean(c)]); if (!c && extra !== undef
   const mudou = nota.montarPagamento({ forma_pagamento: "Via boleto bancário" }, 100000, { parcelas: 4 }, "2026-11-18");
   ok("quantidade do modal vale sobre o texto", mudou.parcelas === 4 && mudou.do_orcamento === 1);
 
-  const os = nota.montarOs({ orc: { id: 9 }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: { parcelas: 2, lista: [{ numero: 1, vencimento: "2026-11-23", valor: 500, percentual: 50 }, { numero: 2, vencimento: "2026-12-18", valor: 500, percentual: 50 }] } });
+  const os = nota.montarOs({ orc: { id: 9, omie_integracao: "ORC-9" }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: { parcelas: 2, lista: [{ numero: 1, vencimento: "2026-11-23", valor: 500, percentual: 50 }, { numero: 2, vencimento: "2026-12-18", valor: 500, percentual: 50 }] } });
   ok("OS parcelada vai com 999 e a lista", os.Cabecalho.cCodParc === "999" && os.Cabecalho.nQtdeParc === 2 && os.Parcelas[1].dDtVenc === "18/12/2026" && os.Parcelas[0].tipo_documento === "BOL");
-  const osSem = nota.montarOs({ orc: { id: 9 }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: { parcelas: 1, lista: [] } });
+  const osSem = nota.montarOs({ orc: { id: 9, omie_integracao: "ORC-9" }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: { parcelas: 1, lista: [] } });
   ok("OS sem lista de vencimentos continua 000", osSem.Cabecalho.cCodParc === "000" && !osSem.Parcelas);
 
   // Boleto junto com a nota (migration 101): à vista também tem vencimento,
@@ -102,10 +102,10 @@ const ok = (n, c, extra) => { r.push([n, Boolean(c)]); if (!c && extra !== undef
   ok("à vista vencendo antes de hoje bloqueia", /antes de hoje/.test(ontem.erro || ""), ontem.erro);
   const estranho = nota.montarPagamento({}, 100000, { parcelas: 1, banco: "itau" }, "2026-11-18");
   ok("banco desconhecido vira o padrão", estranho.banco === "bradesco");
-  const osAv = nota.montarOs({ orc: { id: 9 }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: sic });
+  const osAv = nota.montarOs({ orc: { id: 9, omie_integracao: "ORC-9" }, itens: [{ descricao: "x", quantidade: 1, unitCent: 100000 }], nCodCli: 1, pagamento: sic });
   ok("OS à vista com data: 999, uma parcela, conta do Sicredi", osAv.Cabecalho.cCodParc === "999" && osAv.Parcelas.length === 1
     && osAv.Parcelas[0].dDtVenc === "30/11/2026" && osAv.InformacoesAdicionais.nCodCC === 5960922842, osAv);
-  const pedAv = nota.montarPedido({ orc: { id: 9 }, itens: [{ linha_id: 1, codigo_produto: 5, quantidade: 1, valor_unitario: 1000 }], nCodCli: 1, pagamento: sic });
+  const pedAv = nota.montarPedido({ orc: { id: 9, omie_integracao: "ORC-9" }, itens: [{ linha_id: 1, codigo_produto: 5, quantidade: 1, valor_unitario: 1000 }], nCodCli: 1, pagamento: sic });
   ok("pedido à vista com data: 999 e conta do Sicredi", pedAv.cabecalho.codigo_parcela === "999" && pedAv.lista_parcelas.parcela.length === 1
     && pedAv.informacoes_adicionais.codigo_conta_corrente === 5960922842, pedAv);
 }
@@ -169,7 +169,7 @@ Object.assign(omie, {
   },
   faturarPedido: async (n) => { chamadas.push(["faturarPedido", n]); pedidoExistente.cabecalho.etapa = "60"; nfGerada = true; return { cCodStatus: "0" }; },
   nfPorPedido: async (n) => { chamadas.push(["nfPorPedido", n]); return nfGerada ? { ide: { nNF: "00000801", dCan: "", cDeneg: "N", dEmi: "30/11/2026", hEmi: "16:25:40" }, compl: { nIdNF: 88801 } } : null; },
-  documentosNfe: async (n) => { chamadas.push(["documentosNfe", n]); return { cCodStatus: "0", cPdf: "https://click.omie.com/pdfnfe-teste" }; },
+  documentosNfe: async (n) => { chamadas.push(["documentosNfe", n]); return { cCodStatus: "0", cPdf: "https://click.omie.com/pdfnfe-teste", cLinkPortal: "https://portal.omie.com/nfe-teste" }; },
   consultarOsPorIntegracao: async () => { throw new Error("DANFE não devia consultar OS"); },
   incluirOs: async () => { throw new Error("DANFE não devia criar OS"); },
   // Boleto (migration 101): os títulos que o faturamento criou, e o GerarBoleto.
@@ -202,6 +202,8 @@ const titulo = (cod, parcela, extra = {}) => ({
     [condoId]
   );
   const orcId = o.rows[0].id;
+  // A nota mora em notas (migration 120), ligada ao orçamento.
+  const notaId = (await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao) VALUES ($1, 'ORC-' || $1::int) RETURNING id`, [orcId])).rows[0].id;
   const L = async (d, q, v) => (await pool.query(
     `INSERT INTO orcamento_linhas (orcamento_id, descricao, quantidade, valor_unitario) VALUES ($1,$2,$3,$4) RETURNING id`, [orcId, d, q, v])).rows[0].id;
   const lA = await L("Peça de teste DANFE A", 26, 240);
@@ -221,16 +223,16 @@ const titulo = (cod, parcela, extra = {}) => ({
   try {
     const nat = { [lA]: "peca", [lB]: "peca", [lS]: "servico" };
 
-    const [s1, pv] = await post(`/orcamentos/avulsos/${orcId}/nota/previa`, { naturezas: nat, produtos: {} });
+    const [s1, pv] = await post(`/notas/${notaId}/previa`, { naturezas: nat, produtos: {} });
     ok("prévia pela rota responde 200", s1 === 200, pv);
     ok("prévia: DANFE pedindo o produto", pv.tipo === "nfe" && /produto do Omie/.test(pv.bloqueio || ""), pv.bloqueio);
     ok("prévia traz sugestões para as peças", pv.linhas.filter(l => l.sugestoes).length === 2);
 
-    const [s2, pv2] = await post(`/orcamentos/avulsos/${orcId}/nota/previa`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
+    const [s2, pv2] = await post(`/notas/${notaId}/previa`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
     ok("com produtos escolhidos, prévia sem bloqueio", s2 === 200 && pv2.bloqueio === null, pv2.bloqueio);
 
     // Prévia com 3 parcelas pela rota.
-    const [s2b, pv4] = await post(`/orcamentos/avulsos/${orcId}/nota/previa`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 }, pagamento: { parcelas: 3 } });
+    const [s2b, pv4] = await post(`/notas/${notaId}/previa`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 }, pagamento: { parcelas: 3 } });
     ok("prévia com 3 parcelas e calendário padrão", s2b === 200 && pv4.pagamento?.parcelas === 3 && pv4.pagamento.lista.length === 3 && pv4.pagamento.lista.every(x => x.vencimento), pv4.pagamento);
 
     // Os 3 títulos que o faturamento do pedido 55501 cria no Omie; um já veio
@@ -241,10 +243,11 @@ const titulo = (cod, parcela, extra = {}) => ({
       titulo(900003, "003/003", { nCodPedido: 55501 }),
       titulo(900099, "001/001", { nCodPedido: 12345 }),
     ];
-    const [s3, em] = await post(`/orcamentos/avulsos/${orcId}/nota/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 }, pagamento: { parcelas: 3 } });
+    const [s3, em] = await post(`/notas/${notaId}/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 }, pagamento: { parcelas: 3 } });
     ok("emitir responde 200", s3 === 200, em);
     ok("nota emitida com o número da NF-e", em.nota_status === "emitida" && em.nota_numero === "801" && em.nota_tipo === "nfe", em);
-    ok("link da DANFE gravado", em.nota_url === "https://click.omie.com/pdfnfe-teste");
+    // Desde 03/12 a NF-e guarda o cLinkPortal (o cPdf vence em 24 h; ver linkPdf).
+    ok("link da DANFE gravado (o do portal)", em.nota_url === "https://portal.omie.com/nfe-teste", em.nota_url);
     // A hora é a da emissão no Omie (ide.dEmi/hEmi, horário de Brasília), não a da consulta.
     ok("DANFE: autorizada na hora do Omie (30/11 16:25:40 -03)", new Date(em.nota_emitida_em).toISOString() === "2026-11-30T19:25:40.000Z", em.nota_emitida_em);
 
@@ -254,7 +257,7 @@ const titulo = (cod, parcela, extra = {}) => ({
     ok("boleto: status gerado, 3 parcelas, Bradesco com remessa", em.boleto_status === "gerado" && em.boletos.length === 3 && em.banco === "Bradesco" && em.remessa === true, em);
     ok("boleto: o nosso número já existente foi guardado", em.boletos.find(b => b.omie_titulo === "900002")?.nosso_numero === "09/00000000872-1", em.boletos);
     ok("boleto: a conta da nota gravada", Number(em.nota_conta_corrente) === 6109178168);
-    const [s3b, de2] = await post(`/orcamentos/avulsos/${orcId}/nota/boletos`, {});
+    const [s3b, de2] = await post(`/notas/${notaId}/boletos`, {});
     ok("boleto: pedir de novo com tudo gerado não chama o Omie", s3b === 200 && chamadas.filter(c => c[0] === "gerarBoleto").length === 2, de2);
 
     const inc = chamadas.find(c => c[0] === "incluirPedido")?.[1];
@@ -276,26 +279,26 @@ const titulo = (cod, parcela, extra = {}) => ({
     const vin = await pool.query(`SELECT codigo_produto FROM omie_produto_vinculos WHERE descricao_norm = $1`, [require("../../src/services/omie-produtos.service").normalizar(descA)]);
     ok("a escolha foi lembrada", Number(vin.rows[0]?.codigo_produto) === p1);
 
-    const [s4, pv3] = await post(`/orcamentos/avulsos/${orcId}/nota/previa`, {});
-    ok("depois de emitida, a prévia bloqueia", s4 === 200 && /já tem nota emitida/.test(pv3.bloqueio || ""), pv3.bloqueio);
+    const [s4, pv3] = await post(`/notas/${notaId}/previa`, {});
+    ok("depois de emitida, a prévia bloqueia", s4 === 200 && /já foi emitida/.test(pv3.bloqueio || ""), pv3.bloqueio);
 
     // Retomada: o pedido existe e já foi faturado — não pode criar outro.
-    await pool.query(`UPDATE orcamentos SET nota_status = 'erro', nota_numero = NULL WHERE id = $1`, [orcId]);
+    await pool.query(`UPDATE notas SET status = 'erro', numero_nf = NULL WHERE id = $1`, [notaId]);
     const antesInc = chamadas.filter(c => c[0] === "incluirPedido").length;
     const antesFat = chamadas.filter(c => c[0] === "faturarPedido").length;
-    const [s5, em2] = await post(`/orcamentos/avulsos/${orcId}/nota/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
+    const [s5, em2] = await post(`/notas/${notaId}/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
     ok("retomada responde 200", s5 === 200, em2);
     ok("retomada NÃO cria outro pedido", chamadas.filter(c => c[0] === "incluirPedido").length === antesInc);
     ok("retomada NÃO fatura de novo pedido já faturado", chamadas.filter(c => c[0] === "faturarPedido").length === antesFat);
 
-    const [s6, at] = await post(`/orcamentos/avulsos/${orcId}/nota/atualizar`, {});
+    const [s6, at] = await post(`/notas/${notaId}/atualizar`, {});
     ok("atualizar responde 200 e mantém emitida", s6 === 200 && at.nota_status === "emitida", at);
 
     // NFS-e continua pelo caminho de sempre (o emitir foi dividido em dois).
     // Mesmo orçamento, tudo marcado como serviço, sem pedido anterior.
-    await pool.query(`UPDATE orcamentos SET nota_status = NULL, nota_numero = NULL, nota_url = NULL, nota_tipo = NULL, omie_pedido_codigo = NULL,
-                        boleto_status = NULL, boleto_atualizado_em = NULL WHERE id = $1`, [orcId]);
-    await pool.query(`DELETE FROM orcamento_boletos WHERE orcamento_id = $1`, [orcId]);
+    await pool.query(`UPDATE notas SET status = NULL, numero_nf = NULL, url = NULL, tipo = NULL, omie_pedido_codigo = NULL,
+                        boleto_status = NULL, boleto_atualizado_em = NULL WHERE id = $1`, [notaId]);
+    await pool.query(`DELETE FROM nota_boletos WHERE nota_id = $1`, [notaId]);
     // NFS-e no Sicredi: a parcela 2 é recusada pelo Omie.
     titulosOmie = [titulo(910001, "001/002", { nCodOS: 4401, id_conta_corrente: 5960922842 }), titulo(910002, "002/002", { nCodOS: 4401, id_conta_corrente: 5960922842 })];
     recusarBoleto.add(910002);
@@ -309,7 +312,7 @@ const titulo = (cod, parcela, extra = {}) => ({
       faturarOs: async () => ({}),
     });
     const tudoServico = { [lA]: "servico", [lB]: "servico", [lS]: "servico" };
-    const [s8, ns] = await post(`/orcamentos/avulsos/${orcId}/nota/emitir`, { naturezas: tudoServico, produtos: {}, pagamento: { parcelas: 2, banco: "sicredi" } });
+    const [s8, ns] = await post(`/notas/${notaId}/emitir`, { naturezas: tudoServico, produtos: {}, pagamento: { parcelas: 2, banco: "sicredi" } });
     ok("NFS-e: emitir responde 200 e emite", s8 === 200 && ns.nota_tipo === "nfse" && ns.nota_status === "emitida" && ns.nota_numero === "1234", ns);
     ok("NFS-e: autorizada na hora do Omie (dDtFat/cHrFat)", new Date(ns.nota_emitida_em).toISOString() === "2026-11-24T18:51:19.000Z", ns.nota_emitida_em);
     ok("NFS-e: OS com as 3 linhas como serviço", osIncluida?.ServicosPrestados?.length >= 3, osIncluida?.ServicosPrestados);
@@ -319,17 +322,17 @@ const titulo = (cod, parcela, extra = {}) => ({
     ok("NFS-e: recusa do Omie numa parcela vira erro, a outra fica gerada", ns.boleto_status === "erro" && /recusou/.test(ns.boleto_erro || "")
       && ns.boletos.filter(b => b.gerado).length === 1 && ns.banco === "Sicredi" && ns.remessa === false, ns);
     // Tentar de novo logo em seguida esbarra na trava de 1 minuto.
-    const [s8b, tr] = await post(`/orcamentos/avulsos/${orcId}/nota/boletos`, {});
+    const [s8b, tr] = await post(`/notas/${notaId}/boletos`, {});
     ok("boleto: tentar de novo em menos de 1 min é 409", s8b === 409 && /menos de um minuto/.test(tr.error || ""), tr);
     recusarBoleto.clear();
-    await pool.query(`UPDATE orcamentos SET boleto_atualizado_em = now() - interval '2 minutes' WHERE id = $1`, [orcId]);
+    await pool.query(`UPDATE notas SET boleto_atualizado_em = now() - interval '2 minutes' WHERE id = $1`, [notaId]);
     const antesGer = chamadas.filter(c => c[0] === "gerarBoleto").length;
-    const [s8c, tr2] = await post(`/orcamentos/avulsos/${orcId}/nota/boletos`, {});
+    const [s8c, tr2] = await post(`/notas/${notaId}/boletos`, {});
     ok("boleto: tentar de novo gera só a parcela que faltou", s8c === 200 && tr2.boleto_status === "gerado"
       && chamadas.filter(c => c[0] === "gerarBoleto").length === antesGer + 1, tr2);
     process.env.OMIE_EMISSAO = "";
-    await pool.query(`UPDATE orcamentos SET boleto_status = 'erro', boleto_atualizado_em = NULL WHERE id = $1`, [orcId]);
-    const [s8d, ks2] = await post(`/orcamentos/avulsos/${orcId}/nota/boletos`, {});
+    await pool.query(`UPDATE notas SET boleto_status = 'erro', boleto_atualizado_em = NULL WHERE id = $1`, [notaId]);
+    const [s8d, ks2] = await post(`/notas/${notaId}/boletos`, {});
     ok("boleto: sem OMIE_EMISSAO é 503", s8d === 503, ks2);
     process.env.OMIE_EMISSAO = "1";
 
@@ -345,14 +348,15 @@ const titulo = (cod, parcela, extra = {}) => ({
     ok("bomba de recalque: a primeira sugestão é bomba, não peça de bomba", /^BOMBA/.test(sug["01 BOMBA DE RECALQUE"][0].descricao), sug["01 BOMBA DE RECALQUE"].map(x => x.descricao));
 
     // Kill-switch continua valendo na DANFE.
-    await pool.query(`UPDATE orcamentos SET nota_status = NULL, nota_tipo = NULL, omie_os_codigo = NULL, omie_pedido_codigo = NULL WHERE id = $1`, [orcId]);
+    await pool.query(`UPDATE notas SET status = NULL, tipo = NULL, omie_os_codigo = NULL, omie_pedido_codigo = NULL WHERE id = $1`, [notaId]);
     process.env.OMIE_EMISSAO = "";
-    const [s7, ks] = await post(`/orcamentos/avulsos/${orcId}/nota/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
+    const [s7, ks] = await post(`/notas/${notaId}/emitir`, { naturezas: nat, produtos: { [lA]: p1, [lB]: p2 } });
     ok("sem OMIE_EMISSAO, emitir é 503", s7 === 503, ks);
   } finally {
     srv.close();
     await pool.query(`DELETE FROM omie_produto_vinculos WHERE descricao_norm LIKE 'peca de teste danfe%'`);
     await pool.query(`DELETE FROM orcamento_linhas WHERE orcamento_id = $1`, [orcId]);
+    await pool.query(`DELETE FROM notas WHERE id = $1`, [notaId]);
     await pool.query(`DELETE FROM orcamentos WHERE id = $1`, [orcId]);
     await pool.query(`UPDATE condominios SET cnpj = $2, uf = $3, omie_cliente_codigo = $4 WHERE id = $1`,
       [condoId, antes.rows[0].cnpj, antes.rows[0].uf, antes.rows[0].omie_cliente_codigo]);

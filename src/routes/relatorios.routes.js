@@ -236,7 +236,7 @@ router.get("/painel-vivo", authRequired, gestaoOnly, async (req, res) => {
 //                    chamado anterior (o serviço que não segurou).
 //   em campo       → chegada_em até finalizada_em da O.S. (até 24 h)
 //   faturado       → nota de contrato (cópia do Omie, emitida_em) + nota do
-//                    orçamento emitida pelo sistema (nota_emitida_em)
+//                    orçamento emitida pelo sistema (notas.emitida_em)
 //   dinheiro       → só para o admin, como o faturamento no Financeiro
 // (Sem crase nos comentarios do SQL: template literal. Ver CLAUDE.md.)
 const TZ = "America/Sao_Paulo";
@@ -331,10 +331,10 @@ async function _kpis(a, b, comDinheiro) {
                 WHERE status IS DISTINCT FROM 'C' AND emitida_em >= $1::date AND emitida_em < $2::date) AS contratos,
               (SELECT COUNT(*) FROM omie_contrato_notas
                 WHERE status IS DISTINCT FROM 'C' AND emitida_em >= $1::date AND emitida_em < $2::date)::int AS contratos_n,
-              (SELECT COALESCE(SUM(nota_valor), 0) FROM orcamentos o
-                WHERE o.nota_status = 'emitida' AND ${_entre("o.nota_emitida_em", 1, 2)}) AS os,
-              (SELECT COUNT(*) FROM orcamentos o
-                WHERE o.nota_status = 'emitida' AND ${_entre("o.nota_emitida_em", 1, 2)})::int AS os_n,
+              (SELECT COALESCE(SUM(n.valor), 0) FROM notas n
+                WHERE n.status = 'emitida' AND ${_entre("n.emitida_em", 1, 2)}) AS os,
+              (SELECT COUNT(*) FROM notas n
+                WHERE n.status = 'emitida' AND ${_entre("n.emitida_em", 1, 2)})::int AS os_n,
               (SELECT COALESCE(SUM(${_valorOrc}), 0) FROM orcamentos o WHERE ${_entre("o.aprovado_em", 1, 2)}) AS orc_aprovado_valor`,
       [a, b]
     );
@@ -370,8 +370,8 @@ router.get("/dashboard", authRequired, gestaoOnly, async (req, res) => {
                 (SELECT COUNT(*) FROM cor WHERE criado_em >= (m.ini::timestamp AT TIME ZONE '${TZ}') AND criado_em < (m.fim::timestamp AT TIME ZONE '${TZ}') AND ${_decidido} AND NOT (${_foraPrazo}))::int AS ok
                 ${comDinheiro ? `,
                 (SELECT COALESCE(SUM(valor), 0) FROM omie_contrato_notas WHERE status IS DISTINCT FROM 'C' AND emitida_em >= m.ini AND emitida_em < m.fim) AS fat_c,
-                (SELECT COALESCE(SUM(nota_valor), 0) FROM orcamentos o WHERE o.nota_status = 'emitida'
-                   AND o.nota_emitida_em >= (m.ini::timestamp AT TIME ZONE '${TZ}') AND o.nota_emitida_em < (m.fim::timestamp AT TIME ZONE '${TZ}')) AS fat_o` : ""}
+                (SELECT COALESCE(SUM(n.valor), 0) FROM notas n WHERE n.status = 'emitida'
+                   AND n.emitida_em >= (m.ini::timestamp AT TIME ZONE '${TZ}') AND n.emitida_em < (m.fim::timestamp AT TIME ZONE '${TZ}')) AS fat_o` : ""}
            FROM m ORDER BY m.ini`,
         [serieIni, serieFim]
       ),
@@ -460,9 +460,9 @@ router.get("/dashboard", authRequired, gestaoOnly, async (req, res) => {
       comDinheiro
         ? pool.query(
             `SELECT (SELECT COUNT(*) FROM omie_contratos WHERE situacao = '10')::int AS contratos_ativos,
-                    (SELECT COUNT(*) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL AND o.origem IS DISTINCT FROM 'nota')::int AS sem_nota,
-                    (SELECT COALESCE(SUM(${_valorOrc}), 0) FROM orcamentos o WHERE o.status = 'aprovado' AND o.nota_status IS NULL AND o.cobrado_fora_em IS NULL AND o.origem IS DISTINCT FROM 'nota') AS sem_nota_valor,
-                    (SELECT COUNT(*) FROM orcamentos o WHERE o.nota_status = 'erro')::int AS nota_erro`
+                    (SELECT COUNT(*) FROM orcamentos o WHERE o.status = 'aprovado' AND o.cobrado_fora_em IS NULL AND NOT EXISTS (SELECT 1 FROM notas n WHERE n.orcamento_id = o.id AND n.status IS NOT NULL))::int AS sem_nota,
+                    (SELECT COALESCE(SUM(${_valorOrc}), 0) FROM orcamentos o WHERE o.status = 'aprovado' AND o.cobrado_fora_em IS NULL AND NOT EXISTS (SELECT 1 FROM notas n WHERE n.orcamento_id = o.id AND n.status IS NOT NULL)) AS sem_nota_valor,
+                    (SELECT COUNT(*) FROM notas n WHERE n.status = 'erro')::int AS nota_erro`
           )
         : null,
     ]);

@@ -260,12 +260,14 @@ function _icFila() {
   }
 
   const av = Array.isArray(_avData) ? _avData : [];
-  for (const o of av.filter(o => o.nota_status === "erro")) {
+  // A nota tem tabela própria (migration 120): _nfData, com orçamento ou sem.
+  const nfs = typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : [];
+  for (const o of nfs.filter(o => o.nota_status === "erro")) {
     itens.push({ tipo: "faturamento", q: _icGrupo("agora", o.nota_solicitada_em), cor: "ri", ic: "file-warning", ord: 3,
       condo: o.condominio_id, condoNome: _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome),
-      t: `Nota de ${o.numero || "orçamento"} voltou com erro`,
+      t: `Nota de ${o.orcamento_numero || o.numero || "orçamento"} voltou com erro`,
       m: `${o.nota_tipo === "nfe" ? "DANFE" : "NFS-e"}${o.nota_erro ? " · " + o.nota_erro : ""}`,
-      quando: o.nota_solicitada_em, acao: "Corrigir", attr: `data-ic-orc="${o.id}"` });
+      quando: o.nota_solicitada_em, acao: "Corrigir", attr: `data-nf-nota="${o.id}"` });
   }
   for (const o of av.filter(_avPendente)) {
     const recusou = o.status === "rejeitado";
@@ -569,14 +571,14 @@ function _icAtividadeHtml() {
     </section>`;
 }
 
-// ===== NOTAS FISCAIS (a carteira inteira; a nota mora no orçamento) =====
+// ===== NOTAS FISCAIS (a carteira inteira; a nota tem tabela própria, migration 120) =====
 
 let _nfAba = "todas";
 let _nfBusca = "";
 
 function _nfLinhas() {
   const av = Array.isArray(_avData) ? _avData : [];
-  const comNota = av.filter(o => o.nota_status);
+  const comNota = (typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : []).filter(n => n.nota_status);
   const semNota = av.filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status));
   return { comNota, semNota };
 }
@@ -596,7 +598,7 @@ function renderNotas() {
   let lista = _nfAba === "sem" ? semNota : _nfAba === "todas" ? comNota : comNota.filter(o => o.nota_status === _nfAba);
   const q = _nfBusca.trim().toLowerCase();
   if (q) {
-    lista = lista.filter(o => [o.nota_numero, o.numero, _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome)]
+    lista = lista.filter(o => [o.nota_numero, o.numero, o.orcamento_numero, _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome)]
       .some(v => String(v || "").toLowerCase().includes(q)));
   }
   const quandoDe = (o) => o.nota_emitida_em || o.nota_solicitada_em || o.respondido_em || o.criado_em;
@@ -638,11 +640,12 @@ function renderNotas() {
     const sub = o.nota_status === "erro" && o.nota_erro
       ? `<span class="os-sub os-sub-atencao">${_cfEsc(o.nota_erro)}</span>`
       : !o.nota_status && o.respondido_em ? `<span class="os-sub">aprovado em ${_cfData(o.respondido_em)}</span>` : "";
-    return `<tr class="pro-row" data-nf-orc="${o.id}" tabindex="0">
+    // Linha com nota abre a nota (id dela); "sem nota" é orçamento.
+    return `<tr class="pro-row" ${o.nota_status ? `data-nf-nota="${o.id}"` : `data-nf-orc="${o.id}"`} tabindex="0">
       <td class="pro-id"><span class="mono">${_cfEsc(o.nota_numero || "—")}</span>
         <span class="os-sub">${o.nota_status ? [tipo, quando ? _cfData(quando) : ""].filter(Boolean).join(" · ") : ""}</span></td>
       <td class="pro-cli"><span class="pro-cli-nome">${predio}</span>
-        <span class="os-sub">${_cfEsc(o.numero || "")}</span></td>
+        <span class="os-sub">${_cfEsc(o.nota_status ? (o.orcamento_numero || o.numero || "") : (o.numero || ""))}</span></td>
       <td class="pro-sit"><span class="os-sit-linha">${_cfSelo(t, tom)}</span>${sub}</td>
       <td class="pro-val">${_cfMoeda(o.nota_valor || o.valor_total)}</td>
     </tr>`;
@@ -675,7 +678,7 @@ function renderNotas() {
 
 document.addEventListener("DOMContentLoaded", () => {
   const agir = (e) => {
-    const alvo = e.target.closest("[data-nf-orc],[data-ic-chamado],[data-ic-orc],[data-ic-os],[data-ic-contrato],[data-ic-condo],[data-ic-secao],[data-nf-aba],[data-ic-f],[data-ic-mais],[data-ic-novo],[data-ic-novo-tipo],[data-ic-tentar]");
+    const alvo = e.target.closest("[data-nf-orc],[data-nf-nota],[data-ic-chamado],[data-ic-orc],[data-ic-os],[data-ic-contrato],[data-ic-condo],[data-ic-secao],[data-nf-aba],[data-ic-f],[data-ic-mais],[data-ic-novo],[data-ic-novo-tipo],[data-ic-tentar]");
     if (!alvo) return;
     const ds = alvo.dataset;
     if (ds.icF)        { _icFiltro = ds.icF; _icMostrarTudo = false; renderInicio(); return; }
@@ -698,6 +701,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (ds.icSecao)    { showSection(ds.icSecao); return; }
     if (ds.icChamado)  { if (typeof gbAtEscolher === "function") gbAtEscolher(Number(ds.icChamado)); else _cfAbrirChamado(Number(ds.icChamado)); return; }
     if (ds.nfOrc)      { _nfAbrirPagina(Number(ds.nfOrc)); return; }
+    if (ds.nfNota)     { _nfAbrirNota(Number(ds.nfNota)); return; }
     if (ds.icOrc)      { _cfAbrirOrcamento(Number(ds.icOrc)); return; }
     if (ds.icOs)       { abrirOSDetalhe(Number(ds.icOs)); return; }
     if (ds.icContrato) { _ctrAbrirModal({ condoId: Number(ds.icContratoCondo), contratoId: Number(ds.icContrato) }); return; }

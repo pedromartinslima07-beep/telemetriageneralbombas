@@ -68,7 +68,10 @@
   const ePrincipal = a => principal(a) === a;
   const ETAPA_IC = { antes: "bell", dia: "calendar-clock", atraso1: "alarm-clock", atraso2: "siren" };
   const prazo = a => (a.etapa === "antes" ? `vence em ${dataBr(a.vencimento)}` : a.etapa === "dia" ? "vence hoje" : `venceu em ${dataBr(a.vencimento)}`);
-  const origem = a => (a.origem === "contrato" ? `Contrato ${a.contrato_numero || ""}`.trim() : `Orçamento ${a.orcamento_numero || (a.orcamento_id ? "#" + a.orcamento_id : "")}`.trim());
+  // Origem "nota" = nota sem orçamento (migration 120): o NT-… dela.
+  const origem = a => (a.origem === "contrato" ? `Contrato ${a.contrato_numero || ""}`.trim()
+    : a.origem === "nota" ? `Nota ${a.nota_codigo || (a.nota_id ? "#" + a.nota_id : "")}`.trim()
+    : `Orçamento ${a.orcamento_numero || (a.orcamento_id ? "#" + a.orcamento_id : "")}`.trim());
 
   async function json(r, n) { return typeof lerRespostaJson === "function" ? lerRespostaJson(r, n) : r.json(); }
 
@@ -232,7 +235,8 @@
         ["Nota fiscal", esc(a.numero_nf || "—")],
         ["Vencimento", dataBr(a.vencimento)],
         ["Valor", `<span class="ls-mono">${moeda(a.valor)}</span>`],
-        ["Origem", a.origem === "orcamento" && a.orcamento_id ? `<a class="ls-lk is-forte" href="#/orcamentos/${a.orcamento_id}">${esc(origem(a))}</a>` : esc(origem(a))],
+        ["Origem", a.origem === "orcamento" && a.orcamento_id ? `<a class="ls-lk is-forte" href="#/orcamentos/${a.orcamento_id}">${esc(origem(a))}</a>`
+          : a.origem === "nota" && a.nota_id ? `<a class="ls-lk is-forte" href="#/financeiro/notas/${a.nota_id}">${esc(origem(a))}</a>` : esc(origem(a))],
         ["Boleto", a.boleto ? "vai em anexo (PDF do Omie)" : `<span class="ls-mudo">sem boleto</span>`, true],
       ]))}
       ${a.status === "enviado" ? sec("Envio", fatos([["Enviado", `${quando(a.enviado_em)}${a.enviado_por ? " · " + esc(a.enviado_por) : ""}`, true]])) : ""}

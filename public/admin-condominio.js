@@ -58,15 +58,15 @@ function _rotaLer() {
   if (partes[0] === "os" && partes[1]) {
     return { secao: "os-detalhe", osId: Number(partes[1]) };
   }
-  // #/financeiro/notas/58 e /58/nota → a nota sem orçamento (30/11/2026,
-  // migration 113): as mesmas páginas, com o Financeiro aceso.
+  // #/financeiro/notas/58 → a nota sem orçamento pelo id DA NOTA (migration
+  // 120), com o Financeiro aceso. O "/nota" no fim é de antes (dava no mesmo).
   // #/financeiro/notas/nova → a nota sem orçamento em branco (02/12/2026,
   // admin-nota-nova.js): só no navegador até salvar.
   if (partes[0] === "financeiro" && partes[1] === "notas" && partes[2] === "nova") {
     return { secao: "nota-detalhe", nova: true };
   }
   if (partes[0] === "financeiro" && partes[1] === "notas" && /^\d+$/.test(partes[2] || "")) {
-    return partes[3] === "nota" ? { secao: "nota-detalhe", orcId: Number(partes[2]) } : { secao: "orcamento-detalhe", orcId: Number(partes[2]) };
+    return { secao: "nota-detalhe", notaId: Number(partes[2]) };
   }
   // #/orcamentos/58/nota → página da nota fiscal (23/11/2026).
   if (partes[0] === "orcamentos" && partes[1] && partes[2] === "nota") {
@@ -109,6 +109,11 @@ function _rotaAplicar() {
     if (r.nova) {
       if (typeof _nfnAtiva === "function" && _nfnAtiva()) return; // já aberta (não perde o que foi digitado)
       if (typeof _nfnAbrir === "function") _nfnAbrir({ daRota: true });
+      return;
+    }
+    if (r.notaId) {
+      if (!Number.isInteger(r.notaId) || r.notaId <= 0) return;
+      if (typeof _nfAbrirNota === "function") _nfAbrirNota(r.notaId, { daRota: true, orcId: null });
       return;
     }
     if (!Number.isInteger(r.orcId) || r.orcId <= 0) return;
@@ -423,7 +428,8 @@ function _cfDados() {
     .sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em));
   const orcamentos = (Array.isArray(_avData) ? _avData : []).filter(mesmo)
     .sort((a, b) => new Date(b.criado_em) - new Date(a.criado_em));
-  const notas = orcamentos.filter(o => o.nota_status);
+  // A nota tem tabela própria (migration 120): a do orçamento e a sem orçamento.
+  const notas = (typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : []).filter(n => mesmo(n) && n.nota_status);
   const conversas = (Array.isArray(_conversasData) ? _conversasData : []).filter(mesmo);
   const reps = (Array.isArray(_usuariosData) ? _usuariosData : []).filter(mesmo);
   const ex = _cfExtra && _cfExtra.condoId === id ? _cfExtra : null;
@@ -732,11 +738,13 @@ function _cfEventos(d) {
         sel: _cfSeloLs(_cfOrcStatus(o.status), _cfOrcTom(o.status)), attr: `data-cf-orc="${o.id}"` });
     }
     const stNota = { processando: ["Processando", "atencao"], emitida: ["Emitida", "ok"], erro: ["Erro", "risco"], cancelada: ["Cancelada", "neutro"] };
-    for (const o of d.notas) {
-      const [t, tom] = stNota[o.nota_status] || [o.nota_status, "neutro"];
-      ev.push({ f: "notas", ic: "receipt", em: o.nota_emitida_em || o.nota_solicitada_em || o.respondido_em || o.criado_em,
-        tipo: `${o.nota_tipo === "nfe" ? "DANFE" : "NFS-e"}${o.nota_numero ? " nº " + o.nota_numero : ""}`, txt: `Nota do ${o.numero || "orçamento"}`,
-        sub: _cfMoeda(o.valor_total) !== "—" ? _cfMoeda(o.valor_total) : "", sel: _cfSeloLs(t, tom), attr: `data-cf-orc="${o.id}"` });
+    for (const n of d.notas) {
+      const [t, tom] = stNota[n.nota_status] || [n.nota_status, "neutro"];
+      ev.push({ f: "notas", ic: "receipt", em: n.nota_emitida_em || n.nota_solicitada_em || n.criado_em,
+        tipo: `${n.nota_tipo === "nfe" ? "DANFE" : "NFS-e"}${n.nota_numero ? " nº " + n.nota_numero : ""}`,
+        txt: n.orcamento_id ? `Nota do ${n.orcamento_numero || "orçamento"}` : `Nota sem orçamento ${n.numero || ""}`.trim(),
+        sub: _cfMoeda(n.valor_total) !== "—" ? _cfMoeda(n.valor_total) : "", sel: _cfSeloLs(t, tom),
+        attr: n.orcamento_id ? `data-cf-orc="${n.orcamento_id}"` : `data-cf-nf="${n.id}"` });
     }
     for (const ct of d.contratos) {
       ev.push({ f: "contrato", ic: "file-signature", em: ct.inicio_em || ct.criado_em, tipo: ct.numero || "Contrato",
@@ -957,7 +965,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!sec) return;
 
   const agir = (e) => {
-    const alvo = e.target.closest("[data-cf-aba],[data-cf-acao],[data-cf-chamado],[data-cf-os],[data-cf-orc],[data-cf-contrato],[data-cf-omie],[data-cf-plano],[data-cf-eq],[data-cf-conversa],[data-cf-novo],[data-cf-mais],[data-cf-nota-salvar],[data-cf-nota-apagar]");
+    const alvo = e.target.closest("[data-cf-aba],[data-cf-acao],[data-cf-chamado],[data-cf-os],[data-cf-orc],[data-cf-nf],[data-cf-contrato],[data-cf-omie],[data-cf-plano],[data-cf-eq],[data-cf-conversa],[data-cf-novo],[data-cf-mais],[data-cf-nota-salvar],[data-cf-nota-apagar]");
     if (!alvo || !sec.contains(alvo)) return;
     const ds = alvo.dataset;
     if ("cfNotaSalvar" in ds) { _cfSalvarNota(); return; }
@@ -973,6 +981,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (ds.cfChamado)  { _cfAbrirChamado(Number(ds.cfChamado)); return; }
     if (ds.cfOs)       { abrirOSDetalhe(Number(ds.cfOs)); return; }
     if (ds.cfOrc)      { _cfAbrirOrcamento(Number(ds.cfOrc)); return; }
+    if (ds.cfNf)       { _nfAbrirNota(Number(ds.cfNf), { orcId: null }); return; }
     if (ds.cfContrato) { _ctrAbrirModal({ condoId: _cfCondoId, contratoId: Number(ds.cfContrato) }); return; }
     if (ds.cfOmie) { window.GBOmie?.abrir(Number(ds.cfOmie)); return; }
     if (ds.cfPlano)    { showSection("planos"); return; }

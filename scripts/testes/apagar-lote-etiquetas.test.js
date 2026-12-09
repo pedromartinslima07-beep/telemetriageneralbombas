@@ -42,6 +42,13 @@ const ok = (nome, cond) => r.push([nome, cond]);
     )).rows[0];
     if (!admin) throw new Error("nenhum usuário admin no banco de teste");
 
+    // Token de técnico precisa ser de um técnico DE VERDADE: desde 30/11/2026
+    // o authRequired confere no banco e devolve 401 para quem não é, antes da
+    // checagem de papel que este teste quer ver.
+    const tecnico = (await pool.query(
+      "SELECT id FROM usuarios WHERE role = 'tecnico' ORDER BY id LIMIT 1"
+    )).rows[0];
+    if (!tecnico) throw new Error("nenhum usuário técnico no banco de teste");
     const tok = (id, role) =>
       jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: "10m" });
     const H = { Authorization: `Bearer ${tok(admin.id, "admin")}` };
@@ -78,7 +85,7 @@ const ok = (nome, cond) => r.push([nome, cond]);
     }
 
     const rTec = await fetch(`${base}/equipamentos/lote/${lote}`, {
-      method: "DELETE", headers: { Authorization: `Bearer ${tok(admin.id, "tecnico")}` },
+      method: "DELETE", headers: { Authorization: `Bearer ${tok(tecnico.id, "tecnico")}` },
     });
     ok("técnico → 403", rTec.status === 403);
 

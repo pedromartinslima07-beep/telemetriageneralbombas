@@ -10,8 +10,9 @@
 //                             prédio escolhido ali, itens lançados ali (Peça |
 //                             Serviço, produto do Omie da peça). Nada é gravado
 //                             até "Salvar rascunho" ou "Continuar para emitir"
-//                             (POST /admin/orcamentos/avulsos, origem 'nota',
-//                             que só aceita prédio + itens, numa transação).
+//                             (POST /admin/notas, que só aceita prédio + itens,
+//                             numa transação; a nota tem tabela própria desde a
+//                             migration 120, não é mais um orçamento).
 //   depois de salvo           a página da nota de sempre (admin-nota.js), com
 //                             os itens editáveis no próprio papel (a tabela
 //                             compartilhada daqui, GBNotaItens).
@@ -510,23 +511,26 @@ async function _nfnSalvar(modo) {
   n.salvando = modo; n.aviso = null; _nfnRender();
   try {
     const corpo = {
-      origem: "nota", condominio_id: n.condo.id,
+      condominio_id: n.condo.id,
       linhas: n.linhas.map(l => ({
         natureza: l.natureza, descricao: String(l.descricao).trim(),
         quantidade: GBNotaItens.qtdNum(l.quantidade), valor_unitario: GBNotaItens.valNum(l.valor_unitario),
         omie_produto_codigo: l.natureza === "peca" && l.produto ? l.produto.codigo_produto : null,
       })),
     };
-    const r = await fetch("/admin/orcamentos/avulsos", {
+    const r = await fetch("/admin/notas", {
       method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(corpo),
     });
     const j = await lerRespostaJson(r, "Salvar nota");
     if (!r.ok) throw new Error(j.error || "Não consegui salvar a nota.");
     const nome = _nfnNome(n.condo);
-    if (typeof _avData !== "undefined" && Array.isArray(_avData)) _avData.unshift({ ...j, condominio_nome: nome });
+    if (typeof _nfData !== "undefined" && Array.isArray(_nfData)) {
+      _nfData.unshift({ id: j.id, numero: j.numero, orcamento_id: null, orcamento_numero: null, condominio_id: n.condo.id,
+        condominio_nome: nome, cliente_nome: null, nota_status: null, criado_em: new Date().toISOString(), valor_total: j.valor_total });
+    }
     // As informações adicionais moram no rascunho da nota.
     if (n.info.trim()) {
-      await fetch(`/admin/orcamentos/avulsos/${j.id}/nota/rascunho`, {
+      await fetch(`/admin/notas/${j.id}/rascunho`, {
         method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ info_adicional: n.info }),
       }).catch(() => {});
     }
@@ -535,9 +539,9 @@ async function _nfnSalvar(modo) {
     if (modo === "salvar" && window.GBFinanceiro) {
       history.replaceState(null, "", "#/financeiro/notas");
       window.GBFinanceiro.ir("notas", { visao: "rascunhos" });
-    } else if (typeof _nfAbrirPagina === "function") {
-      history.replaceState(null, "", `#/financeiro/notas/${j.id}/nota`);
-      await _nfAbrirPagina(j.id, { daRota: true });
+    } else if (typeof _nfAbrirNota === "function") {
+      history.replaceState(null, "", `#/financeiro/notas/${j.id}`);
+      await _nfAbrirNota(j.id, { daRota: true, orcId: null });
     }
   } catch (e) {
     if (_nfn) { _nfn.salvando = false; _nfn.aviso = { txt: e.message, erro: true }; _nfnRender(); }

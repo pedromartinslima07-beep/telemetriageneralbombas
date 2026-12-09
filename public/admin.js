@@ -311,13 +311,13 @@ document.addEventListener("click", (e) => {
   if (acao) { e.preventDefault(); acao(); }
 });
 
-// A NOTA SEM ORÇAMENTO MORA NO FINANCEIRO (30/11/2026, migration 113). Ela
-// usa a página do orçamento (os itens) e a da nota, mas o menu acende
-// Financeiro, a barra diz "Nota" e o endereço é #/financeiro/notas/<id>.
-// Quem abre uma das duas páginas marca aqui ANTES do showSection.
-let _gbNotaAberta = null; // id do registro (origem 'nota') aberto agora, ou null
+// A NOTA SEM ORÇAMENTO MORA NO FINANCEIRO (30/11/2026; tabela própria desde
+// a migration 120). A página é a da nota, mas o menu acende Financeiro e o
+// endereço é #/financeiro/notas/<id da nota>. Quem abre a página marca aqui
+// ANTES do showSection (_nfAbrirNota, admin-nota.js).
+let _gbNotaAberta = null; // id da nota sem orçamento aberta agora, ou null
 function _gbEhNotaAberta(secao) {
-  return !!_gbNotaAberta && (secao === "orcamento-detalhe" || secao === "nota-detalhe");
+  return !!_gbNotaAberta && secao === "nota-detalhe";
 }
 
 function showSection(name) {
@@ -12958,6 +12958,10 @@ function _osBindFormEventos() {
 
 // ─── Orçamentos avulsos ──────────────────────────────────────────────────────
 let _avData        = [];
+// As notas fiscais (migration 120: tabela própria, com ou sem orçamento).
+// GET /admin/notas traz as que já existem de fato: emitidas/tentadas e as
+// sem orçamento (rascunho incluído). Lida pelo Financeiro, ficha, busca.
+let _nfData        = [];
 let _avSelecionado = null;
 // Alteração digitada e ainda não salva. Substitui o antigo `_avNovoPendente`,
 // que marcava "rascunho descartável" — conceito que deixou de existir quando o
@@ -13004,13 +13008,15 @@ async function _orcTodasPaginas(url) {
 
 async function carregarAvulsos() {
   try {
-    const [av, rCond] = await Promise.all([
+    const [av, rCond, rNotas] = await Promise.all([
       _orcTodasPaginas("/admin/orcamentos/avulsos"),
       fetch("/admin/condominios/lista", { headers: authHeaders() }),
+      fetch("/admin/notas", { headers: authHeaders() }).catch(() => null),
     ]);
     if (!av) return;
     _avData = av;
     if (rCond && rCond.ok) _avCondos = await rCond.json();
+    if (rNotas && rNotas.ok) { const j = await rNotas.json(); _nfData = Array.isArray(j) ? j : (j.notas || []); }
     _avRenderTudo();
   } catch (e) {
     console.error("carregarAvulsos:", e);
@@ -13086,9 +13092,8 @@ function _avPendente(o) { return Boolean(o?.respondido_em && !o?.resposta_tratad
 // emissão existir (julho a outubro, cobrados à mão pelo Omie) virou pendência.
 // O marcado como "cobrado pelo Omie" sai. Toda tela que conta "aprovado sem
 // nota" usa ESTA função: Financeiro, carteira, ficha do prédio, lista.
-// A nota sem orçamento ainda não emitida (origem 'nota') é RASCUNHO, não
-// pendência (02/12/2026): mora em Financeiro → Notas → Rascunhos.
-function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em && o?.origem !== "nota"; }
+// A nota sem orçamento não é orçamento (migration 120): não passa por aqui.
+function _orcFaltaNota(o) { return o?.status === "aprovado" && !o?.nota_status && !o?.cobrado_fora_em; }
 
 // A tela é a lista no molde (admin-orc-lista.js): ela embrulha esta função e
 // redesenha a lista. Quem grava (baixa, envio, salvar na página) continua
@@ -13130,8 +13135,7 @@ function _avMontarPagina() {
 
 function _avIrParaPagina(o) {
   const de = _pgOrigemAtual();
-  const direta = o.origem === "nota";
-  _gbNotaAberta = direta ? o.id : null;
+  _gbNotaAberta = null;
   _avMontarPagina();
   if (!_avNaPagina()) {
     _rotaAplicando = true;
@@ -13139,18 +13143,18 @@ function _avIrParaPagina(o) {
     document.querySelector(".content")?.scrollTo?.(0, 0);
     window.scrollTo?.(0, 0);
   }
-  const destino = direta ? `#/financeiro/notas/${o.id}` : `#/orcamentos/${o.id ?? "novo"}`;
-  const voltarPara = direta ? "Financeiro" : _sectionTitles.orcamentos;
+  const destino = `#/orcamentos/${o.id ?? "novo"}`;
+  const voltarPara = _sectionTitles.orcamentos;
   const pag = document.getElementById("orcPagina");
   // O menu e a barra acompanham (a página pode já estar aberta, sem showSection).
   if (typeof _navSincronizar === "function") _navSincronizar();
   for (const tid of ["topbarTitle", "topbarTitleDesktop"]) {
     const t = document.getElementById(tid);
-    if (t) t.textContent = direta ? "Nota sem orçamento" : _sectionTitles["orcamento-detalhe"];
+    if (t) t.textContent = _sectionTitles["orcamento-detalhe"];
   }
   if (_avAbrindoPelaRota) { _avEmpurrouHistorico = false; _pgVoltarFixo(pag, "av", voltarPara); return; }
   if (location.hash !== destino) {
-    if (location.hash.startsWith("#/orcamentos/") || location.hash.startsWith("#/financeiro/notas/")) history.replaceState(history.state, "", destino);
+    if (location.hash.startsWith("#/orcamentos/")) history.replaceState(history.state, "", destino);
     else { history.pushState(_pgEstado(de), "", destino); _avEmpurrouHistorico = true; }
   }
   _pgVoltarFixo(pag, "av", voltarPara);
@@ -13294,11 +13298,6 @@ function _avRenderPainel() {
   if (modal.style.display !== "flex") modal.style.display = "flex";
 
   const o = _avSelecionado;
-  // NOTA SEM ORÇAMENTO (30/11/2026, migration 113): o mesmo editor de itens,
-  // sem o que é do cliente (envio, PDF, condições, linha do tempo, tipo de
-  // documento). Nasce aprovado; a ação da vez é sempre a nota.
-  const notaDireta = o.origem === "nota";
-  wrap.classList.toggle("av-nota-direta", notaDireta);
   // Render completo reconstrói o formulário a partir do estado — o que
   // estivesse digitado e não salvo já se perdeu aqui, então não há pendência
   // a avisar. (O `_avGarantirRegistro` existe justamente para NÃO passar por
@@ -13342,7 +13341,7 @@ function _avRenderPainel() {
   const clienteFrase = [
     clienteNome ? `<b>${_waEscaparHtml(clienteNome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
     o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
-    notaDireta ? "" : _waEscaparHtml(tipoLabels[tipoAtivo] || tipoAtivo),
+    _waEscaparHtml(tipoLabels[tipoAtivo] || tipoAtivo),
   ].filter(Boolean).join(" · ");
 
   // A AÇÃO DA VEZ, no cabeçalho (26/11/2026). A situação deixou de ser um
@@ -13352,9 +13351,7 @@ function _avRenderPainel() {
   // ⚠️ #avBtnEmail existe UMA vez: _avAtualizarDestinatario o desliga
   // quando não há e-mail, e o envio abre pelo data-av-action.
   const st = o.status || "rascunho";
-  const acaoDaVez = notaDireta
-    ? `<button type="button" class="btn${o.nota_status ? "" : " btnAccent"}" data-av-action="nota-emitir">${o.nota_status ? "Abrir a nota" : "Preparar a nota"}</button>`
-    : st === "rascunho"
+  const acaoDaVez = st === "rascunho"
     ? `<button type="button" class="btn btnAccent" id="avBtnEmail" data-av-action="enviar-email">Enviar ao cliente</button>`
     : st === "enviado"
       ? `<button type="button" class="btn" id="avBtnEmail" data-av-action="enviar-email">Reenviar</button>
@@ -13377,7 +13374,7 @@ function _avRenderPainel() {
         <div class="av-cab-txt">
           <div class="av-cab-l1">
             <span class="av-modal-num" id="avModalTitulo">${_waEscaparHtml(o.numero || "Novo orçamento")}</span>
-            ${notaDireta ? `<span class="orc-status-pill orc-status-ok">Nota sem orçamento</span>` : `<span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>`}
+            <span class="orc-status-pill ${_avStatusCls(o.status)}">${_avStatusLabel(o.status)}</span>
           </div>
           <div class="av-cab-sub">${clienteFrase}
             <button type="button" class="av-lk-mudo" data-av-cliente-abrir aria-expanded="${clienteAberto}" aria-controls="avClientePainel">${clienteAberto && !semCliente ? "fechar" : (semCliente ? "escolher" : "trocar")}</button>
@@ -13386,13 +13383,11 @@ function _avRenderPainel() {
       </div>
       <div class="av-cab-acoes">
         <span class="av-salvo" id="avSalvo" aria-live="polite"></span>
-        ${notaDireta ? "" : `<button type="button" class="btn" data-av-action="gerar-pdf">PDF</button>`}
+        <button type="button" class="btn" data-av-action="gerar-pdf">PDF</button>
         ${acaoDaVez}
       </div>
     </div>
-    ${notaDireta
-      ? `<div class="av-nd-aviso"><b>Nota sem orçamento.</b> Este documento não vai ao cliente. Escolha o condomínio, lance os itens (peça ou serviço) e clique em <b>Preparar a nota</b>.</div>`
-      : _avLinhaTempo(o)}
+    ${_avLinhaTempo(o)}
 
     <div class="av-layout">
       <div class="av-col-form">
@@ -13418,7 +13413,7 @@ function _avRenderPainel() {
         <div class="av-setup">
           <div class="av-setup-col">
             <div class="ap-section av-cliente-painel" id="avClientePainel"${clienteAberto ? "" : " hidden"}>
-              <div class="ap-section-title">${notaDireta ? "Cliente" : "Cliente e tipo"}</div>
+              <div class="ap-section-title">Cliente e tipo</div>
               <!-- O Tipo morava no trilho; veio para junto do cliente porque
                    os dois são escolhas feitas uma vez, no começo. O select e
                    o id são os mesmos. -->
@@ -13451,7 +13446,7 @@ function _avRenderPainel() {
                     ${condoOptions}
                   </select>
                 </label>
-                <label class="orc-form-label" ${notaDireta ? "hidden" : ""}>O.S. vinculada
+                <label class="orc-form-label">O.S. vinculada
                   <select id="avInputOs" class="select">
                     <option value="">Nenhuma</option>
                   </select>
@@ -13478,7 +13473,7 @@ function _avRenderPainel() {
               </div>
             </div>
 
-            <div class="ap-section" data-av-nd-esconde>
+            <div class="ap-section">
               <div class="ap-section-title">Constatação</div>
               <textarea id="avInputConstatacao" class="input" rows="2" maxlength="1000"
                 style="resize:vertical;font-size:14px;line-height:1.5;padding:10px 12px;min-height:64px;width:100%;"
@@ -13502,7 +13497,7 @@ function _avRenderPainel() {
 
       <aside class="av-rail">
         <div>
-          <div class="av-total-lbl">${notaDireta ? "Total da nota" : "Total do orçamento"}</div>
+          <div class="av-total-lbl">Total do orçamento</div>
           <!-- O valor manual é editado NO LUGAR do total, e não num campo extra
                que abria embaixo: o número que o operador quer trocar é este, e
                um segundo campo rotulado "Valor total (manual)" deixava dois
@@ -13594,7 +13589,7 @@ function _avRenderPainel() {
         <!-- PARA O CLIENTE (26/11/2026): as condições comerciais saíram do pé
              do formulário. Ficam lidas aqui, ao lado dos itens, e abrem no
              mesmo lugar. Os campos e os ids são os mesmos de antes. -->
-        <section class="av-rail-sec" data-av-nd-esconde>
+        <section class="av-rail-sec">
           <div class="av-rail-h">Para o cliente</div>
           ${_avValidadeKv(o, validadeVal)}
           <div class="av-rail-kv"><span>Pagamento</span><b>${_waEscaparHtml(o.forma_pagamento || "Via boleto bancário")}</b></div>
@@ -13710,7 +13705,7 @@ function _avRenderPainel() {
 
         <div class="av-rail-danger av-rail-pe">
           <button type="button" data-av-situacao-mao>Corrigir situação à mão</button>
-          <button type="button" data-av-action="deletar">${notaDireta ? "Excluir esta nota" : "Excluir orçamento"}</button>
+          <button type="button" data-av-action="deletar">Excluir orçamento</button>
         </div>
       </aside>
     </div>`;
@@ -14982,13 +14977,14 @@ function _avBoletoRailHtml(o) {
     ${podePedir ? `<button class="btn btn-sm" data-av-action="boleto-gerar">Gerar boletos</button>` : ""}`;
 }
 
+// O trilho fala com a NOTA do orçamento (migration 120): orc.nota_id vem da lista.
 async function _avGerarBoletos() {
   const orc = _avSelecionado;
-  if (!orc?.id) return;
+  if (!orc?.nota_id) return;
   const fmsg = document.getElementById("avFormMsg");
   if (fmsg) { fmsg.style.color = "var(--muted)"; fmsg.textContent = "Pedindo o boleto ao Omie…"; }
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${orc.id}/nota/boletos`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${orc.nota_id}/boletos`, { method: "POST", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Gerar boletos");
     if (!r.ok) throw new Error(j.error || "Erro ao gerar o boleto");
     _avAplicarNota(orc, j);
@@ -15000,12 +14996,12 @@ async function _avGerarBoletos() {
 
 async function _avAbrirBoleto(titulo, el) {
   const orc = _avSelecionado;
-  if (!orc?.id) return;
+  if (!orc?.nota_id) return;
   // A janela abre no clique (senão o bloqueador de pop-up segura).
   const w = window.open("", "_blank");
   if (el) el.disabled = true;
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${orc.id}/nota/boletos/${encodeURIComponent(titulo)}/link`, { headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${orc.nota_id}/boletos/${encodeURIComponent(titulo)}/link`, { headers: authHeaders() });
     const j = await lerRespostaJson(r, "Boleto");
     if (!r.ok) throw new Error(j.error || "Não consegui o link do boleto");
     if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
@@ -15031,11 +15027,11 @@ function _avAplicarNota(orc, nota) {
 
 async function _avAtualizarNota() {
   const orc = _avSelecionado;
-  if (!orc?.id) return;
+  if (!orc?.nota_id) return;
   const fmsg = document.getElementById("avFormMsg");
   if (fmsg) { fmsg.style.color = "var(--muted)"; fmsg.textContent = "Consultando o Omie…"; }
   try {
-    const r = await fetch(`/admin/orcamentos/avulsos/${orc.id}/nota/atualizar`, { method: "POST", headers: authHeaders() });
+    const r = await fetch(`/admin/notas/${orc.nota_id}/atualizar`, { method: "POST", headers: authHeaders() });
     const j = await lerRespostaJson(r, "Atualizar nota");
     if (!r.ok) throw new Error(j.error || "Erro ao consultar o Omie");
     _avAplicarNota(orc, j);
@@ -15335,7 +15331,7 @@ async function _avAcao(acao, opts = {}) {
   if (acao === "enviar-email") { _avAbrirEnvioEmail(); return; }
   if (acao === "nota-emitir") { _avAbrirNota(); return; }
   if (acao === "cobrado-marcar" || acao === "cobrado-desfazer") { _avCobradoFora(sel, acao === "cobrado-marcar"); return; }
-  if (acao === "nota-pdf") { if (_avSelecionado?.id && typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(_avSelecionado.id, null); return; }
+  if (acao === "nota-pdf") { if (_avSelecionado?.nota_id && typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(_avSelecionado.nota_id, null); return; }
   if (acao === "nota-atualizar") { _avAtualizarNota(); return; }
   if (acao === "boleto-gerar") { _avGerarBoletos(); return; }
 
@@ -15356,7 +15352,7 @@ async function _avAcao(acao, opts = {}) {
   }
 
   if (acao === "deletar") {
-    if (!confirm(_avSelecionado?.origem === "nota" ? "Excluir esta nota (ainda não emitida) e todos os itens?" : "Excluir este orçamento e todos seus itens?")) return;
+    if (!confirm("Excluir este orçamento e todos seus itens?")) return;
     try {
       // ⚠️ ATÉ 03/09/2026 ISTO NÃO OLHAVA A RESPOSTA. Desse 500 ou não, a lista
       // local era filtrada, o modal fechava e a tela redesenhava: o orçamento
@@ -15482,7 +15478,7 @@ function _avAtualizarResumos() {
     const partes = [
       nome ? `<b>${_waEscaparHtml(nome)}</b>` : `<span class="av-cab-falta">sem cliente</span>`,
       !avulso && o.os_numero ? `da ${_waEscaparHtml(o.os_numero)}` : "",
-      o.origem === "nota" ? "" : _waEscaparHtml(tipoSel?.selectedOptions[0]?.textContent || ""),
+      _waEscaparHtml(tipoSel?.selectedOptions[0]?.textContent || ""),
     ].filter(Boolean).join(" · ");
     sub.innerHTML = partes + " ";
     if (bt) sub.appendChild(bt);

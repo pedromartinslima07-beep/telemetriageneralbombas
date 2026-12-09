@@ -91,8 +91,9 @@ async function receber() {
          FROM omie_receber_avencer t
          LEFT JOIN omie_clientes cl ON cl.omie_codigo = t.omie_cliente
          LEFT JOIN orcamentos o ON o.id = t.orcamento_id
+         LEFT JOIN notas nt ON nt.id = t.nota_id
          LEFT JOIN omie_cliente_vinculos v ON v.omie_cliente = t.omie_cliente
-         LEFT JOIN condominios cd ON cd.id = COALESCE(o.condominio_id, v.condominio_id)
+         LEFT JOIN condominios cd ON cd.id = COALESCE(o.condominio_id, nt.condominio_id, v.condominio_id)
         WHERE ${naoPago}
           AND NOT EXISTS (SELECT 1 FROM omie_receber_atrasados x WHERE x.omie_codigo = t.omie_codigo)
         ORDER BY t.vencimento, t.valor DESC

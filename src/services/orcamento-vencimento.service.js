@@ -91,7 +91,8 @@ async function apagarArquivados({ dias, gravar = true, soIds = null } = {}) {
   if (dias == null) dias = (await regras()).apagar_dias;
   dias = Number(dias);
   if (!Number.isInteger(dias) || dias <= 0) return { apagados: 0, ids: [], desligado: true };
-  const onde = `o.status = 'enviado' AND o.respondido_em IS NULL AND o.nota_status IS NULL
+  const onde = `o.status = 'enviado' AND o.respondido_em IS NULL
+                AND NOT EXISTS (SELECT 1 FROM notas n WHERE n.orcamento_id = o.id AND n.status IS NOT NULL)
                 AND o.arquivado_em IS NOT NULL AND o.arquivado_em < NOW() - make_interval(days => $1::int)
                 AND NOT EXISTS (SELECT 1 FROM chamados ch WHERE ch.orcamento_id = o.id)
                 AND NOT EXISTS (SELECT 1 FROM equipamento_movimentacoes em WHERE em.orcamento_id = o.id)

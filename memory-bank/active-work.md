@@ -23,12 +23,16 @@ aliases:
 > serviço Postgres no Railway antes do próximo `migrate.js --prod`. Ver
 > [redesenho-admin.md](../docs/modulos/redesenho-admin.md#monitoramento-em-quadros-por-prédio-03122026).
 
-> 🟡 **Nota sem orçamento em uma página (02/12/2026) — no código, sem commit.**
-> Sem migration. `admin-nota-nova.js` (novo), `admin-nota.js`, `admin-financeiro.js`,
-> `admin-condominio.js`, `admin.js/.css`, `admin.routes.js`, `relatorios.routes.js`.
-> Teste `scripts/testes/nota-sem-orcamento.test.js` 26/26 e tela no painel local.
-> Falta: commit/push e a primeira nota real por ela. Ver
-> [nota-fiscal.md](../docs/modulos/nota-fiscal.md#em-uma-página-02122026).
+> 🟡 **Nota é nota: a nota fiscal em tabela própria (07/12/2026) — no código, sem commit.**
+> Migrations **120** e **121** ✅ teste; ⏳ produção: **120 antes do push, 121 depois
+> do deploy** (pelo console SQL do serviço Postgres no Railway). Não emitir nota
+> entre a 120 e o deploy. Backend (`nota-fiscal.service/routes`, `admin`,
+> `cliente`, `relatorios`, `financeiro`, `omie-receber`, `cobranca-avisos`,
+> `orcamento-vencimento`, `linha-produto.service.js` novo) e os fronts de nota,
+> Financeiro, ficha, carteira, busca e cobrança. Testes de nota/cobrança
+> ajustados; painel local conferido. Ver
+> [nota-fiscal.md](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
+> (A "nota sem orçamento em uma página" de 02/12 já está no ar: 6e78609.)
 
 > 🟢 **Orçamentos solicitados na tela do operador (30/11/2026) — no ar (acbd3c0).**
 > Migration **116** ✅ teste e ✅ produção (30/11, antes do push; colunas conferidas). `operador.routes.js`, `admin.routes.js`,

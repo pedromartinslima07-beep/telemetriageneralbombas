@@ -34,10 +34,12 @@ const ok = (nome, cond) => r.push([nome, cond]);
     const sufixo = String(Date.now()).slice(-8);
     const criar = async (status, nota = null) => {
       const q = await pool.query(
-        `INSERT INTO orcamentos (numero, condominio_id, status, criado_por, tipo, nota_status)
-         VALUES ($1, $2, $3::varchar, $4, 'limpeza_reservatorio', $5::varchar) RETURNING id`,
-        ["OR-C" + sufixo + lixo.length, condo, status, user.id, nota]);
+        `INSERT INTO orcamentos (numero, condominio_id, status, criado_por, tipo)
+         VALUES ($1, $2, $3::varchar, $4, 'limpeza_reservatorio') RETURNING id`,
+        ["OR-C" + sufixo + lixo.length, condo, status, user.id]);
       lixo.push(q.rows[0].id);
+      // A nota mora em notas (migration 120).
+      if (nota) await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao, status) VALUES ($1, 'ORC-' || $1::int, $2)`, [q.rows[0].id, nota]);
       return q.rows[0].id;
     };
     const token = jwt.sign({ id: user.id, role: "admin" }, process.env.JWT_SECRET, { expiresIn: "10m" });
@@ -46,7 +48,7 @@ const ok = (nome, cond) => r.push([nome, cond]);
         method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
       return { status: res.status, corpo: await res.json() };
     };
-    const linha = async id => (await pool.query(`SELECT cobrado_fora_em, cobrado_fora_por, nota_status FROM orcamentos WHERE id = $1`, [id])).rows[0];
+    const linha = async id => (await pool.query(`SELECT o.cobrado_fora_em, o.cobrado_fora_por, (SELECT n.status FROM notas n WHERE n.orcamento_id = o.id) AS nota_status FROM orcamentos o WHERE o.id = $1`, [id])).rows[0];
 
     const aprov = await criar("aprovado");
     const enviado = await criar("enviado");

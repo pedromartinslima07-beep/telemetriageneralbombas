@@ -1821,8 +1821,18 @@ rota nova `GET /admin/financeiro/resumo`. No ar desde 30/11 (`f3aef97`).
 situação dele lá para 99. Aviso de nota em dobro chega desmarcado. Migration
 112. [Detalhe](../docs/modulos/omie-integracao.md#2c-resolver-sem-abrir-o-omie-ocultar-e-encerrar--no-código-30112026-migration-112).
 
+### Nota é nota: tabela própria (07/12/2026, migrations 120 e 121)
+
+A nota fiscal deixou de morar em colunas de `orcamentos`: tabela `notas`
+(`orcamento_id` opcional e único), `nota_linhas` (itens da nota sem
+orçamento) e `nota_boletos`; títulos e avisos com `nota_id`. Não existe mais
+orçamento falso `origem = 'nota'`: o técnico e o cliente nunca veem nota. A
+página abre pela nota (`/admin/notas/:id`); o front lê as notas de `_nfData`.
+[Detalhe](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
+
 ### Nota sem orçamento (30/11/2026)
 
+(Onde mora: substituído pela tabela `notas`, acima.)
 "Nova nota" no Financeiro: registro `orcamentos` com origem `nota` (NT-…), o
 editor de itens e a página da nota de sempre, tudo no Financeiro. O cliente
 não vê. Migration 113. [Detalhe](../docs/modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).

@@ -115,7 +115,7 @@ const tk = (email, role = "admin") =>
     }
     r = await fetch(base + "/agenda/faturamento/lote?competencia=2026-11", { headers: { Authorization: "Bearer " + tk("fora@exemplo.invalid") } });
     t("GET lote fora da lista: 403", r.status === 403, r.status);
-    r = await post("/admin/orcamentos/avulsos/1/nota/emitir", "fora@exemplo.invalid");
+    r = await post("/admin/notas/1/emitir", "fora@exemplo.invalid");
     j = await r.json();
     t("emitir nota fora da lista: 403", r.status === 403, r.status);
     t("a mensagem diz o motivo", /painel novo/.test(j.error || ""), j);

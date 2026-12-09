@@ -79,7 +79,12 @@ const ok = (nome, cond) => r.push([nome, cond]);
       [numero, condoId]
     )).rows[0].id;
 
-    const tk = (role) => jwt.sign({ id: 999999, role }, process.env.JWT_SECRET, { expiresIn: "10m" });
+    // Token de técnico precisa ser de um técnico DE VERDADE: desde 30/11/2026
+    // o authRequired confere no banco e devolve 401 para quem não é, antes da
+    // checagem de papel que este teste quer ver.
+    const tecnicoId = (await pool.query("SELECT id FROM usuarios WHERE role = 'tecnico' ORDER BY id LIMIT 1")).rows[0]?.id;
+    if (!tecnicoId) throw new Error("nenhum usuário técnico no banco de teste");
+    const tk = (role) => jwt.sign({ id: role === "tecnico" ? tecnicoId : 999999, role }, process.env.JWT_SECRET, { expiresIn: "10m" });
     const bater = (role, metodo, caminho, corpo) => fetch(base + "/ordens-servico/" + osId + caminho, {
       method: metodo,
       headers: { Authorization: "Bearer " + tk(role), "Content-Type": "application/json" },

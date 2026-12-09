@@ -391,7 +391,9 @@ não tem condomínio não tem login, e a resposta dele continua vindo por fora.
   servido gravado), `nota_valor`, `nota_erro`, `nota_solicitada_em`,
   `nota_emitida_em`, `nota_emitida_por` (FK `usuarios`, **SET NULL**, regra
   de autoria da 073), `omie_os_codigo` (nCodOS). É uma nota por orçamento, e
-  por isso as colunas moram na linha do orçamento.
+  por isso as colunas moravam na linha do orçamento. ⚠️ **Desde a 120/121
+  (07/12/2026) moram em `notas`**, sem o prefixo `nota_` (`status`,
+  `numero_nf`, `url`…); ver a seção da 120 abaixo.
   ⚠️ `processando` é estado real: a prefeitura processa o RPS depois do
   faturamento, e quem completa o número é o "Atualizar".
 - `condominios.omie_cliente_codigo`: cache do código do cliente no Omie,
@@ -809,6 +811,43 @@ conversa acontece; a resposta sai por ele. NULL = conversa de antes da 108.
 Aplicada em **teste** em 25/11/2026. ⏳ **Falta produção** (rodar antes do
 deploy desta branch: o webhook passa a filtrar conversa por
 `phone_number_id`).
+## 120 e 121 — a nota fiscal em tabela própria (07/12/2026)
+
+Fluxo e porquê em [nota-fiscal.md](modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
+✅ Teste: 120 e 121 aplicadas (07/12/2026). ⏳ **Produção: 120 ANTES do push;
+121 DEPOIS do deploy** (o código novo não lê mais as colunas que a 121 tira).
+
+**120 (cria e copia; não apaga nada):**
+
+- `notas`: `id`, `numero` (NT-…, único, só sem orçamento), `orcamento_id`
+  (FK CASCADE, **único**, opcional), `condominio_id` (FK SET NULL, o da nota
+  sem orçamento), `omie_integracao` (VARCHAR(30) NOT NULL UNIQUE: `ORC-<id>`
+  ou o NT-…), `tipo` (nfse/nfe), `status` (processando/emitida/erro/
+  cancelada), `numero_nf`, `url`, `valor`, `erro`, `solicitada_em`,
+  `emitida_em`, `emitida_por`, `conta_corrente`, `emails`, `rascunho`
+  (JSONB), `boleto_status`, `boleto_erro`, `boleto_atualizado_em`,
+  `omie_os_codigo`, `omie_pedido_codigo`, `omie_nf_codigo`, `criado_por`,
+  `criado_em`. CHECK `notas_dono_check`: tem orçamento **ou** tem número e
+  prédio.
+- `nota_linhas`: os itens da nota sem orçamento (`descricao`,
+  `ficha_tecnica`, `quantidade`, `valor_unitario`, `natureza`,
+  `omie_produto_codigo`).
+- `nota_boletos`: o `orcamento_boletos` com `nota_id`.
+- `nota_id` em `cobranca_avisos`, `omie_receber_atrasados` e
+  `omie_receber_avencer`.
+- A cópia (bloco que só roda enquanto `orcamentos.nota_status` existe):
+  orçamento de verdade com qualquer rastro de nota → nota `ORC-<id>`;
+  orçamento falso (`origem = 'nota'`) → nota com o NT dele, `ORC-<id>` e as
+  linhas copiadas; boletos, avisos e títulos ganham `nota_id` (os do falso
+  perdem o `orcamento_id` e viram `origem = 'nota'`); por fim os falsos são
+  apagados. Rodar de novo não duplica.
+
+**121 (limpa):** confere que todo rastro de nota foi copiado (senão para com
+erro e não tira nada); tira de `orcamentos` as colunas `nota_*`,
+`boleto_status`, `boleto_erro`, `boleto_atualizado_em`, `omie_os_codigo`,
+`omie_pedido_codigo` e `omie_nf_codigo`; apaga `orcamento_boletos`; o CHECK
+de `orcamentos.origem` volta a `admin`, `ia`, `os`, `bancada`, `operador`.
+
 ## 118 — WhatsApp: condomínio informado e status de envio (03/12/2026)
 
 | Coluna | Tipo | Nota |
@@ -871,6 +910,8 @@ Colunas novas em **`guias_tributos`**:
 | `pago_em`, `pago_por` | TIMESTAMPTZ / FK usuarios `ON DELETE SET NULL` | quem registrou |
 
 ## 113 — nota sem orçamento (30/11/2026)
+
+> Substituída pela 120/121: a nota sem orçamento não é mais um `orcamentos`.
 
 Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md#nota-sem-orçamento-30112026-migration-113).
 ✅ Teste (30/11/2026). ⏳ **Produção: rodar ANTES do push** (o código grava `origem = 'nota'`).

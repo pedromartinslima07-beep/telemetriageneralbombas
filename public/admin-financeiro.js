@@ -93,10 +93,14 @@
   const nomeOrc = o => (typeof _icNomeCondo === "function" ? _icNomeCondo(o.condominio_id, o.condominio_nome || o.cliente_nome) : (o.condominio_nome || o.cliente_nome)) || "—";
   // O cobrado pelo Omie fora do sistema não entra (migration 117, _orcFaltaNota no admin.js).
   const aprovadosSemNota = () => orcs().filter(o => (typeof _orcFaltaNota === "function" ? _orcFaltaNota(o) : o.status === "aprovado" && !o.nota_status));
-  const notasOrc = () => orcs().filter(o => o.nota_status);
+  // As notas fiscais têm tabela própria (migration 120): _nfData (admin.js),
+  // com orçamento ou sem. id = o da NOTA; orcamento_numero = o OR-… dela.
+  const notasTodas = () => (typeof _nfData !== "undefined" && Array.isArray(_nfData) ? _nfData : []);
+  const notasOrc = () => notasTodas().filter(n => n.nota_status);
   // Nota sem orçamento salva e ainda não emitida (02/12/2026): rascunho. Mora
   // aqui, em Notas → Rascunhos; não é "aprovado sem nota" (_orcFaltaNota).
-  const rascunhos = () => orcs().filter(o => o.origem === "nota" && o.status === "aprovado" && !o.nota_status);
+  const rascunhos = () => notasTodas().filter(n => !n.orcamento_id && !n.nota_status);
+  const refNota = n => n.orcamento_numero || n.numero || "";
 
   async function carregarMes(comp, { forcar = false } = {}) {
     if (!ehAdmin()) return;
@@ -296,7 +300,7 @@
     if (n.comErro.length) {
       const e = n.comErro[0];
       linha({ ic: "file-x-2", tom: "risco", tit: `${pl(n.comErro.length, "nota com erro na emissão", "notas com erro na emissão")}`,
-        sub: esc(`${nomeOrc(e)} · ${e.numero || ""}${e.nota_erro ? " · " + e.nota_erro : ""}`).slice(0, 160),
+        sub: esc(`${nomeOrc(e)} · ${refNota(e)}${e.nota_erro ? " · " + e.nota_erro : ""}`).slice(0, 160),
         bt: "Ver o erro", ir: "notas", visao: "erro" });
     }
     if (adm && cob && cob.n) {
@@ -379,9 +383,9 @@
     const orc = notasOrc()
       .filter(o => ["erro", "processando"].includes(o.nota_status) || ymd(o.nota_emitida_em || o.nota_solicitada_em).slice(0, 7) === comp)
       .map(o => ({
-        k: "o" + o.id, tipo: "orcamento", id: o.id, direta: o.origem === "nota",
+        k: "n" + o.id, tipo: "orcamento", id: o.id, orcamento_id: o.orcamento_id || null, direta: !o.orcamento_id,
         numero: o.nota_numero || "", doc: o.nota_tipo === "nfe" ? "DANFE" : "NFS-e",
-        predio: nomeOrc(o), condominio_id: o.condominio_id, ref: o.numero || "",
+        predio: nomeOrc(o), condominio_id: o.condominio_id, ref: refNota(o),
         data: ymd(o.nota_emitida_em || o.nota_solicitada_em), valor: Number(o.nota_valor || o.valor_total) || 0,
         sit: o.nota_status, sitTxt: (SIT[o.nota_status] || [o.nota_status])[0], tom: (SIT[o.nota_status] || [, "info"])[1],
         erro: o.nota_status === "erro" ? o.nota_erro : "",
@@ -398,8 +402,8 @@
       omie_nfse: x.omie_nfse, tem_link: x.tem_link, titulo: x.titulo,
     }));
     const rasc = rascunhos().map(o => ({
-      k: "o" + o.id, tipo: "orcamento", id: o.id, direta: true,
-      numero: "", doc: "rascunho", predio: nomeOrc(o), condominio_id: o.condominio_id, ref: o.numero || "",
+      k: "n" + o.id, tipo: "orcamento", id: o.id, orcamento_id: null, direta: true,
+      numero: "", doc: "rascunho", predio: nomeOrc(o), condominio_id: o.condominio_id, ref: refNota(o),
       data: ymd(o.criado_em), valor: Number(o.valor_total) || 0,
       sit: "rascunho", sitTxt: "Rascunho", tom: "cz", erro: "", url: null, criado_em: o.criado_em,
     }));
@@ -415,7 +419,7 @@
     if (x.tipo === "contrato" && x.pelo !== "pelo sistema") return { txt: "no Omie", tom: "cz", ord: 5 };
     const cob = window.GBCobranca;
     if (!cob?.carregado?.()) return null;
-    const ts = x.tipo === "orcamento" ? cob.titulosDe({ orcamento_id: x.id }) : cob.titulosDe({ omie_contrato: x.omie_contrato, competencia: x.competencia });
+    const ts = x.tipo === "orcamento" ? cob.titulosDe({ nota_id: x.id }) : cob.titulosDe({ omie_contrato: x.omie_contrato, competencia: x.competencia });
     const abertos = ts.filter(t => !t.pago);
     if (abertos.some(t => t.situacao !== "avencer")) {
       const d = Math.max(...abertos.filter(t => t.situacao !== "avencer").map(t => t.dias || 0));
@@ -514,7 +518,7 @@
         if ((el = e.target.closest("[data-fi-pdf]"))) { if (typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(Number(el.dataset.fiPdf), el); return true; }
         if ((el = e.target.closest("[data-fi-nfse]"))) { abrirNfseContrato(Number(el.dataset.fiNfse), el); return true; }
         if ((el = e.target.closest("[data-fi-descartar]"))) { descartarRascunho(Number(el.dataset.fiDescartar), el); return true; }
-        if ((el = e.target.closest("[data-fi-pagina]"))) { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(Number(el.dataset.fiPagina)); return true; }
+        if ((el = e.target.closest("[data-fi-pagina]"))) { if (typeof _nfAbrirNota === "function") _nfAbrirNota(Number(el.dataset.fiPagina)); return true; }
         if ((el = e.target.closest("[data-fi-contrato]"))) { if (window.GBOmie?.abrir) window.GBOmie.abrir(Number(el.dataset.fiContrato)); return true; }
         return false;
       },
@@ -544,7 +548,7 @@
         : "Todo orçamento aprovado já tem nota."),
       colunas: [
         { chave: "num", h: "Orçamento", w: "140px", ord: o => o.numero || "",
-          td: o => `<b class="ls-mono">${esc(o.numero || "#" + o.id)}</b>${o.origem === "nota" ? `<span class="ls-sub">sem orçamento</span>` : ""}` },
+          td: o => `<b class="ls-mono">${esc(o.numero || "#" + o.id)}</b>` },
         { chave: "predio", h: "Prédio", ord: o => nomeOrc(o).toLowerCase(),
           td: o => `<b>${esc(nomeOrc(o))}</b>` },
         // Aprovado aqui dentro não tem data de resposta (30/11/2026): cai na
@@ -671,16 +675,16 @@
   }
 
   async function descartarRascunho(id, el) {
-    const o = orcs().find(x => x.id === id);
+    const o = notasTodas().find(x => Number(x.id) === id);
     if (!confirm(`Descartar o rascunho ${o?.numero || ""} (${o ? nomeOrc(o) : ""})?
 
 O rascunho e os itens são apagados. Nada foi emitido.`)) return;
     el.disabled = true;
     try {
-      const r = await fetch(`/admin/orcamentos/avulsos/${id}`, { method: "DELETE", headers: authHeaders() });
+      const r = await fetch(`/admin/notas/${id}`, { method: "DELETE", headers: authHeaders() });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "Não consegui descartar.");
-      if (typeof _avData !== "undefined" && Array.isArray(_avData)) { const i = _avData.findIndex(x => x.id === id); if (i >= 0) _avData.splice(i, 1); }
+      const lista = notasTodas(); const i = lista.findIndex(x => Number(x.id) === id); if (i >= 0) lista.splice(i, 1);
       atualizarVisivel();
     } catch (e) { alert(e.message); el.disabled = false; }
   }
@@ -688,7 +692,7 @@ O rascunho e os itens são apagados. Nada foi emitido.`)) return;
   function abrirNota(k) {
     const x = linhasNotas().find(n => n.k === String(k));
     if (!x) return;
-    if (x.tipo === "orcamento") { if (typeof _nfAbrirPagina === "function") _nfAbrirPagina(x.id); return; }
+    if (x.tipo === "orcamento") { if (typeof _nfAbrirNota === "function") _nfAbrirNota(x.id, { orcId: x.orcamento_id }); return; }
     if (window.GBOmie?.abrir) window.GBOmie.abrir(x.omie_contrato);
   }
 

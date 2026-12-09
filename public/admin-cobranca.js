@@ -54,9 +54,13 @@
   // Quando vence, para o a vencer (dias = hoje - vencimento: 0 ou negativo).
   const falta = t => (t.dias >= 0 ? "vence hoje" : t.dias === -1 ? "vence amanhã" : `vence em ${-t.dias} dias`);
   const nivel = t => (aVencer(t) ? "info" : t.dias > 90 ? "ri" : t.dias > 30 ? "at" : "info");
+  // Origem "nota" = nota sem orçamento (migration 120): o NT-… dela.
   const origemTxt = t => t.origem === "contrato"
     ? `Contrato ${t.contrato?.numero || ""}${t.contrato?.competencia ? " · " + t.contrato.competencia : ""}`.trim()
-    : `Orçamento ${t.orcamento_id ? "#" + t.orcamento_id : ""}`.trim();
+    : t.origem === "nota" ? `Nota ${t.nota_codigo || (t.nota_id ? "#" + t.nota_id : "")}`.trim()
+    : `Orçamento ${t.orcamento_numero || (t.orcamento_id ? "#" + t.orcamento_id : "")}`.trim();
+  const origemLink = t => t.origem === "nota" && t.nota_id ? `#/financeiro/notas/${t.nota_id}`
+    : t.orcamento_id ? `#/orcamentos/${t.orcamento_id}` : null;
   const tituloTxt = t => [t.numero_nf ? "NF " + t.numero_nf : t.documento, t.parcela && t.parcela !== "001/001" ? "parcela " + t.parcela : ""].filter(Boolean).join(" · ");
 
   // ===== carga =====
@@ -197,7 +201,7 @@
           : `<span class="ls-mudo">sem boleto gerado no Omie</span>`, true],
         ["Origem", t.origem === "contrato"
           ? `<button type="button" class="ls-lk is-forte" data-cb-contrato="${t.contrato?.omie_codigo || ""}">${esc(origemTxt(t))}</button>`
-          : t.orcamento_id ? `<a class="ls-lk is-forte" href="#/orcamentos/${t.orcamento_id}">${esc(origemTxt(t))}</a>` : "—", true],
+          : origemLink(t) ? `<a class="ls-lk is-forte" href="${origemLink(t)}">${esc(origemTxt(t))}</a>` : "—", true],
       ]))}
       ${outrosDoCliente(t)}
       ${avisosDoTitulo(t)}
@@ -282,7 +286,7 @@
       { chave: "banco", h: "Banco", cls: "ls-c-om", w: "100px", ord: t => t.banco || null,
         td: t => `${esc(t.banco || "—")}<span class="ls-sub">${t.boleto_numero ? "com boleto" : "sem boleto"}</span>` },
       { chave: "origem", h: "Origem", cls: "ls-c-om", w: "120px", ord: t => origemTxt(t),
-        td: t => `${esc(t.origem === "contrato" ? "Contrato" : "Orçamento")}<span class="ls-sub">${esc(origemTxt(t).replace(/^(Contrato|Orçamento)\s*/, ""))}</span>` },
+        td: t => `${esc(t.origem === "contrato" ? "Contrato" : t.origem === "nota" ? "Nota" : "Orçamento")}<span class="ls-sub">${esc(origemTxt(t).replace(/^(Contrato|Orçamento|Nota)\s*/, ""))}</span>` },
     ],
     classeLinha: t => (t.pago ? "is-inativo" : t.dias > 90 ? "is-risco" : t.dias > 30 ? "is-pede" : ""),
     exportar: [
@@ -337,8 +341,9 @@
     carregado: () => !!st.dados,
     // Os títulos em aberto de uma nota (Financeiro → Notas, coluna
     // Recebimento, 30/11/2026). Por orçamento, ou por contrato + competência.
-    titulosDe({ orcamento_id, omie_contrato, competencia } = {}) {
-      return lista0().filter(t => orcamento_id ? Number(t.orcamento_id) === Number(orcamento_id)
+    titulosDe({ nota_id, orcamento_id, omie_contrato, competencia } = {}) {
+      return lista0().filter(t => nota_id ? Number(t.nota_id) === Number(nota_id)
+        : orcamento_id ? Number(t.orcamento_id) === Number(orcamento_id)
         : t.contrato && Number(t.contrato.omie_codigo) === Number(omie_contrato) && (!competencia || t.contrato.competencia === competencia));
     },
     // O que a faixa do Financeiro mostra no "Pede ação".

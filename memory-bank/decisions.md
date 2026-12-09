@@ -1941,6 +1941,16 @@ número, situação, PDF, boletos e histórico na mesma página.
 - Mídia isolada por número, credencial e conteúdo; cache menor que a validade da Meta e sem reenvio automático em falha. Transferência é tentada após o documento; falha no anexo não deixa o lead sem equipe.
 - O roteiro padrão é revisado no código, com exportação TXT para aplicação explícita no painel. Não sobrescrever personalização salva em produção. Regras obrigatórias reforçam a política nova durante a transição. Ver [fluxo](../docs/modulos/whatsapp-ia.md#apresentação-de-telemetria-e-roteiro-revisado-03122026).
 
+## Nota é nota: a nota fiscal em tabela própria (07/12/2026)
+
+- **Sintoma:** o técnico viu NT-000354/355/356 em **Aprovados** como "Peças e serviços · PODE EXECUTAR". A nota sem orçamento (113) era um `orcamentos` falso, já aprovado, e a consulta do operador (`status = 'aprovado'`) não sabia excluí-lo; a de peças pendentes do prédio também não.
+- **Descartado: mais um filtro `origem <> 'nota'`.** Já havia seis espalhados (cliente, lista, documento, Hoje, Relatórios, editor) e cada tela nova teria de lembrar. Foram exatamente as duas que esqueceram que vazaram. O Pedro: *"nota é nota orçamento é orçamento, n tem pq os dois estar se confundindo"* e *"n quero gambiarra quero q arrume para ficar certo agora"*.
+- **Decidido:** tabela `notas` com `orcamento_id` **opcional e único**. A nota de orçamento continua uma por orçamento (a regra de 17/11); a sem orçamento tem NT-…, prédio e itens (`nota_linhas`) próprios. Boletos, títulos e avisos apontam para a nota (`nota_id`). Nenhuma tela de orçamento precisa saber que nota existe sem orçamento.
+- **O código de integração no Omie fica estável:** a nota de orçamento segue `ORC-<id>`; as notas que vieram dos orçamentos falsos guardam o `ORC-<id antigo>` com que já foram ao Omie (senão o "acha antes de criar" e a cobrança perderiam a OS/pedido). Só a nota sem orçamento nova usa o NT.
+- **A página da nota abre pelo id da nota.** O orçamento é um jeito de chegar: o servidor acha ou cria a nota dele. Os nomes `nota_*` das respostas ficaram os de antes, para o front mudar o mínimo.
+- **Duas migrations, não uma:** a 120 cria e copia sem apagar nada (o código velho continua de pé até o deploy); a 121 confere a cópia e só então derruba as colunas. Uma só obrigaria o deploy e a migration a acontecerem no mesmo instante.
+- Ver [nota-fiscal.md](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
+
 ## Filtros das listas: abrir em "Todos" (07/12/2026)
 
 - **A tela abre sempre em "Todos", sem filtro.** Pedido do Pedro: abrir já em "Pede ação" (ou "Em aberto") o incomodava, porque escondia coisa sem ele perceber. Vale para as listas do molde e para o Atendimento.

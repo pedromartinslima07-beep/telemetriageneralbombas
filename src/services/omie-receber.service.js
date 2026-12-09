@@ -7,8 +7,8 @@
 // Omie lista 190 títulos atrasados, muitos já pagos e nunca baixados pela
 // pessoa anterior: mostrar tudo seria ligar para quem já pagou. Entra aqui só
 // o título cuja nota saiu pelo sistema:
-//   · orçamento avulso: nCodOS = orcamentos.omie_os_codigo (NFS-e) ou
-//     nCodPedido = orcamentos.omie_pedido_codigo (DANFE);
+//   · nota de orçamento ou sem orçamento: nCodOS = notas.omie_os_codigo
+//     (NFS-e) ou nCodPedido = notas.omie_pedido_codigo (DANFE) — migration 120;
 //   · contrato do lote: nCodOS = omie_faturamento_itens.omie_os, ou o próprio
 //     título já casado pela conciliação (titulo_omie).
 //
@@ -87,14 +87,15 @@ async function _listarAVencerOmie() {
 // O que o sistema emitiu: de qual OS / pedido / título nasceu cada nota.
 async function _doSistema(db = pool) {
   const [o, f] = await Promise.all([
-    db.query(`SELECT id, omie_os_codigo, omie_pedido_codigo FROM orcamentos
+    db.query(`SELECT id, orcamento_id, omie_os_codigo, omie_pedido_codigo FROM notas
                WHERE omie_os_codigo IS NOT NULL OR omie_pedido_codigo IS NOT NULL`),
     db.query(`SELECT omie_contrato, competencia, omie_os, titulo_omie FROM omie_faturamento_itens
                WHERE status = 'faturado' AND (omie_os IS NOT NULL OR titulo_omie IS NOT NULL)`),
   ]);
   const porOs = new Map(), porPedido = new Map(), porTitulo = new Map();
   for (const x of o.rows) {
-    const v = { origem: "orcamento", orcamento_id: x.id };
+    // A nota sem orçamento (120) é origem "nota": não há orçamento para abrir.
+    const v = x.orcamento_id ? { origem: "orcamento", orcamento_id: x.orcamento_id, nota_id: x.id } : { origem: "nota", nota_id: x.id };
     if (x.omie_os_codigo) porOs.set(String(x.omie_os_codigo), v);
     if (x.omie_pedido_codigo) porPedido.set(String(x.omie_pedido_codigo), v);
   }
@@ -145,16 +146,17 @@ async function sincronizar({ listar = _listarAtrasadosOmie, listarAVencer = _lis
       await client.query("DELETE FROM omie_receber_atrasados");
       if (unicos.length) await client.query(
         `INSERT INTO omie_receber_atrasados (omie_codigo, omie_cliente, origem, orcamento_id, omie_contrato, competencia,
-           documento, parcela, numero_nf, valor, emissao, vencimento, conta_corrente, boleto_numero, atualizado_em)
+           documento, parcela, numero_nf, valor, emissao, vencimento, conta_corrente, boleto_numero, nota_id, atualizado_em)
          SELECT *, NOW() FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::int[], $5::bigint[], $6::text[],
-           $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[], $12::date[], $13::bigint[], $14::text[])`,
+           $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[], $12::date[], $13::bigint[], $14::text[], $15::int[])`,
         [unicos.map(x => x.t.codigo_lancamento_omie), unicos.map(x => x.t.codigo_cliente_fornecedor || null),
          unicos.map(x => x.o.origem), unicos.map(x => x.o.orcamento_id || null), unicos.map(x => x.o.omie_contrato || null),
          unicos.map(x => x.o.competencia || null), unicos.map(x => x.t.numero_documento || null),
          unicos.map(x => x.t.numero_parcela || null), unicos.map(x => x.t.numero_documento_fiscal || null),
          unicos.map(x => Number(x.t.valor_documento || 0)), unicos.map(x => _data(x.t.data_emissao)), unicos.map(x => x.venc),
          unicos.map(x => x.t.id_conta_corrente || null),
-         unicos.map(x => (x.t.boleto?.cGerado === "S" || x.t.boleto?.cNumBancario) ? String(x.t.boleto.cNumBancario || x.t.boleto.cNumBoleto || "") || null : null)]
+         unicos.map(x => (x.t.boleto?.cGerado === "S" || x.t.boleto?.cNumBancario) ? String(x.t.boleto.cNumBancario || x.t.boleto.cNumBoleto || "") || null : null),
+         unicos.map(x => x.o.nota_id || null)]
       );
       let avencerDoSistema = null;
       if (aVencer) {
@@ -166,9 +168,9 @@ async function sincronizar({ listar = _listarAtrasadosOmie, listarAVencer = _lis
           await client.query("DELETE FROM omie_receber_avencer");
           if (av.length) await client.query(
             `INSERT INTO omie_receber_avencer (omie_codigo, omie_cliente, origem, orcamento_id, omie_contrato, competencia,
-               documento, parcela, numero_nf, valor, emissao, vencimento, vence_hoje, conta_corrente, boleto_numero, atualizado_em)
+               documento, parcela, numero_nf, valor, emissao, vencimento, vence_hoje, conta_corrente, boleto_numero, nota_id, atualizado_em)
              SELECT *, NOW() FROM unnest($1::bigint[], $2::bigint[], $3::text[], $4::int[], $5::bigint[], $6::text[],
-               $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[], $12::date[], $13::boolean[], $14::bigint[], $15::text[])`,
+               $7::text[], $8::text[], $9::text[], $10::numeric[], $11::date[], $12::date[], $13::boolean[], $14::bigint[], $15::text[], $16::int[])`,
             [av.map(x => x.t.codigo_lancamento_omie), av.map(x => x.t.codigo_cliente_fornecedor || null),
              av.map(x => x.o.origem), av.map(x => x.o.orcamento_id || null), av.map(x => x.o.omie_contrato || null),
              av.map(x => x.o.competencia || null), av.map(x => x.t.numero_documento || null),
@@ -176,7 +178,8 @@ async function sincronizar({ listar = _listarAtrasadosOmie, listarAVencer = _lis
              av.map(x => Number(x.t.valor_documento || 0)), av.map(x => _data(x.t.data_emissao)), av.map(x => x.venc),
              av.map(x => !!x.t._vence_hoje || /HOJE/.test(String(x.t.status_titulo || ""))),
              av.map(x => x.t.id_conta_corrente || null),
-             av.map(x => (x.t.boleto?.cGerado === "S" || x.t.boleto?.cNumBancario) ? String(x.t.boleto.cNumBancario || x.t.boleto.cNumBoleto || "") || null : null)]);
+             av.map(x => (x.t.boleto?.cGerado === "S" || x.t.boleto?.cNumBancario) ? String(x.t.boleto.cNumBancario || x.t.boleto.cNumBoleto || "") || null : null),
+             av.map(x => x.o.nota_id || null)]);
           await client.query("RELEASE SAVEPOINT avencer");
           avencerDoSistema = av.length;
         } catch (e) {
@@ -217,11 +220,11 @@ async function sincronizar({ listar = _listarAtrasadosOmie, listarAVencer = _lis
 async function listar({ avencer = false } = {}) {
   const hoje = _hojeSP();
   const fonte = avencer
-    ? `(SELECT omie_codigo, omie_cliente, origem, orcamento_id, omie_contrato, competencia, documento, parcela, numero_nf,
+    ? `(SELECT omie_codigo, omie_cliente, origem, orcamento_id, nota_id, omie_contrato, competencia, documento, parcela, numero_nf,
                valor, emissao, vencimento, conta_corrente, boleto_numero, 'atrasado'::text AS situacao
           FROM omie_receber_atrasados
         UNION ALL
-        SELECT v.omie_codigo, v.omie_cliente, v.origem, v.orcamento_id, v.omie_contrato, v.competencia, v.documento, v.parcela, v.numero_nf,
+        SELECT v.omie_codigo, v.omie_cliente, v.origem, v.orcamento_id, v.nota_id, v.omie_contrato, v.competencia, v.documento, v.parcela, v.numero_nf,
                v.valor, v.emissao, v.vencimento, v.conta_corrente, v.boleto_numero, 'avencer'::text AS situacao
           FROM omie_receber_avencer v
          WHERE NOT EXISTS (SELECT 1 FROM omie_receber_atrasados x WHERE x.omie_codigo = v.omie_codigo))`
@@ -231,13 +234,14 @@ async function listar({ avencer = false } = {}) {
            -- ⚠️ "documento" já é coluna do título (a.*): o CNPJ do cliente vem
            -- com outro nome, senão um apaga o outro na linha.
            cl.razao_social, cl.nome_fantasia, cl.documento AS cliente_documento, cl.email, cl.telefone, cl.telefone2, cl.contato,
-           ct.numero AS contrato_numero,
+           ct.numero AS contrato_numero, o.numero AS orcamento_numero, nt.numero AS nota_codigo,
            p.pago_em AS marcado_pago_em, p.observacao AS marcado_obs, p.marcado_em, u.nome AS marcado_por_nome,
-           COALESCE(o.condominio_id, v.condominio_id, CASE WHEN auto.n = 1 THEN auto.condominio_id END) AS condominio_id
+           COALESCE(o.condominio_id, nt.condominio_id, v.condominio_id, CASE WHEN auto.n = 1 THEN auto.condominio_id END) AS condominio_id
       FROM ${fonte} a
       LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
       LEFT JOIN omie_contratos ct ON ct.omie_codigo = a.omie_contrato
       LEFT JOIN orcamentos o ON o.id = a.orcamento_id
+      LEFT JOIN notas nt ON nt.id = a.nota_id
       LEFT JOIN omie_cliente_vinculos v ON v.omie_cliente = a.omie_cliente
       LEFT JOIN LATERAL (
         SELECT MIN(c.id) AS condominio_id, COUNT(*)::int AS n FROM condominios c
@@ -260,6 +264,9 @@ async function listar({ avencer = false } = {}) {
       situacao: x.situacao,
       origem: x.origem,
       orcamento_id: x.orcamento_id,
+      orcamento_numero: x.orcamento_numero || null,
+      nota_id: x.nota_id || null,
+      nota_codigo: x.nota_codigo || null,
       contrato: x.omie_contrato ? { omie_codigo: Number(x.omie_contrato), numero: x.contrato_numero || null, competencia: x.competencia } : null,
       documento: x.documento, parcela: x.parcela, numero_nf: x.numero_nf,
       valor: Number(x.valor),

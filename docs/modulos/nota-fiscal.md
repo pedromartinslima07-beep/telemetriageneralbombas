@@ -24,7 +24,62 @@ SEFAZ.
 Mesmo com serviço junto, orçamento com peça **não** gera NFS-e. Foi decisão do
 Pedro, não limitação técnica.
 
+## Nota é nota: tabela própria (07/12/2026, migrations 120 e 121)
+
+> ⚠️ **Muda o que as duas seções seguintes contam sobre ONDE a nota mora.**
+> Até 07/12 a nota não era uma coisa: era um punhado de colunas `nota_*` em
+> `orcamentos`, e a nota sem orçamento nascia como um **orçamento falso**
+> (`origem = 'nota'`, NT-…, já aprovado). Cada tela que lista orçamento tinha
+> de lembrar de excluí-lo, e duas não lembraram: a de **Aprovados do técnico**
+> mostrou NT-000354/355/356 como "Peças e serviços · PODE EXECUTAR"
+> (`operador.routes.js`, `WHERE o.status = 'aprovado'`), e a de peças
+> pendentes do prédio também. O Pedro: *"nota é nota orçamento é orçamento,
+> n tem pq os dois estar se confundindo"* e *"n quero gambiarra"*. O porquê
+> está em [decisions.md](../../memory-bank/decisions.md).
+
+**O modelo:**
+
+| Tabela | O que é |
+|---|---|
+| `notas` | A nota. `orcamento_id` **opcional e único** (uma nota por orçamento). Sem orçamento: `numero` NT-…, `condominio_id` próprio. `status`, `tipo`, `numero_nf`, `url`, `valor`, `rascunho`, boleto e códigos do Omie: os antigos `nota_*` sem o prefixo. |
+| `nota_linhas` | Os itens da nota **sem** orçamento. A de orçamento usa as linhas dele. |
+| `nota_boletos` | As parcelas/boletos (era `orcamento_boletos`). |
+| `nota_id` em `cobranca_avisos`, `omie_receber_atrasados`, `omie_receber_avencer` | O título e o aviso apontam para a nota; `origem = 'nota'` quando ela não tem orçamento. |
+
+- **Código de integração no Omie** (`notas.omie_integracao`): nota de
+  orçamento `ORC-<id do orçamento>` (o de sempre, retomável); nota sem
+  orçamento nova, o NT-…; as que vieram dos orçamentos falsos guardam o
+  `ORC-<id antigo>` com que já foram ao Omie.
+- **A página abre pela nota** (`/admin/notas/:id/...`). O orçamento é só um
+  jeito de chegar: `POST /admin/orcamentos/avulsos/:id/nota` **acha ou cria**
+  a nota dele (vazia = rascunho) e devolve o id; `_nfAbrirPagina(orcId)`
+  usa isso e `_nfAbrirNota(notaId)` abre. Endereços: `#/orcamentos/<id>/nota`
+  (de orçamento) e `#/financeiro/notas/<id da nota>` (sem orçamento).
+- **O front lê a nota de `_nfData`** (`GET /admin/notas`, carregado junto
+  com os orçamentos em `carregarAvulsos`): Financeiro → Notas e Rascunhos,
+  ficha do prédio, Hoje (nota com erro), carteira e busca. A lista de
+  orçamentos continua trazendo os `nota_*` do orçamento (LEFT JOIN em
+  `notas`) e o `nota_id`, para o trilho e o "aprovado sem nota".
+- **O editor de orçamento não tem mais modo nota.** Os ramos `origem = 'nota'`
+  saíram de `admin.js`, `admin-orc-lista.js`, `admin-orc-doc.js`,
+  `cliente.routes.js` e dos serviços: não há mais o que excluir.
+- **Itens da nota sem orçamento:** `POST /admin/notas/:id/linhas`,
+  `PATCH|DELETE /admin/notas/linhas/:id`. Recusam (409) nota de orçamento e
+  nota emitida ou processando.
+- **Ordem em produção:** 120 (cria e copia; idempotente, não apaga coluna) →
+  push (deploy) → 121 (confere que tudo foi copiado, senão para com erro; só
+  então tira as colunas `nota_*`/`boleto_*`/`omie_*_codigo` de
+  `orcamentos`, a tabela `orcamento_boletos` e o valor `'nota'` do CHECK de
+  `origem`). **Não emitir nota entre a 120 e o deploy**: o código velho
+  gravaria nas colunas antigas.
+- Testes: `nota-sem-orcamento.test.js` (reescrito, 31/31), e os de DANFE,
+  itens editados, cliente no Omie, cobrado fora, linha/produto, avisos e
+  cobrança ajustados para semear a nota em `notas`.
+
 ## Nota sem orçamento (30/11/2026, migration 113)
+
+> Histórico: o "onde mora" desta seção e da seguinte foi substituído pela
+> tabela `notas` (seção acima). O que vale ainda é o desenho da tela.
 
 Pedido do Pedro: *"sinto falta de conseguir fazer uma nota que não tem
 orçamento"*, de serviço ou de peça, ligada só ao condomínio.

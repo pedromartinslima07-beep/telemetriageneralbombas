@@ -33,9 +33,9 @@
     // O.S. do pedido com o formulário "mandar ao operador" aberto (116).
     aprofundando: null,
   };
-  // A nota sem orçamento (origem 'nota', migration 113) mora no Financeiro,
-  // não aqui: ela não é proposta ao cliente.
-  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []).filter(o => o.origem !== "nota");
+  // A nota sem orçamento tem tabela própria (migration 120) e mora no
+  // Financeiro: não chega a _avData.
+  const docs = () => (typeof _avData !== "undefined" && Array.isArray(_avData) ? _avData : []);
   const pedidosOs = () => (typeof _orcData !== "undefined" && Array.isArray(_orcData) ? _orcData : []);
   const podeGravar = () => typeof _myRole === "undefined" || _myRole === "admin";
 

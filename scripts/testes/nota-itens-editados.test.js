@@ -44,8 +44,10 @@ const ok = (nome, cond, extra) => { r.push(!!cond); console.log((cond ? "✓ " :
       `INSERT INTO orcamento_linhas (orcamento_id, descricao, ficha_tecnica, quantidade, valor_unitario, natureza)
        VALUES ($1, 'Bomba de recalque Thebe', 'Desmontagem\nTroca de selo', 1, 2290, 'servico') RETURNING id`, [orcId])).rows[0].id;
 
-    const ver = async () => (await fetch(`${base}/admin/orcamentos/avulsos/${orcId}/nota`, { headers: H })).json();
-    const put = (corpo) => fetch(`${base}/admin/orcamentos/avulsos/${orcId}/nota/rascunho`, { method: "PUT", headers: H, body: JSON.stringify(corpo) });
+    // A nota do orçamento (migration 120): as rotas são pela nota.
+    const notaId = (await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao) VALUES ($1, 'ORC-' || $1::int) RETURNING id`, [orcId])).rows[0].id;
+    const ver = async () => (await fetch(`${base}/admin/notas/${notaId}`, { headers: H })).json();
+    const put = (corpo) => fetch(`${base}/admin/notas/${notaId}/rascunho`, { method: "PUT", headers: H, body: JSON.stringify(corpo) });
 
     let p = await ver();
     ok("sem edição: segue o orçamento, rateado", p.tipo === "nfse" && p.itens.length === 1 && p.total === 2175.5 && p.rateado === true && p.itens_editados === null, p);
@@ -65,8 +67,8 @@ const ok = (nome, cond, extra) => { r.push(!!cond); console.log((cond ? "✓ " :
     ok("o orçamento não mudou", l.descricao === "Bomba de recalque Thebe" && l.ficha_tecnica === "Desmontagem\nTroca de selo" && Number(l.quantidade) === 1 && Number(l.valor_unitario) === 2290 && Number(o.valor) === 2175.5, { l, o });
 
     // A OS que iria ao Omie (a emissão monta os itens assim em _emitirNfse).
-    const conf = await nf.preparar(orcId);
-    const os = nf.montarOs({ orc: { id: orcId }, itens: conf.itens.map(y => ({ descricao: y.descricao, ficha_tecnica: y.ficha_tecnica || null, quantidade: y.quantidade, unitCent: Math.round(y.valor_unitario * 100) })), nCodCli: 1, pagamento: null, emails: [] });
+    const conf = await nf.preparar(notaId);
+    const os = nf.montarOs({ orc: { id: notaId, omie_integracao: `ORC-${orcId}` }, itens: conf.itens.map(y => ({ descricao: y.descricao, ficha_tecnica: y.ficha_tecnica || null, quantidade: y.quantidade, unitCent: Math.round(y.valor_unitario * 100) })), nCodCli: 1, pagamento: null, emails: [] });
     const sv = os.ServicosPrestados[0];
     ok("a OS leva a descrição, a quantidade e o unitário editados", sv.cDescServ === "CONSERTO DA BOMBA THEBE|DESMONTAGEM|REBOBINAMENTO" && sv.nQtde === 2 && sv.nValUnit === 1000.25, sv);
 

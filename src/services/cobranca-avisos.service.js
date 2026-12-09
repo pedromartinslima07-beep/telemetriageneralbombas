@@ -19,7 +19,7 @@
 // cópias `omie_receber_avencer` e `omie_receber_atrasados`.
 //
 // PARA QUEM: os mesmos e-mails para os quais o Omie mandou a nota (decisão do
-// Pedro, 23/11/2026) — `orcamentos.nota_emails` na nota de orçamento; nos
+// Pedro, 23/11/2026) — `notas.emails` na nota emitida pelo sistema (120); nos
 // contratos, os da nota mais recente do cliente no Omie
 // (omie-emails.service.js; em 2026 é o cliente + uma cópia da General).
 //
@@ -83,7 +83,7 @@ function etapaDe(t, hoje, r) {
 // marcados como pagos aqui ficam de fora.
 async function _abertos(db = pool) {
   const q = (tab, atrasado) => `
-    SELECT t.omie_codigo, t.omie_cliente, t.origem, t.orcamento_id, t.omie_contrato, t.parcela, t.numero_nf,
+    SELECT t.omie_codigo, t.omie_cliente, t.origem, t.orcamento_id, t.nota_id, t.omie_contrato, t.parcela, t.numero_nf,
            t.valor, t.vencimento, ${atrasado ? "FALSE" : "t.vence_hoje"} AS vence_hoje, ${atrasado} AS atrasado,
            t.boleto_numero, t.conta_corrente
       FROM ${tab} t
@@ -94,9 +94,12 @@ async function _abertos(db = pool) {
 
 // Os destinatários de um título. Não lança: sem lista, devolve [].
 async function destinatariosDe(t, { leitor } = {}) {
-  if (t.origem === "orcamento" && t.orcamento_id) {
-    const o = (await pool.query(`SELECT nota_emails FROM orcamentos WHERE id = $1`, [t.orcamento_id])).rows[0];
-    const l = emailsOmie.separar(o && o.nota_emails);
+  // A nota que o sistema emitiu (de orçamento ou sem orçamento, migration 120).
+  if (t.nota_id || (t.origem === "orcamento" && t.orcamento_id)) {
+    const n = (await pool.query(
+      t.nota_id ? `SELECT emails FROM notas WHERE id = $1` : `SELECT emails FROM notas WHERE orcamento_id = $1`,
+      [t.nota_id || t.orcamento_id])).rows[0];
+    const l = emailsOmie.separar(n && n.emails);
     if (l.length) return l;
   }
   if (!t.omie_cliente) return [];
@@ -125,11 +128,11 @@ async function montarFila({ hoje = _hojeSP(), leitor } = {}) {
     try { para = await destinatariosDe(t, { leitor }); } catch (_) { para = []; }
     const ins = await pool.query(
       `INSERT INTO cobranca_avisos (omie_titulo, etapa, vencimento, dias, omie_cliente, origem, orcamento_id, valor, numero_nf,
-         destinatarios, status)
-       VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11)
+         destinatarios, status, nota_id)
+       VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (omie_titulo, etapa, vencimento) DO NOTHING`,
       [t.omie_codigo, etapa, _iso(t.vencimento), _dias(hoje, _iso(t.vencimento)), t.omie_cliente, t.origem, t.orcamento_id,
-        t.valor, t.numero_nf, para.length ? para.join(", ") : null, para.length ? "pendente" : "sem_email"]);
+        t.valor, t.numero_nf, para.length ? para.join(", ") : null, para.length ? "pendente" : "sem_email", t.nota_id || null]);
     novos += ins.rowCount;
   }
   // O que esperava aprovação e deixou de valer hoje: não sai mais.
@@ -161,7 +164,7 @@ async function listar() {
   const [rs, r] = await Promise.all([
     pool.query(`
       SELECT a.*, to_char(a.vencimento, 'YYYY-MM-DD') AS venc, cl.razao_social, cl.nome_fantasia, cl.documento AS cliente_documento,
-             u.nome AS enviado_por_nome, o.numero AS orcamento_numero, ct.numero AS contrato_numero,
+             u.nome AS enviado_por_nome, o.numero AS orcamento_numero, nt.numero AS nota_codigo, ct.numero AS contrato_numero,
              COALESCE(av.valor, at.valor) AS valor_agora,
              (av.omie_codigo IS NOT NULL OR at.omie_codigo IS NOT NULL) AS aberto,
              COALESCE(av.boleto_numero, at.boleto_numero) AS boleto_numero
@@ -169,6 +172,7 @@ async function listar() {
         LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
         LEFT JOIN usuarios u ON u.id = a.enviado_por
         LEFT JOIN orcamentos o ON o.id = a.orcamento_id
+        LEFT JOIN notas nt ON nt.id = a.nota_id
         LEFT JOIN omie_receber_avencer av ON av.omie_codigo = a.omie_titulo
         LEFT JOIN omie_receber_atrasados at ON at.omie_codigo = a.omie_titulo
         LEFT JOIN omie_contratos ct ON ct.omie_codigo = COALESCE(av.omie_contrato, at.omie_contrato)
@@ -180,6 +184,7 @@ async function listar() {
     avisos: rs.rows.map(x => ({
       id: x.id, omie_titulo: Number(x.omie_titulo), etapa: x.etapa, etapa_nome: ETAPAS[x.etapa] || x.etapa,
       vencimento: x.venc, dias: x.dias, origem: x.origem, orcamento_id: x.orcamento_id,
+      nota_id: x.nota_id || null, nota_codigo: x.nota_codigo || null,
       orcamento_numero: x.orcamento_numero || null, contrato_numero: x.contrato_numero || null,
       valor: x.valor == null ? null : Number(x.valor), numero_nf: x.numero_nf,
       cliente: { omie_codigo: x.omie_cliente == null ? null : Number(x.omie_cliente), nome: x.nome_fantasia || x.razao_social || null, razao_social: x.razao_social, documento: x.cliente_documento },
@@ -197,12 +202,12 @@ async function listar() {
 async function _aviso(id) {
   const { rows } = await pool.query(`
     SELECT a.*, to_char(a.vencimento, 'YYYY-MM-DD') AS venc, cl.razao_social, cl.nome_fantasia,
-           o.nota_url, COALESCE(av.parcela, at.parcela) AS parcela,
+           n.url AS nota_url, COALESCE(av.parcela, at.parcela) AS parcela,
            COALESCE(av.boleto_numero, at.boleto_numero) AS boleto_numero,
            (av.omie_codigo IS NOT NULL OR at.omie_codigo IS NOT NULL) AS aberto
       FROM cobranca_avisos a
       LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
-      LEFT JOIN orcamentos o ON o.id = a.orcamento_id
+      LEFT JOIN notas n ON n.id = COALESCE(a.nota_id, (SELECT x.id FROM notas x WHERE x.orcamento_id = a.orcamento_id))
       LEFT JOIN omie_receber_avencer av ON av.omie_codigo = a.omie_titulo
       LEFT JOIN omie_receber_atrasados at ON at.omie_codigo = a.omie_titulo
      WHERE a.id = $1`, [id]);

@@ -101,6 +101,8 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 121 | notas_limpar_orcamentos | Confere que a 120 copiou tudo (senão para com erro) e tira de `orcamentos` as colunas `nota_*`, `boleto_*` e `omie_*_codigo`, a tabela `orcamento_boletos` e o `'nota'` do CHECK de `origem`. ✅ Teste (07/12/2026). ⏳ **Produção: DEPOIS do deploy** do código da 120 |
+| 120 | notas | A nota fiscal ganha tabela própria: **`notas`** (`orcamento_id` opcional e único; sem orçamento, NT-… e prédio próprios), **`nota_linhas`**, **`nota_boletos`**; `nota_id` em `cobranca_avisos`, `omie_receber_atrasados` e `omie_receber_avencer`. Copia as notas das colunas de `orcamentos` e transforma os orçamentos falsos (`origem = 'nota'`) em notas, apagando-os. ✅ Teste (07/12/2026). ⏳ **Produção: ANTES do push** |
 | 119 | alertas_assumido | `alertas.assumido_por` (FK `usuarios`, `ON DELETE SET NULL`) e `assumido_em`: quem assumiu o alerta de telemetria no Monitoramento. ✅ Teste e produção (03/12/2026; produção pelo console do Railway). Ver a entrada de 03/12/2026 abaixo |
 | 118 | whatsapp_vinculo_status | `clientes_whatsapp.condominio_informado_id` (o condomínio que o contato disse ser o dele, a confirmar pela equipe) e `mensagens_whatsapp.status_envio`, `status_em`, `erro_envio` (o que a Meta disse de cada mensagem enviada). ✅ Teste e ✅ **produção** (03/12/2026, antes do push; colunas conferidas). Ver a entrada de 03/12/2026 abaixo |
 | 117 | orcamento_cobrado_fora | `orcamentos.cobrado_fora_em`, `cobrado_fora_por`, `cobrado_fora_obs`: aprovado cobrado pelo Omie fora do sistema sai da fila de sem nota. ✅ Teste e ✅ **produção** (02/12/2026, antes do push). Ver a entrada de 02/12/2026 abaixo |
@@ -20165,3 +20167,25 @@ as listas (`os`, `orc`, `prev`, `condo`, `eq`, `colab`, `omie-contratos`,
 `cobranca`, `cobranca-avisos`, `guias`, `financeiro`, `atendimento`) com
 `?v` +1. Detalhes em
 [Redesenho do admin](modulos/redesenho-admin.md#filtros-das-listas-07122026).
+
+## 2026-12-07 — Nota é nota: a nota fiscal sai de dentro do orçamento
+
+Migrations **120** (`notas`, `nota_linhas`, `nota_boletos`, `nota_id` nos
+títulos e avisos; copia tudo) e **121** (tira as colunas antigas de
+`orcamentos`). O técnico viu NT-000354/355/356 na aba **Aprovados** como
+"Peças e serviços · PODE EXECUTAR": a nota sem orçamento era um orçamento
+falso aprovado, e a consulta do operador não sabia excluí-lo. Em vez de mais um
+filtro, a nota virou entidade: com orçamento (um por orçamento) ou sem.
+A página da nota abre pelo id dela (`/admin/notas/:id/...`), a nota sem
+orçamento mora em `#/financeiro/notas/<id da nota>`, o editor de orçamento
+perdeu o modo nota e as telas leem as notas de `_nfData` (`GET /admin/notas`).
+Backend: `nota-fiscal.service.js`, `nota-fiscal.routes.js` (rotas novas),
+`admin.routes.js`, `cliente.routes.js`, `relatorios.routes.js`,
+`financeiro`, `omie-receber`, `cobranca-avisos`, `orcamento-vencimento`;
+`linha-produto.service.js` novo. Front: `admin.js?v=474`, `admin.css?v=453`,
+`admin-nota.js?v=15`, `admin-nota-nova.js?v=4`, `admin-financeiro.js?v=16`,
+`admin-carteira.js?v=17`, `admin-condominio.js?v=24`, `admin-busca.js?v=6`,
+`admin-orc-lista.js?v=10`, `admin-orc-doc.js?v=8`, `admin-cobranca.js?v=9`,
+`admin-cobranca-avisos.js?v=5`. Testes ajustados e a bateria inteira rodada
+com a 121 aplicada no banco de teste. Detalhes em
+[nota-fiscal.md](modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).

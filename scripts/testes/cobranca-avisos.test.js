@@ -119,9 +119,12 @@ async function main() {
   } finally { omie.chamar = origChamar; }
 
   // ── B. os títulos do sistema ───────────────────────────────────────────────
-  const orc = (await pool.query(`INSERT INTO orcamentos (numero, status, criado_por, omie_os_codigo, nota_emails, nota_url)
-      VALUES ('TESTE-AVI-1', 'aprovado', $1, $2, 'sindico@predio.com, copia@generalbombas.com', 'https://nfse.exemplo/nota') RETURNING id`, [adm, OS.orc])).rows[0].id;
-  await pool.query(`INSERT INTO orcamentos (numero, status, criado_por, omie_os_codigo) VALUES ('TESTE-AVI-2', 'aprovado', $1, $2)`, [adm, OS.sem]);
+  // A nota mora em notas (migration 120); apagar o orçamento leva a nota junto.
+  const orc = (await pool.query(`INSERT INTO orcamentos (numero, status, criado_por) VALUES ('TESTE-AVI-1', 'aprovado', $1) RETURNING id`, [adm])).rows[0].id;
+  await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao, status, omie_os_codigo, emails, url)
+      VALUES ($1, 'ORC-' || $1::int, 'emitida', $2, 'sindico@predio.com, copia@generalbombas.com', 'https://nfse.exemplo/nota')`, [orc, OS.orc]);
+  const orc2 = (await pool.query(`INSERT INTO orcamentos (numero, status, criado_por) VALUES ('TESTE-AVI-2', 'aprovado', $1) RETURNING id`, [adm])).rows[0].id;
+  await pool.query(`INSERT INTO notas (orcamento_id, omie_integracao, status, omie_os_codigo) VALUES ($1, 'ORC-' || $1::int, 'emitida', $2)`, [orc2, OS.sem]);
   await pool.query(`INSERT INTO omie_clientes (omie_codigo, razao_social, nome_fantasia) VALUES ($1, 'COND TESTE AVISO', 'Condomínio Aviso'), ($2, 'SEM EMAIL LTDA', NULL)
       ON CONFLICT (omie_codigo) DO NOTHING`, [CLI.orc, CLI.sem]);
 

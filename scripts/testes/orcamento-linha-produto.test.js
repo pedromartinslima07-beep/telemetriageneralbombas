@@ -99,12 +99,13 @@ const ok = (nome, cond) => r.push([nome, cond]);
     ok("GET das linhas: uma linha, com produto", g.st === 200 && g.j.length === 1 && g.j[0].produto_codigo === prod.codigo);
 
     // ── nota emitida trava produto e natureza, não o valor ───────────
-    await pool.query("UPDATE orcamentos SET nota_status = 'emitida' WHERE id = $1", [orc]);
+    // A nota mora em notas (migration 120).
+    await pool.query("INSERT INTO notas (orcamento_id, omie_integracao, status) VALUES ($1, 'ORC-' || $1::int, 'emitida') ON CONFLICT (orcamento_id) DO UPDATE SET status = 'emitida'", [orc]);
     ok("nota emitida: trocar produto → 409", (await req("PATCH", `/admin/orcamentos/avulsos/linhas/${linha}`, { omie_produto_codigo: null })).st === 409);
     ok("nota emitida: natureza → 409", (await req("PATCH", `/admin/orcamentos/avulsos/linhas/${linha}`, { natureza: "servico" })).st === 409);
     ok("nota emitida: valor continua editável", (await req("PATCH", `/admin/orcamentos/avulsos/linhas/${linha}`, { valor_unitario: 130 })).st === 200);
     ok("nota emitida: POST com produto → 409", (await req("POST", `/admin/orcamentos/avulsos/${orc}/linhas`, { descricao: "y", omie_produto_codigo: cod })).st === 409);
-    await pool.query("UPDATE orcamentos SET nota_status = NULL WHERE id = $1", [orc]);
+    await pool.query("DELETE FROM notas WHERE orcamento_id = $1", [orc]);
 
     // ── "a última vez" vem de orçamento aprovado, não do próprio ──────
     const aprov = await novoOrc("aprovado");

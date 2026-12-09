@@ -6,7 +6,7 @@
 // GLOBAL (topbar)") por uma paleta de comandos, como Linear e GitHub. Procura
 // no que o painel JÁ CARREGOU — nenhuma rota nova, nenhum fetch:
 //   condomínios (_condominios), reservatórios (_statusData), chamados
-//   (_chamadosData), O.S. (_osData), orçamentos e notas (_avData),
+//   (_chamadosData), O.S. (_osData), orçamentos (_avData), notas (_nfData),
 //   pessoas (_tecnicosData), e as telas e ações do menu.
 // O que o perfil não carrega (operador: O.S., orçamentos) simplesmente não
 // aparece, porque a coleção está vazia para ele.
@@ -27,6 +27,7 @@
     chamados:    () => (typeof _chamadosData !== "undefined" ? _chamadosData : []),
     os:          () => (typeof _osData !== "undefined" ? _osData : []),
     orcamentos:  () => (typeof _avData !== "undefined" ? _avData : []),
+    notas:       () => (typeof _nfData !== "undefined" ? _nfData : []),
     tecnicos:    () => (typeof _tecnicosData !== "undefined" ? _tecnicosData : []),
   };
   const ico = n => `<i data-lucide="${n}" aria-hidden="true"></i>`;
@@ -109,6 +110,14 @@
       out.push({ g: "Orçamentos", ic: "file-text", t: `${o.numero || "Orçamento #" + o.id}${o.titulo ? " · " + o.titulo : ""}`,
         s: [o.condominio_nome || nomeCondo(o.condominio_id) || o.cliente_nome, typeof _avStatusLabel === "function" ? _avStatusLabel(o.status) : o.status].filter(Boolean).join(" · "),
         extra: `${o.nota_numero || ""}`, abrir: () => _cfAbrirOrcamento(o.id) });
+    }
+    // A nota sem orçamento (migration 120) não está nos orçamentos: entra aqui.
+    // A de orçamento já aparece pelo orçamento (o nº da nota está no extra).
+    for (const n of arr(col.notas())) {
+      if (n.orcamento_id) continue;
+      out.push({ g: "Notas fiscais", ic: "receipt", t: `${n.numero || "Nota #" + n.id}${n.nota_numero ? " · nº " + n.nota_numero : ""}`,
+        s: [n.condominio_nome || nomeCondo(n.condominio_id), n.nota_status ? n.nota_status : "rascunho"].filter(Boolean).join(" · "),
+        extra: `${n.nota_numero || ""}`, recente: n.criado_em, abrir: () => _nfAbrirNota(n.id, { orcId: null }) });
     }
     for (const t of arr(col.tecnicos())) {
       if (t.ativo === false) continue;
