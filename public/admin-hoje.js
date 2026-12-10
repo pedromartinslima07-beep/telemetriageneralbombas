@@ -35,15 +35,13 @@ let _hjSel = null;             // condomínio com o balão aberto
 let _hjRota = null;            // técnico com o caminho desenhado
 let _hjQuente = null;
 let _hjEnquadrado = false;
+// O mapa da Hoje é o mapa de Condomínios (mesmo estado, pino e legenda, de
+// GBMapaBase): Pedro pediu "exatamente igual", sem camada nem cor própria
+// (10/12/2026). Só os técnicos ligam e desligam, como lá.
 const _hjCam = (() => {
-  // "resolver" (10/12/2026): a papelada (O.S. a enviar, nota a emitir,
-  // contrato vencido) virou camada própria, desligada. Com ela no "Pede ação",
-  // o mapa da carteira real ficou com ~40 gotas cinza e escondia o urgente.
-  const pad = { acao: true, visitas: true, tec: true, resolver: false, carteira: false };
-  try { return Object.assign(pad, JSON.parse(localStorage.getItem("gb_hj_camadas") || "{}")); } catch (_) { return pad; }
+  const pad = { tec: true };
+  try { return { tec: JSON.parse(localStorage.getItem("gb_hj_camadas") || "{}").tec !== false }; } catch (_) { return pad; }
 })();
-const _HJ_CAMADAS = [["acao", "Pede ação", "triangle-alert"], ["visitas", "Visitas de hoje", "wrench"], ["tec", "Técnicos", "hard-hat"],
-  ["resolver", "Para resolver", "clipboard-list"], ["carteira", "Carteira toda", "building-2"]];
 
 const _hjEsc = (s) => (typeof _cfEsc === "function" ? _cfEsc(s) : String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])));
 const _hjIco = (n) => `<i data-lucide="${n}" aria-hidden="true"></i>`;
@@ -243,8 +241,9 @@ function _hjSemanaHtml() {
 // ===== O DIA NO MAPA =====
 
 function _hjCamadasHtml() {
-  return `<div class="hj-camadas" role="group" aria-label="Mostrar no mapa">${_HJ_CAMADAS.map(([k, n, i]) =>
-    `<button type="button" class="hj-cam${_hjCam[k] ? " is-on" : ""}" data-hj-cam="${k}" aria-pressed="${_hjCam[k]}">${_hjIco(i)}${n}</button>`).join("")}</div>`;
+  return `<div class="hj-camadas" role="group" aria-label="Mapa">
+    <button type="button" class="hj-cam${_hjCam.tec ? " is-on" : ""}" data-hj-cam="tec" aria-pressed="${_hjCam.tec}">${_hjIco("hard-hat")}Técnicos</button>
+    <button type="button" class="hj-cam" data-hj-tudo title="Enquadrar a carteira toda">${_hjIco("maximize")}Carteira toda</button></div>`;
 }
 
 // A coordenada do cadastro; sem ela, a que veio no status da telemetria
@@ -269,17 +268,14 @@ function _hjPredios() {
     if (!m.has(k)) m.set(k, { id: k, nome: nome || _icNomeCondo(k), pend: [], vis: [] });
     return m.get(k);
   };
+  // A carteira inteira entra, mesmo sem nada hoje: no mapa ela fica "em dia".
+  for (const c of (_condominios || [])) if (c.ativo !== false) pega(c.id, c.nome_fantasia || c.nome);
   let fila = [];
   try { fila = _icDadosProntos() ? _icFila() : []; } catch (e) { console.warn("[hoje] fila:", e); }
   for (const it of fila) pega(it.condo, it.condoNome)?.pend.push(it);
   const { lista } = _hjEquipe();
   for (const x of lista) for (const it of x.ag) pega(it.condominio_id, it.condominio_nome)?.vis.push({ it, tec: x });
   for (const p of m.values()) {
-    // No mapa, "pede ação" é só vermelho e amarelo; o cinza da fila é papelada
-    // e vai para a camada "Para resolver".
-    p.urg = p.pend.filter(f => f.cor === "ri" || f.cor === "at");
-    p.papel = p.pend.filter(f => f.cor !== "ri" && f.cor !== "at");
-    p.est = p.urg.some(f => f.cor === "ri") ? "ri" : p.urg.length ? "at" : "ok";
     p.prox = p.vis.filter(v => !v.it.concluido && !v.it.dia_inteiro && v.it.inicio && _hjEstadoVisita(v.it) !== "passou")
       .sort((a, b) => new Date(a.it.inicio) - new Date(b.it.inicio))[0] || null;
   }
@@ -287,9 +283,7 @@ function _hjPredios() {
 }
 
 function _hjLegendaHtml() {
-  const g = window.GBMapaBase?.gota;
-  if (!g) return "";
-  return `<span>${g("ri", 12)}Urgente</span><span>${g("at", 12)}Atenção</span><span>${g("ok", 12)}Visita de hoje</span><span><i class="hj-leg-tec"></i>Técnico</span>${_hjCam.resolver ? `<span><i class="hj-leg-papel"></i>Para resolver</span>` : ""}`;
+  return window.GBMapaBase?.legendaHtml?.() || "";
 }
 
 // Chamado por renderInicio depois de cada desenho (e quando o HTML não mudou).
@@ -299,7 +293,7 @@ function _hjMapaDepois(root) {
     if (!_hjMapaCx) {
       _hjMapaCx = document.createElement("div");
       _hjMapaCx.className = "hj-mapa-cx";
-      _hjMapaCx.innerHTML = `<div class="hj-mapa" role="region" aria-label="Mapa do dia"></div>
+      _hjMapaCx.innerHTML = `<div class="hj-mapa cm-mapa" role="region" aria-label="Mapa do dia"></div>
         <div class="hj-leg" aria-label="Legenda"></div>
         <div class="hj-balao" hidden aria-live="polite"></div>`;
     }
@@ -329,6 +323,10 @@ async function _hjCriarMapa() {
     });
     _hjMapa.touchZoomRotate.disableRotation();
     _hjMapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+    // Como em Condomínios: nome dos pinos pequenos aparece de perto, e os
+    // nomes que se trombam cedem a vez.
+    _hjMapa.on("zoom", () => el.classList.toggle("is-perto", _hjMapa.getZoom() >= 13.5));
+    _hjMapa.on("moveend", () => requestAnimationFrame(() => B.rotulos(".hj-mapa .cm-pin-nome")));
     await new Promise((ok, falha) => {
       const t = setTimeout(() => falha(new Error("mapa não carregou em 12 s")), 12000);
       _hjMapa.once("load", () => { clearTimeout(t); ok(); });
@@ -358,20 +356,14 @@ async function _hjCriarMapa() {
 function _hjPinos() {
   if (!_hjMapa || _hjMapaEstado !== "ok") return;
   const B = window.GBMapaBase;
-  const predios = _hjPredios();
-  const tecs = (Array.isArray(_tecLocs) ? _tecLocs : [])
-    .map(l => ({ ...l, lat: Number(l.lat), lng: Number(l.lng) })).filter(l => Number.isFinite(l.lat) && Number.isFinite(l.lng));
-  const equipe = _hjEquipe().lista;
-  const corTec = (id) => equipe.find(x => Number(x.t.id) === Number(id))?.cor || "ok";
+  const todos = B.dados().filter(x => x.ll);
+  const tecs = _hjCam.tec ? B.tecLista() : [];
 
   // Só refaz quando o que os pinos mostram mudou.
-  const ass = JSON.stringify([_hjCam, _hjSel, [...predios.values()].map(p => [p.id, p.est, p.urg.length, p.papel.length, p.prox?.it.inicio || ""]),
-    tecs.map(t => [t.tecnico_id, t.lat.toFixed(4), t.lng.toFixed(4), corTec(t.tecnico_id)]),
-    _hjCam.carteira ? (_condominios || []).length : 0]);
+  const ass = JSON.stringify([_hjSel, todos.map(x => [x.id, x.est, x.pend.length, x.ll]),
+    tecs.map(t => [t.tecnico_id, t.lat.toFixed(4), t.lng.toFixed(4)])]);
   if (ass === _hjAssinatura) return;
   _hjAssinatura = ass;
-  const leg = _hjMapaCx.querySelector(".hj-leg");
-  if (leg) leg.innerHTML = _hjLegendaHtml();
 
   _hjMarcas.forEach(m => m.remove());
   _hjMarcas = [];
@@ -379,58 +371,25 @@ function _hjPinos() {
     const el = document.createElement("div");
     el.className = "hj-mk";
     Object.assign(el.dataset, data || {});
-    el.style.zIndex = String(z || 1);
+    el.style.zIndex = String(z);
     el.innerHTML = html;
     _hjMarcas.push(new maplibregl.Marker({ element: el, anchor: ancora }).setLngLat(ll).addTo(_hjMapa));
-    return el;
   };
-  const pts = [];
-  const postos = new Set();   // prédios que já têm marca: a "Carteira toda" não repete
-  const ORD = { ok: 0, at: 2, ri: 3 };
-  for (const p of [...predios.values()].sort((a, b) => ORD[a.est] - ORD[b.est])) {
-    const acao = p.urg.length > 0 && _hjCam.acao;
-    const visita = p.vis.length > 0 && _hjCam.visitas;
-    const papel = p.papel.length > 0 && _hjCam.resolver;
-    if (!acao && !visita && !papel) continue;
-    const ll = _hjCoord(p.id);
-    if (!ll) continue;
-    postos.add(p.id);
-    if (!acao && !visita) {
-      // Só papelada: ponto pequeno, como a carteira, mas em cinza-azulado.
-      add(`<span class="hj-papel${_hjSel === p.id ? " is-sel" : ""}" title="${_hjEsc(p.nome)} · ${p.papel.length} para resolver">${p.papel.length > 1 ? p.papel.length : ""}</span>`,
-        ll, "center", { hjC: p.id }, 5);
-      continue;
-    }
-    const est = acao ? p.est : "ok";
-    const w = acao ? 30 : 22, h = Math.round(w * 1.3);
-    const hora = visita && p.prox ? `<span class="hj-pin-hora">${_hjHM(p.prox.it.inicio)}</span>` : "";
-    const badge = acao && p.urg.length > 1 ? `<b class="hj-badge">${p.urg.length}</b>` : "";
-    add(`<span class="hj-pin${_hjSel === p.id ? " is-sel" : ""}${_hjQuente === p.id ? " is-quente" : ""}" style="width:${w}px;height:${h}px">${B.gota(est, w)}${badge}${hora}<span class="hj-pin-nome">${_hjEsc(p.nome)}</span></span>`,
-      ll, "bottom", { hjC: p.id }, 10 + ORD[est]);
-    pts.push(ll);
+  // O mesmo pino de Condomínios, urgentes por cima.
+  for (const x of [...todos].sort(B.ordem).reverse()) {
+    const [html] = B.pinoHtml(x, _hjSel === x.id);
+    add(html, [x.ll[1], x.ll[0]], "bottom", { hjC: x.id }, 1000 + B.Z[x.est]);
   }
-  if (_hjCam.carteira) {
-    for (const c of (_condominios || [])) {
-      if (c.ativo === false || postos.has(Number(c.id))) continue;
-      const ll = _hjCoord(c.id);
-      if (ll) add(`<span class="hj-quieto" title="${_hjEsc(c.nome_fantasia || c.nome)}"></span>`, ll, "center", { hjC: c.id, hjQuieto: "1" }, 1);
-    }
-  }
-  if (_hjCam.tec) {
-    for (const t of tecs) {
-      const nome = t.nome || "Técnico";
-      const ini = nome.split(/\s+/).slice(0, 2).map(x => x[0] || "").join("").toUpperCase();
-      add(`<span class="hj-tec is-${corTec(t.tecnico_id)}" title="${_hjEsc(nome)}${t.capturada_em ? " · visto " + _icHa(t.capturada_em) : ""}">${_hjEsc(ini)}</span>`,
-        [t.lng, t.lat], "center", { hjTecMk: t.tecnico_id }, 30);
-      pts.push([t.lng, t.lat]);
-    }
-  }
-  if (!_hjEnquadrado && pts.length) {
-    const b = new maplibregl.LngLatBounds();
-    pts.forEach(p => b.extend(p));
-    _hjMapa.fitBounds(b, { padding: { top: 60, bottom: 50, left: 60, right: 60 }, maxZoom: 13.5, duration: 0 });
+  for (const t of tecs) add(B.tecHtml(t), [t.lng, t.lat], "center", { hjTecMk: t.tecnico_id }, 3000);
+  if (!_hjEnquadrado && todos.length) {
+    // Como em Condomínios: com muitos pinos, enquadra o miolo (tira 5% de cada ponta).
+    const pts = todos.map(x => x.ll);
+    const [[la0, lo0], [la1, lo1]] = pts.length > 8 ? B.miolo(pts) : [pts.reduce((m, p) => [Math.min(m[0], p[0]), Math.min(m[1], p[1])], [90, 180]),
+      pts.reduce((m, p) => [Math.max(m[0], p[0]), Math.max(m[1], p[1])], [-90, -180])];
+    _hjMapa.fitBounds([[lo0, la0], [lo1, la1]], { padding: { top: 60, bottom: 60, left: 50, right: 60 }, maxZoom: 14, duration: 0 });
     _hjEnquadrado = true;
   }
+  requestAnimationFrame(() => B.rotulos(".hj-mapa .cm-pin-nome"));
   if (_hjRota) _hjDesenharRota(_hjRota);
 }
 
@@ -464,7 +423,7 @@ function _hjDesenharRota(tecId) {
 function _hjAcender(id, on) {
   _hjQuente = on ? Number(id) : null;
   _hjMapaCx?.querySelectorAll(`.hj-mk[data-hj-c="${id}"]`).forEach(m => {
-    m.querySelector(".hj-pin")?.classList.toggle("is-quente", on);
+    m.querySelector(".cm-pin")?.classList.toggle("is-quente", on);
     m.classList.toggle("is-frente", on);
   });
   document.querySelectorAll(`#icRoot [data-hj-c="${id}"]:not(.hj-mk)`).forEach(e => e.classList.toggle("is-par", on));
@@ -502,6 +461,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!sec) return;
   sec.addEventListener("click", (e) => {
     const cam = e.target.closest("[data-hj-cam]");
+    if (e.target.closest("[data-hj-tudo]")) { _hjEnquadrado = false; _hjAssinatura = ""; _hjPinos(); return; }
     if (cam) {
       _hjCam[cam.dataset.hjCam] = !_hjCam[cam.dataset.hjCam];
       try { localStorage.setItem("gb_hj_camadas", JSON.stringify(_hjCam)); } catch (_) {}
@@ -519,7 +479,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Clique no pino abre o balão; num item com prédio, o mapa vai até ele
     // (a ação do próprio item continua com admin-carteira.js).
     const mk = e.target.closest(".hj-mk[data-hj-c]");
-    if (mk && !mk.dataset.hjQuieto) { e.stopPropagation(); _hjBalao(mk.dataset.hjC); return; }
+    if (mk && mk.dataset.hjC) { e.stopPropagation(); _hjBalao(mk.dataset.hjC); return; }
     if (mk) { abrirFichaCondominio(Number(mk.dataset.hjC), "resumo"); return; }
   });
   let quente = null, rota = null;

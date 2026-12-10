@@ -89,9 +89,8 @@
   const acao = (x) => x.est === "ri" || x.est === "at";
 
   // ===== pino gota (escolhido pelo Pedro em 10/12/2026) =====
-  // "cz" (cinza): só a Hoje usa, para o que é "para resolver" (nota, O.S., contrato).
-  const COR = { ri: "#d23a2c", at: "#fbb329", ok: "#0d2775", av: "#ffffff", cz: "#5c6a91" };
-  const TINTA = { ri: "#ffffff", at: "#030a26", ok: "#ffffff", av: "#0d2775", cz: "#ffffff" };
+  const COR = { ri: "#d23a2c", at: "#fbb329", ok: "#0d2775", av: "#ffffff" };
+  const TINTA = { ri: "#ffffff", at: "#030a26", ok: "#ffffff", av: "#0d2775" };
   const PREDIO = "M8 3h8a1 1 0 0 1 1 1v18H7V4a1 1 0 0 1 1-1zM3 10h4v12H2V11a1 1 0 0 1 1-1zM17 13h4a1 1 0 0 1 1 1v8h-5z";
   const JANELAS = "M9.5 6h1.6v1.8H9.5zM12.9 6h1.6v1.8h-1.6zM9.5 10h1.6v1.8H9.5zM12.9 10h1.6v1.8h-1.6zM9.5 14h1.6v1.8H9.5zM12.9 14h1.6v1.8h-1.6zM10.8 18.5h2.4V22h-2.4z";
   function gota(est, w) {
@@ -102,9 +101,9 @@
       <g transform="translate(7.6 6.6) scale(.53)"><path d="${PREDIO}" fill="${TINTA[est]}"/><path d="${JANELAS}" fill="${cor}"/></g></svg>`;
   }
   const badge = (x) => (acao(x) && x.pend.length > 1 ? `<b class="cm-badge">${x.pend.length}</b>` : "");
-  function pinoHtml(x) {
+  function pinoHtml(x, sel = st.sel === x.id) {
     const g = acao(x), w = g ? 30 : 18, h = Math.round(w * 1.3);
-    return [`<span class="cm-pin ${g ? "" : "is-pq"}${st.sel === x.id ? " is-sel" : ""}" style="width:${w}px;height:${h}px">${gota(x.est, w)}${badge(x)}<span class="cm-pin-nome">${esc(x.nome)}</span></span>`, w, h, [w / 2, h]];
+    return [`<span class="cm-pin ${g ? "" : "is-pq"}${sel ? " is-sel" : ""}" style="width:${w}px;height:${h}px">${gota(x.est, w)}${badge(x)}<span class="cm-pin-nome">${esc(x.nome)}</span></span>`, w, h, [w / 2, h]];
   }
 
   // ===== motores: MapLibre (novo) e Leaflet (reserva) =====
@@ -256,7 +255,10 @@
   }
 
   // A Hoje (admin-hoje.js, 10/12/2026) usa o mesmo fundo e o mesmo pino.
-  window.GBMapaBase = { carregarMapLibre, estiloNosso, gota };
+  // A Hoje desenha o mesmo mapa com estas peças: mesmo estado, mesmo pino,
+  // mesma legenda. Pedro: "exatamente igual ao de Condomínios" (10/12/2026).
+  const legendaHtml = () => `<span>${gota("ok", 12)}Em dia</span><span>${gota("av", 12)}Sem contrato</span><span>${gota("at", 14)}Atenção</span><span>${gota("ri", 14)}Urgente</span>`;
+  window.GBMapaBase = { carregarMapLibre, estiloNosso, gota, dados, ordem, pinoHtml, tecHtml, tecLista, legendaHtml, miolo, rotulos, Z };
 
   // ===== técnicos (o GPS do app; _tecLocs vem do polling do Atendimento) =====
   function tecLista() {
@@ -303,9 +305,7 @@
             <button type="button" class="cm-chip" id="cmTec" aria-pressed="${st.tec}">${ico("hard-hat")}Técnicos</button>
             <button type="button" class="cm-chip" id="cmTudo" title="Enquadrar a carteira toda">${ico("maximize")}Carteira toda</button>
           </div>
-          <div class="cm-leg" aria-label="Legenda">
-            <span>${gota("ok", 12)}Em dia</span><span>${gota("av", 12)}Sem contrato</span><span>${gota("at", 14)}Atenção</span><span>${gota("ri", 14)}Urgente</span>
-          </div>
+          <div class="cm-leg" aria-label="Legenda">${legendaHtml()}</div>
           <section class="cm-ficha" id="cmFicha" hidden aria-live="polite"></section>
         </div>
       </div>`;
@@ -421,9 +421,10 @@
   }
 
   // Nome escrito só onde cabe: urgente primeiro; o resto aparece no hover.
-  function rotulos() {
+  // sel: a Hoje passa o seletor dela; aqui chega o carimbo do requestAnimationFrame.
+  function rotulos(sel) {
     const vistos = [];
-    const els = [...document.querySelectorAll("#cmMapa .cm-pin-nome")].reverse();
+    const els = [...document.querySelectorAll(typeof sel === "string" ? sel : "#cmMapa .cm-pin-nome")].reverse();
     for (const el of els) {
       el.classList.remove("is-cede");
       if (getComputedStyle(el).display === "none") continue;

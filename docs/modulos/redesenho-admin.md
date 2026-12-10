@@ -3233,14 +3233,17 @@ embaixo do pino), **Técnicos** (`_tecLocs`, com o anel na cor do estado) e
 com as linhas da fila daquele prédio (com o mesmo botão de ação) e as visitas
 de hoje.
 
-**A papelada saiu do "Pede ação" (10/12/2026, depois do deploy).** Na
-carteira real o mapa ficou com ~40 gotas cinza (O.S. a enviar, nota a
-emitir, contrato vencido), e o cinza ainda se confundia com o azul de "Só
-visita". Agora a gota de **Pede ação** é só vermelho e amarelo, e o número
-nela conta só essas linhas. A papelada é a camada **Para resolver**,
-desligada por padrão, em ponto pequeno cinza-azulado com o número. A fila ao
-lado continua com tudo, e o balão do prédio também. A legenda passou a dizer
-"Visita de hoje" e só mostra "Para resolver" com a camada ligada.
+**O mapa da Hoje é o mapa de Condomínios (10/12/2026, depois do deploy).**
+A primeira versão tinha regra própria (gota grande para "pede ação", gota
+pequena para visita, ponto para o resto, camadas "Pede ação", "Visitas de
+hoje", "Para resolver" e "Carteira toda"). Na carteira real ficou confuso, e
+o Pedro pediu o mapa "exatamente igual" ao de Condomínios. Agora a Hoje
+desenha com as peças que `admin-condo-mapa.js` expõe em `GBMapaBase`
+(`dados`, `pinoHtml`, `tecHtml`, `legendaHtml`, `rotulos`, `miolo`): todo
+condomínio ativo com endereço aparece, com o mesmo estado (urgente, atenção,
+em dia, sem contrato), o mesmo pino, a mesma legenda e o mesmo enquadramento.
+Ficam só os botões **Técnicos** e **Carteira toda**, como lá. O balão do
+prédio e a rota do técnico continuam sendo da Hoje.
 
 **Tudo anda junto.** Item com prédio (linha da fila, bloco do trilho, item da
 semana) leva `data-hj-c`: passar o mouse acende o pino. Passar o mouse num

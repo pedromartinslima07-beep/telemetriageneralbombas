@@ -20320,3 +20320,13 @@ gota de "Pede ação" é só vermelho e amarelo, e a papelada é a camada "Para
 resolver", desligada por padrão, em ponto pequeno. A fila não muda.
 `admin-hoje.js?v=3`, `admin.css?v=463`. Sem migration. Detalhes em
 [redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
+## 2026-12-10 — Hoje: o mapa passa a ser o de Condomínios
+
+O mapa da Hoje deixou de ter camadas e cores próprias. Ele usa o mesmo estado,
+pino, legenda e enquadramento do mapa de Condomínios (peças expostas em
+`GBMapaBase` por `admin-condo-mapa.js`). Ficam os botões Técnicos e Carteira
+toda. As cores extras da gota e o CSS do pino próprio da Hoje saíram.
+`admin-hoje.js?v=5`, `admin-condo-mapa.js?v=7`, `admin.css?v=466`. Sem
+migration. Detalhes em
+[redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
