@@ -95,7 +95,7 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
-### 🟡 Hoje com mapa, linha do dia e semana (10/12/2026, sem migration, código sem push)
+### 🟡 Hoje com mapa, linha do dia e semana (10/12/2026, sem migration, no ar em `e119da2`)
 
 A Hoje do admin virou três faixas: **O dia no mapa** (prédios da fila com o
 pino Gota, visitas de hoje com o horário, técnicos pelo GPS; passar o mouse

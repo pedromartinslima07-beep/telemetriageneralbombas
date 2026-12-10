@@ -41,7 +41,7 @@ aliases:
 
 ## Em andamento / pendente
 
-- 🟡 **Hoje com mapa, linha do dia e semana** (10/12/2026, código, sem push).
+- 🟡 **Hoje com mapa, linha do dia e semana** (10/12/2026, no ar em `e119da2`).
   Maquete `/dev/_hoje-preview.html` aprovada com "Semana". Mapa do dia (pino
   Gota, camadas, rota do técnico), Equipe hoje como linha do tempo por técnico
   e "Próximos dias" (agenda de hoje a +6). Sem migration nem endpoint novo.
