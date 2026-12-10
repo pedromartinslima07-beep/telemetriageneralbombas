@@ -53,13 +53,18 @@ async function _icGarantirDados({ forcar = false } = {}) {
     })().catch(() => { _icPecasSemCobranca = _icPecasSemCobranca || []; _icErros.add("pecas"); }));
     if (typeof _navSecaoVisivel !== "function" || _navSecaoVisivel("agenda")) {
       tarefas.push((async () => {
+        // De hoje a +6 dias (10/12/2026): a semana de "Próximos dias"; o
+        // dia de hoje sai dela para a "Equipe hoje" e para o mapa.
         const d = _icHojeISO();
-        const r = await fetch(`/agenda?de=${d}&ate=${d}`, { headers: authHeaders() });
+        const fimSem = new Date(`${d}T12:00:00Z`);
+        fimSem.setUTCDate(fimSem.getUTCDate() + 6);
+        const r = await fetch(`/agenda?de=${d}&ate=${fimSem.toISOString().slice(0, 10)}`, { headers: authHeaders() });
         if (!r.ok) throw new Error("agenda " + r.status);
         const j = await r.json();
-        _icAgendaHoje = (j.itens || []).sort((a, b) => new Date(a.inicio || 0) - new Date(b.inicio || 0));
+        _icAgendaSemana = (j.itens || []).sort((a, b) => new Date(a.inicio || 0) - new Date(b.inicio || 0));
+        _icAgendaHoje = _icAgendaSemana.filter(it => it.inicio && new Date(new Date(it.inicio).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) === d);
         ok("agenda");
-      })().catch(() => { _icAgendaHoje = _icAgendaHoje || []; _icErros.add("agenda"); }));
+      })().catch(() => { _icAgendaHoje = _icAgendaHoje || []; _icAgendaSemana = _icAgendaSemana || []; _icErros.add("agenda"); }));
     }
     await Promise.all(tarefas);
     _icBuscadoEm = Date.now();
@@ -113,6 +118,7 @@ function _icValor(o) { return Number(o?.valor_total) ? " · " + _cfMoeda(o.valor
 let _icFiltro = "tudo";
 let _icMostrarTudo = false;
 let _icAgendaHoje = null;      // null = ainda não buscou; [] = vazia
+let _icAgendaSemana = null;    // de hoje a +6 dias ("Próximos dias", admin-hoje.js)
 let _icErros = new Set();      // "contratos", "agenda", "os", "orcamentos", "pecas"
 let _icUltimoHtml = "";        // o HTML do último desenho (antes do lucide trocar os ícones)
 let _icRedesenhoPendente = false;
@@ -368,7 +374,7 @@ function renderInicio({ forcar = false } = {}) {
     for (const it of mostrar) {
       if (it.q !== q) { q = it.q; html += `<div class="hj-fila-grupo${q === "parado" ? " is-parado" : ""}">${_IC_QUANDO[q]}</div>`; }
       html += `
-        <div class="hj-item">
+        <div class="hj-item" data-hj-c="${it.condo}">
           <span class="hj-item-ic is-${it.cor}">${_icIco(it.ic)}</span>
           <span class="hj-item-txt">
             <span class="hj-item-t"><button type="button" class="hj-predio" data-ic-condo="${it.condo}">${_cfEsc(it.condoNome || "—")}</button><span class="hj-item-sep">·</span>${_cfEsc(it.t)}</span>
@@ -389,6 +395,11 @@ function renderInicio({ forcar = false } = {}) {
       <span>Não consegui carregar ${erros.map(e => ({ contratos: "os contratos", agenda: "a agenda", os: "as O.S.", orcamentos: "os orçamentos", pecas: "as peças sem cobrança" }[e])).join(" e ")}. O resto da fila está certo.</span>
       <button type="button" class="hj-bt" data-ic-tentar>Tentar de novo</button></div>` : "";
 
+  // Revisão de 10/12/2026 (maquete /dev/_hoje-preview.html, "Semana"): o
+  // dia em três faixas. 1) onde (mapa) | o que pede você (fila), na mesma
+  // altura; 2) quando: a linha do dia por técnico; 3) os próximos dias e o
+  // que aconteceu. Mapa, trilho e semana vêm de admin-hoje.js.
+  const temHoje = typeof _hjDiaHtml === "function";
   const html = `
     <div class="hj">
       <header class="hj-cab">
@@ -396,6 +407,7 @@ function renderInicio({ forcar = false } = {}) {
           <h2 class="hj-ola">${saud}${nome && nome !== "—" ? ", " + _cfEsc(nome) : ""}</h2>
           <p class="hj-data">${dataTxt}</p>
         </div>
+        ${_icCarteiraHtml()}
         <div class="hj-cab-acoes">
           <button type="button" class="hj-bt is-pri" data-ic-novo aria-haspopup="menu" aria-expanded="false">${_icIco("plus")}Novo${_icIco("chevron-down")}</button>
           <div class="gb-menu hj-novo-menu" role="menu" hidden>
@@ -405,28 +417,32 @@ function renderInicio({ forcar = false } = {}) {
           </div>
         </div>
       </header>
-      ${_icCarteiraHtml()}
       <div class="hj-grade">
-        <section class="hj-bloco hj-fila" aria-labelledby="hjFilaT">
-          <div class="hj-bloco-cab">
-            <h3 id="hjFilaT">Precisa de você</h3>
-            ${pronto ? `<span class="hj-n">${fila.length}</span>` : ""}
-          </div>
-          ${pronto && fila.length ? `<div class="hj-chips" role="group" aria-label="Filtrar a fila">${_IC_TIPOS.filter(([k]) => k === "tudo" || cont(k)).map(([k, n]) =>
-            `<button type="button" class="hj-chip${_icFiltro === k ? " is-on" : ""}" data-ic-f="${k}" aria-pressed="${_icFiltro === k}">${n}<span>${cont(k)}</span></button>`).join("")}</div>` : ""}
-          ${avisoErro}
-          <div class="hj-fila-lista">${filaHtml}</div>
-        </section>
-        <div class="hj-lado">
-          ${_icEquipeHtml()}
-          ${_icAtividadeHtml()}
+        ${temHoje ? `<section class="hj-bloco hj-mapa-bloco" aria-labelledby="hjMapaT">
+          <div class="hj-bloco-cab"><h3 id="hjMapaT">O dia no mapa</h3>${_hjCamadasHtml()}
+            <button type="button" class="hj-link" data-ic-secao="cadastros">Condomínios${_icIco("arrow-right")}</button></div>
+          <div class="hj-mapa-slot"></div>
+        </section>` : ""}
+        <div class="hj-fila-cx">
+          <section class="hj-bloco hj-fila" aria-labelledby="hjFilaT">
+            <div class="hj-bloco-cab">
+              <h3 id="hjFilaT">Precisa de você</h3>
+              ${pronto ? `<span class="hj-n">${fila.length}</span>` : ""}
+            </div>
+            ${pronto && fila.length ? `<div class="hj-chips" role="group" aria-label="Filtrar a fila">${_IC_TIPOS.filter(([k]) => k === "tudo" || cont(k)).map(([k, n]) =>
+              `<button type="button" class="hj-chip${_icFiltro === k ? " is-on" : ""}" data-ic-f="${k}" aria-pressed="${_icFiltro === k}">${n}<span>${cont(k)}</span></button>`).join("")}</div>` : ""}
+            ${avisoErro}
+            <div class="hj-fila-lista">${filaHtml}</div>
+          </section>
         </div>
+        ${temHoje ? _hjDiaHtml() + _hjSemanaHtml() : ""}
+        ${_icAtividadeHtml()}
       </div>
     </div>`;
 
   // ⚠️ O polling chama esta função a cada 7 s. Trocar o HTML sem necessidade
   // fechava o menu Novo e jogava o foco do teclado para o começo da página.
-  if (html === _icUltimoHtml && root.querySelector(".hj")) return;
+  if (html === _icUltimoHtml && root.querySelector(".hj")) { if (typeof _hjMapaDepois === "function") _hjMapaDepois(root); return; }
   if (!forcar && root.querySelector(".hj-novo-menu:not([hidden])")) { _icRedesenhoPendente = true; return; }
   const foco = _icChaveFoco(root);
   root.innerHTML = html;
@@ -434,6 +450,8 @@ function renderInicio({ forcar = false } = {}) {
   _icRedesenhoPendente = false;
   window.lucide?.createIcons?.({ root });
   if (foco) root.querySelector(foco)?.focus({ preventScroll: true });
+  // O mapa vive fora do innerHTML: volta para o lugar dele (admin-hoje.js).
+  if (typeof _hjMapaDepois === "function") _hjMapaDepois(root);
 }
 
 function _icFecharNovo() {
@@ -469,68 +487,12 @@ function _icCarteiraHtml() {
       <div class="hj-barra" role="img" aria-label="${ok} normais, ${baixo} baixos, ${extrav} extravasando, ${crit} críticos, ${mudo} sem sinal">
         ${seg(ok, "var(--hj-ok)")}${seg(baixo + extrav, "var(--hj-at)")}${seg(crit, "var(--hj-ri)")}${seg(mudo, "#a9b2c9")}
       </div>
-      <button type="button" class="hj-link" data-ic-secao="monitoramento">Ver monitoramento${_icIco("arrow-right")}</button>
+      <button type="button" class="hj-link" data-ic-secao="monitoramento">Monitoramento${_icIco("arrow-right")}</button>
     </section>`;
 }
 
-// EQUIPE HOJE: cada técnico, onde está agora e o que tem marcado no dia; o que
-// é da agenda sem técnico (escritório, faturamento, resumo das preventivas)
-// fica embaixo. Junta os antigos "Em campo agora" e "Agenda de hoje".
-function _icEquipeHtml() {
-  const tecs = (Array.isArray(_tecnicosData) ? _tecnicosData : []).filter(t => t.cargo === "tecnico" && t.ativo !== false);
-  const verAgenda = typeof _navSecaoVisivel !== "function" || _navSecaoVisivel("agenda");
-  if (!tecs.length && !verAgenda) return "";
-  const agenda = verAgenda && Array.isArray(_icAgendaHoje) ? _icAgendaHoje : [];
-  const abertos = (_chamadosData || []).filter(ch => _chEmAberto(ch.status) && !(typeof _chEhPreventiva === "function" && _chEhPreventiva(ch)));
-  const hm = iso => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
-  const itemAg = it => `<li><button type="button" data-ic-secao="agenda"><time>${it.dia_inteiro || !it.inicio ? "dia" : hm(it.inicio)}</time>
-      <span>${_cfEsc(String(it.titulo || "").replace(/^\[exemplo\]\s*/i, ""))}${it.condominio_nome ? `<small>${_cfEsc(it.condominio_nome)}</small>` : ""}</span></button></li>`;
-  const listaAg = (lista, max) => lista.length ? `<ul class="hj-tec-ag">${lista.slice(0, max).map(itemAg).join("")}${lista.length > max
-    ? `<li><button type="button" class="hj-tec-ag-mais" data-ic-secao="agenda">e mais ${lista.length - max} na agenda</button></li>` : ""}</ul>` : "";
-
-  const usados = new Set();
-  const linhas = tecs.map(t => {
-    const meus = abertos.filter(ch => Number(ch.tecnico_id) === Number(t.id));
-    const agora = meus.find(ch => ch.tecnico_chegou_em) || meus.find(ch => ch.tecnico_a_caminho_em);
-    const loc = (Array.isArray(_tecLocs) ? _tecLocs : []).find(l => Number(l.tecnico_id) === Number(t.id));
-    const ag = agenda.filter(it => !usados.has(it) && (
-      (it.chamado_tecnico_id != null && Number(it.chamado_tecnico_id) === Number(t.id))
-      || (t.usuario_id != null && it.responsavel_id != null && Number(it.responsavel_id) === Number(t.usuario_id))));
-    ag.forEach(it => usados.add(it));
-    let estado, cor;
-    if (agora?.tecnico_chegou_em) { estado = `Em atendimento · ${agora.condominio_nome || "prédio"}`; cor = "info"; }
-    else if (agora) { estado = `A caminho · ${agora.condominio_nome || "prédio"}`; cor = "at"; }
-    else if (meus.length) { estado = `${meus.length} chamado${meus.length === 1 ? "" : "s"} com ele`; cor = "cz"; }
-    else { estado = ag.length ? "Livre agora" : "Livre"; cor = "ok"; }
-    const ini = String(t.nome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join("").toUpperCase();
-    return `<div class="hj-tec">
-        <span class="hj-av">${_cfEsc(ini)}</span>
-        <span class="hj-tec-txt"><b>${_cfEsc(t.nome)}</b><small><i class="hj-pt is-${cor}"></i>${_cfEsc(estado)}</small></span>
-        <span class="hj-tec-loc">${loc?.capturada_em ? "visto " + _icHa(loc.capturada_em) : ""}</span>
-        ${listaAg(ag, 3)}
-      </div>`;
-  }).join("");
-
-  let rodape = "";
-  if (verAgenda) {
-    if (_icAgendaHoje === null && !_icErros.has("agenda")) {
-      rodape = `<div class="hj-esq is-curto" aria-busy="true"><div class="hj-esq-linha"><span class="hj-esq-txt"><i></i><i></i></span></div></div>`;
-    } else if (_icErros.has("agenda")) {
-      rodape = `<p class="hj-nada">Não consegui carregar a agenda.</p>`;
-    } else {
-      const resto = agenda.filter(it => !usados.has(it));
-      if (resto.length) rodape = `<div class="hj-eq-resto"><span class="hj-eq-rot">Sem técnico na agenda</span>${listaAg(resto, 4)}</div>`;
-      else if (!agenda.length) rodape = `<p class="hj-nada">Nada marcado na agenda para hoje.</p>`;
-    }
-  }
-  return `<section class="hj-bloco" aria-labelledby="hjEqT">
-      <div class="hj-bloco-cab"><h3 id="hjEqT">Equipe hoje</h3>
-        <button type="button" class="hj-link" data-ic-secao="mapa">Mapa${_icIco("arrow-right")}</button>
-        ${verAgenda ? `<button type="button" class="hj-link" data-ic-secao="agenda">Agenda${_icIco("arrow-right")}</button>` : ""}</div>
-      ${linhas ? `<div class="hj-tecs">${linhas}</div>` : ""}
-      ${rodape}
-    </section>`;
-}
+// EQUIPE HOJE: desde 10/12/2026 é a linha do dia por técnico, `_hjDiaHtml`
+// em admin-hoje.js (o mesmo critério de quem é cada visita).
 
 // O que aconteceu nos últimos 7 dias. Alertas iguais (mesmo prédio, mesmo
 // motivo) viram uma linha: um gateway caído abria um alerta por caixa.
@@ -564,7 +526,7 @@ function _icAtividadeHtml() {
   const corte = Date.now() - 7 * 86400000;
   const top = ev.filter(e => e.ts && new Date(e.ts).getTime() >= corte)
     .sort((a, b) => new Date(b.ts) - new Date(a.ts)).slice(0, 7);
-  return `<section class="hj-bloco" aria-labelledby="hjAtT">
+  return `<section class="hj-bloco hj-ativ-bloco" aria-labelledby="hjAtT">
       <div class="hj-bloco-cab"><h3 id="hjAtT">Aconteceu há pouco</h3></div>
       ${top.length ? `<ul class="hj-ativ">${top.map(e => `<li><button type="button" ${e.attr}>${_icIco(e.ic)}<span>${e.txt}</span><time>${_icRel(e.ts)}</time></button></li>`).join("")}</ul>`
         : `<p class="hj-nada">Nada nos últimos 7 dias.</p>`}

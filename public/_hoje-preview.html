@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050f38">
+<title>GENERAL • Hoje (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+<link rel="stylesheet" href="/static/_monitoramento-preview.css?v=5">
+<link rel="stylesheet" href="/static/_hoje-preview.css?v=1">
+</head>
+<body>
+<!-- DIREÇÃO — Hoje · maquete 1 · 10/12/2026
+     PERGUNTA: o que o meu dia precisa de mim, onde está a equipe e o que
+     vem pela frente? (pedido do Pedro: "calendário e mapa e outras
+     informações importantes").
+     THESIS: a Hoje é o dia inteiro visto de três jeitos que andam juntos:
+     a FILA (o que pede você), o MAPA (onde as coisas estão) e o RELÓGIO
+     (quando: a linha do dia por técnico e a semana). Passar o mouse em
+     qualquer um acende o prédio no mapa; passar num técnico desenha o
+     caminho do dia dele.
+     REGRA: nenhuma regra de negócio nova. A fila é a de hoje (_icFila), o
+     pino é a Gota de Condomínios, a linha do dia é a agenda + os chamados
+     do técnico ("Equipe hoje"), a semana é /agenda de hoje a +6 dias com os
+     contratos a vencer.
+     MUNDO: o registro de gestão do admin (campo claro, placa branca, menu
+     marinho, amarelo só no primário, estado nas famílias -t). Mapa vetorial
+     repintado, cor forte só no que é nosso.
+     ⚠️ MAQUETE ESTÁTICA, sem API, dados de exemplo. Só em /dev/. -->
+
+<div class="mq" role="toolbar" aria-label="Opções da maquete">
+  <span class="mq-t">Maquete</span>
+  <span class="mq-g">Calendário
+    <button type="button" data-cal="semana" class="is-on">Semana</button>
+    <button type="button" data-cal="mes">Mês</button>
+  </span>
+  <span class="mq-g">Cenário
+    <button type="button" data-cena="cheio" class="is-on">Dia cheio</button>
+    <button type="button" data-cena="calmo">Dia calmo</button>
+  </span>
+</div>
+
+<div class="app">
+  <nav class="sb" aria-label="Menu principal">
+    <img class="sb-logo" src="/static/logo-topo.png" alt="GENERAL" width="826" height="180">
+    <a href="#" class="on" aria-current="page"><i data-lucide="sun"></i>Hoje</a>
+    <a href="#"><i data-lucide="activity"></i>Monitoramento</a>
+    <a href="#"><i data-lucide="inbox"></i>Atendimento</a>
+    <a href="#"><i data-lucide="calendar-days"></i>Agenda</a>
+    <span class="sb-g">Documentos</span>
+    <a href="#"><i data-lucide="clipboard-check"></i>Ordens de serviço</a>
+    <a href="#"><i data-lucide="file-text"></i>Orçamentos</a>
+    <a href="#"><i data-lucide="landmark"></i>Financeiro</a>
+    <span class="sb-g">Carteira</span>
+    <a href="#"><i data-lucide="building-2"></i>Condomínios</a>
+    <a href="#"><i data-lucide="file-signature"></i>Contratos</a>
+    <a href="#"><i data-lucide="repeat"></i>Preventivas</a>
+    <a href="#"><i data-lucide="box"></i>Equipamentos</a>
+    <a href="#"><i data-lucide="bar-chart-3"></i>Relatórios</a>
+  </nav>
+
+  <div class="main">
+    <header class="topo">
+      <h1>Hoje</h1>
+      <span class="topo-busca"><i data-lucide="search"></i>Buscar condomínio, chamado, O.S.…<kbd>Ctrl K</kbd></span>
+      <span class="esp"></span>
+      <span class="vivo"><i></i>ao vivo <time id="relogio">14:20</time></span>
+    </header>
+
+    <main class="hj2" id="hoje">
+      <header class="hj2-cab">
+        <div class="hj2-ola">
+          <h2 id="ola">Boa tarde, Pedro</h2>
+          <p id="data"></p>
+        </div>
+        <section class="hj2-agua" aria-label="Situação da água na carteira" id="agua"></section>
+        <div class="hj2-novo">
+          <button type="button" class="hj2-bt is-pri"><i data-lucide="plus"></i>Novo<i data-lucide="chevron-down"></i></button>
+        </div>
+      </header>
+
+      <div class="hj2-grade">
+        <!-- 1ª faixa: onde (mapa) | o que pede você (fila), mesma altura -->
+          <section class="hj2-placa hj2-mapa-placa" aria-labelledby="tMapa">
+            <div class="hj2-placa-cab">
+              <h3 id="tMapa">O dia no mapa</h3>
+              <div class="hj2-camadas" role="group" aria-label="Mostrar no mapa" id="camadas"></div>
+              <span class="esp"></span>
+              <button type="button" class="hj2-link">Condomínios<i data-lucide="arrow-right"></i></button>
+            </div>
+            <div class="hj2-mapa-wrap">
+              <div id="mapa" class="hj2-mapa" role="region" aria-label="Mapa do dia"></div>
+              <div class="hj2-leg" aria-label="Legenda" id="leg"></div>
+              <div class="hj2-balao" id="balao" hidden></div>
+            </div>
+          </section>
+
+        <div class="hj2-dir">
+          <section class="hj2-placa hj2-fila" aria-labelledby="tFila">
+            <div class="hj2-placa-cab">
+              <h3 id="tFila">Precisa de você</h3>
+              <span class="hj2-n" id="filaN"></span>
+            </div>
+            <div class="hj2-chips" role="group" aria-label="Filtrar a fila" id="chips"></div>
+            <div class="hj2-fila-lista" id="fila"></div>
+          </section>
+        </div>
+
+        <!-- 2ª faixa, largura toda: quando (o dia por técnico) -->
+        <section class="hj2-placa hj2-dia-placa" aria-labelledby="tDia">
+          <div class="hj2-placa-cab">
+            <h3 id="tDia">Equipe hoje</h3>
+            <span class="hj2-sub" id="diaSub"></span>
+            <span class="esp"></span>
+            <button type="button" class="hj2-link">Agenda<i data-lucide="arrow-right"></i></button>
+          </div>
+          <div class="hj2-dia" id="dia"></div>
+        </section>
+
+        <!-- 3ª faixa: os próximos dias | o que aconteceu -->
+        <section class="hj2-placa hj2-cal-placa" aria-labelledby="tCal">
+          <div class="hj2-placa-cab">
+            <h3 id="tCal">Próximos dias</h3>
+            <span class="hj2-sub" id="calSub"></span>
+            <span class="esp"></span>
+            <button type="button" class="hj2-link">Agenda completa<i data-lucide="arrow-right"></i></button>
+          </div>
+          <div id="cal"></div>
+        </section>
+
+        <section class="hj2-placa hj2-ativ-placa" aria-labelledby="tAtiv">
+          <div class="hj2-placa-cab"><h3 id="tAtiv">Aconteceu há pouco</h3></div>
+          <ul class="hj2-ativ" id="ativ"></ul>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/static/lucide.min.js"></script>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/_hoje-preview.js?v=1"></script>
+</body>
+</html>

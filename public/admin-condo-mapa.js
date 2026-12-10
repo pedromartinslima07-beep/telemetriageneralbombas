@@ -89,8 +89,9 @@
   const acao = (x) => x.est === "ri" || x.est === "at";
 
   // ===== pino gota (escolhido pelo Pedro em 10/12/2026) =====
-  const COR = { ri: "#d23a2c", at: "#fbb329", ok: "#0d2775", av: "#ffffff" };
-  const TINTA = { ri: "#ffffff", at: "#030a26", ok: "#ffffff", av: "#0d2775" };
+  // "cz" (cinza): só a Hoje usa, para o que é "para resolver" (nota, O.S., contrato).
+  const COR = { ri: "#d23a2c", at: "#fbb329", ok: "#0d2775", av: "#ffffff", cz: "#5c6a91" };
+  const TINTA = { ri: "#ffffff", at: "#030a26", ok: "#ffffff", av: "#0d2775", cz: "#ffffff" };
   const PREDIO = "M8 3h8a1 1 0 0 1 1 1v18H7V4a1 1 0 0 1 1-1zM3 10h4v12H2V11a1 1 0 0 1 1-1zM17 13h4a1 1 0 0 1 1 1v8h-5z";
   const JANELAS = "M9.5 6h1.6v1.8H9.5zM12.9 6h1.6v1.8h-1.6zM9.5 10h1.6v1.8H9.5zM12.9 10h1.6v1.8h-1.6zM9.5 14h1.6v1.8H9.5zM12.9 14h1.6v1.8h-1.6zM10.8 18.5h2.4V22h-2.4z";
   function gota(est, w) {
@@ -253,6 +254,9 @@
     }
     return s;
   }
+
+  // A Hoje (admin-hoje.js, 10/12/2026) usa o mesmo fundo e o mesmo pino.
+  window.GBMapaBase = { carregarMapLibre, estiloNosso, gota };
 
   // ===== técnicos (o GPS do app; _tecLocs vem do polling do Atendimento) =====
   function tecLista() {

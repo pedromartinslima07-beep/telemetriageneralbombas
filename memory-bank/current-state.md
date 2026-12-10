@@ -95,6 +95,16 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### 🟡 Hoje com mapa, linha do dia e semana (10/12/2026, sem migration, código sem push)
+
+A Hoje do admin virou três faixas: **O dia no mapa** (prédios da fila com o
+pino Gota, visitas de hoje com o horário, técnicos pelo GPS; passar o mouse
+num técnico desenha o caminho do dia) ao lado de **Precisa de você**;
+**Equipe hoje** como linha do tempo por técnico, com a linha do agora; e
+**Próximos dias**, a agenda de hoje a +6 dias. Arquivo novo
+`public/admin-hoje.js`; `GET /agenda` passou a ser pedido para a semana. Ver
+[`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
 ### ⚠️ Chamado com O.S. aberta não se fecha (04/12/2026, sem migration)
 
 `PATCH /chamados/:id` responde 409 ao fechar chamado com O.S. não finalizada —

@@ -20290,3 +20290,24 @@ Arquivos: `public/mapa-fundo-vetorial.js` (novo), `operador.js?v=93`,
 `operador.css?v=121`. Maquete: `/dev/_turno-mapa-preview.html`. Sem
 migration. Detalhes em
 [painel-operador.md](modulos/painel-operador.md#mapa-vetorial-e-pino-gota-10122026).
+
+## 2026-12-10 — Hoje com mapa, linha do dia e semana
+
+A Hoje do admin ganhou o mapa e o calendário que faltavam. Em três faixas:
+o **mapa do dia** (mesmo fundo vetorial e pino Gota de Condomínios: os
+prédios da fila pela cor da linha mais grave, as visitas de hoje com o
+horário, os técnicos pelo GPS, camadas ligáveis e a rota do dia de cada
+técnico) ao lado da fila **Precisa de você**; a **Equipe hoje** como linha do
+tempo das 7h às 19h, um trilho por técnico, com a linha do agora; e
+**Próximos dias**, a agenda de hoje a +6 dias. Passar o mouse em qualquer
+item com prédio acende o pino.
+
+Nenhuma regra nova: a fila é `_icFila`, a visita é do técnico pelo critério
+da antiga Equipe hoje, e a semana é o `GET /agenda` (agora de hoje a +6, em
+vez de só hoje). Sem migration e sem endpoint novo.
+
+Arquivos e versões: `public/admin-hoje.js` (novo, `?v=2`),
+`admin-carteira.js?v=18`, `admin-condo-mapa.js?v=4` (exporta
+`GBMapaBase` e a cor cinza do pino), `admin.css?v=462`. Maquete:
+`/dev/_hoje-preview.html`. Detalhes em
+[redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).

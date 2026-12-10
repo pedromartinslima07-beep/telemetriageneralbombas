@@ -1369,6 +1369,9 @@ novo escuta na captura da `window` e para a propagação.
 > está acima sobre os grupos, "Em campo agora", "Agenda de hoje" e o formato da
 > idade vale para antes desta data.
 
+> **Revisão de 10/12/2026:** mapa, linha do dia e semana. Ver
+> [Hoje com mapa, linha do dia e semana](#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
 - **Uma linha por problema.** A água entra **por prédio** (`_icAguaDoPredio`):
   4 caixas sem sinal são um gateway caído, não 4 problemas. O título resume
   ("4 reservatórios sem sinal", "Cisterna em 12% · 2 reservatórios sem
@@ -3201,3 +3204,70 @@ reserva no Esri estão em [Mapa, geocoding e tiles](mapa-geocoding.md#mapa-da-ca
 
 **Não testado:** o tempo-limite de 12 s (rede presa sem erro), que usa o
 mesmo caminho da queda.
+
+## Hoje com mapa, linha do dia e semana (10/12/2026)
+
+Pedido do Pedro: "melhorar a tela Hoje, mostrando calendário, mapa e outras
+informações importantes". Maquete `/dev/_hoje-preview.html` (opções Semana e
+Mês; ele escolheu **Semana**).
+
+**O dia em três faixas** (renderInicio em `admin-carteira.js`):
+
+| Faixa | O que tem | De onde vem |
+|---|---|---|
+| 1 | **O dia no mapa** ao lado de **Precisa de você** (a fila tem a altura do mapa e rola por dentro) | Mapa: `admin-hoje.js`; fila: `_icFila`, como antes |
+| 2 | **Equipe hoje** como linha do tempo, um trilho por técnico das 7h às 19h (cresce se houver visita fora), com a linha do agora e, embaixo, "Sem hora ou sem técnico" | `_hjDiaHtml` |
+| 3 | **Próximos dias**: sete colunas, de hoje a +6, com a agenda de cada dia | `_hjSemanaHtml` |
+| — | **Aconteceu há pouco**, na largura toda | `_icAtividadeHtml`, como antes |
+
+A água da carteira foi para o cabeçalho, compacta (frase + barra).
+
+**O mapa.** Mesmo fundo (MapLibre + OpenFreeMap) e mesmo pino Gota de
+Condomínios, exportados por `admin-condo-mapa.js` em `window.GBMapaBase`
+(`carregarMapLibre`, `estiloNosso`, `gota`). A gota ganhou a cor `cz` (cinza)
+para o que é "para resolver". Camadas, lembradas em `localStorage`
+(`gb_hj_camadas`): **Pede ação** (prédio da fila, cor da linha mais grave e o
+número de pendências), **Visitas de hoje** (o horário da próxima visita
+embaixo do pino), **Técnicos** (`_tecLocs`, com o anel na cor do estado) e
+**Carteira toda** (o resto, em ponto pequeno). Clicar no pino abre um balão
+com as linhas da fila daquele prédio (com o mesmo botão de ação) e as visitas
+de hoje.
+
+**Tudo anda junto.** Item com prédio (linha da fila, bloco do trilho, item da
+semana) leva `data-hj-c`: passar o mouse acende o pino. Passar o mouse num
+técnico desenha o caminho do dia dele: o que já fez em tracejado claro até
+onde ele está, o que falta em tracejado escuro, e o resto do mapa apaga.
+
+**O trilho.** A visita é do técnico pelo mesmo critério da antiga Equipe hoje
+(técnico do chamado ou responsável = `tecnicos.usuario_id`). O bloco mostra
+hora, prédio e título; feita (tracejada, com o certo), agora (azul), urgente
+(P1, vermelho). Clique abre o chamado, ou a agenda se não houver chamado.
+Refino do mesmo dia, pedido do Pedro: o trilho vai das **8h às 18h** (cresce
+só se houver visita fora), para cada hora ter mais largura; a **linha do
+agora passa por trás dos blocos** (fina, com um ponto no topo) e o que já
+passou do dia fica levemente apagado; bloco estreito mostra só hora e prédio
+(o título fica na dica, por container query); quem tem visita vem primeiro e
+quem está livre e sem nada fica embaixo, num trilho mais baixo; "o dia todo"
+virou uma etiqueta em vez da palavra "dia" em fonte de número.
+
+**A semana.** `_icGarantirDados` pede `GET /agenda?de=hoje&ate=hoje+6` (antes
+era só hoje) e guarda em `_icAgendaSemana`; `_icAgendaHoje` é o recorte do dia.
+Contrato que termina e P1 aparecem em âmbar; o que está feito aparece riscado.
+Mais de seis itens no dia viram "e mais N".
+
+⚠️ **O mapa não é refeito a cada desenho.** O polling (7 s) troca o innerHTML
+da tela quando o dado muda; o mapa mora num elemento próprio
+(`_hjMapaCx`) que `_hjMapaDepois` recoloca no `.hj-mapa-slot`, e os pinos só
+são refeitos quando a assinatura do que mostram mudou.
+
+⚠️ **O `maplibre-gl.css` põe `position: relative` no contêiner do mapa.** Sem
+`.hj-mapa.maplibregl-map { position: absolute }` o mapa fica com altura 0
+dentro da caixa absoluta e aparece em branco, sem erro nenhum.
+
+**Se o mapa não carregar** (12 s), o quadro diz isso com "Tentar de novo" e o
+resto da tela continua; ao contrário de Condomínios, a Hoje **não** cai no
+Esri.
+
+**Testado** no banco de teste (3012, `PAINEL_NOVO=*`) a 1600×1000 e 375×812,
+sem erro no console. Agenda do dia e GPS estavam vazios no teste: o trilho,
+a rota e a semana foram conferidos com itens injetados só no navegador.

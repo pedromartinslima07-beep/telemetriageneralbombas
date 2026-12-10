@@ -41,6 +41,12 @@ aliases:
 
 ## Em andamento / pendente
 
+- 🟡 **Hoje com mapa, linha do dia e semana** (10/12/2026, código, sem push).
+  Maquete `/dev/_hoje-preview.html` aprovada com "Semana". Mapa do dia (pino
+  Gota, camadas, rota do técnico), Equipe hoje como linha do tempo por técnico
+  e "Próximos dias" (agenda de hoje a +6). Sem migration nem endpoint novo.
+  Ver [`../docs/modulos/redesenho-admin.md`](../docs/modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
 - ✅ **Hoje revisado** (27/11/2026, no ar em `e146220`). Uma linha por problema
   (água por prédio com o chamado [AUTO] dentro), grupos pelo tempo de verdade
   (Parado há mais de 30 dias), Equipe hoje no lugar de Em campo + Agenda, sem
