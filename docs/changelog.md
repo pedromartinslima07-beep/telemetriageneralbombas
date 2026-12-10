@@ -20330,3 +20330,16 @@ toda. As cores extras da gota e o CSS do pino próprio da Hoje saíram.
 `admin-hoje.js?v=5`, `admin-condo-mapa.js?v=7`, `admin.css?v=466`. Sem
 migration. Detalhes em
 [redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
+## 2026-12-10 — A receber: abrir a nota do título
+
+O painel do título (Financeiro → A receber → Títulos) ganhou os botões da
+nota, no mesmo molde do painel de Notas: **Abrir a nota** (PDF da NFS-e ou
+DANFE, `GET /admin/notas/:id/link`) e **Página da nota** para título de
+orçamento ou nota avulsa; **Abrir a NFS-e** para título de contrato
+(`GET /admin/financeiro/notas-contrato/:nfse/link`). O número em "Nota
+fiscal" também abre o PDF. `GET /admin/cobranca` passa a devolver
+`nota_tem_pdf` e, no contrato, `nfse`/`nfse_numero`/`nfse_link` (a NFS-e do
+mês por contrato + competência em `omie_contrato_notas`, como a lista de
+Notas). Rotas já existentes, sem migration. `admin-cobranca.js?v=10`.
+

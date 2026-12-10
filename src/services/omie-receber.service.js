@@ -235,8 +235,10 @@ async function listar({ avencer = false } = {}) {
            -- com outro nome, senão um apaga o outro na linha.
            cl.razao_social, cl.nome_fantasia, cl.documento AS cliente_documento, cl.email, cl.telefone, cl.telefone2, cl.contato,
            ct.numero AS contrato_numero, o.numero AS orcamento_numero, nt.numero AS nota_codigo,
+           (nt.url IS NOT NULL OR (nt.tipo = 'nfe' AND nt.omie_nf_codigo IS NOT NULL)) AS nota_tem_pdf,
            p.pago_em AS marcado_pago_em, p.observacao AS marcado_obs, p.marcado_em, u.nome AS marcado_por_nome,
-           COALESCE(o.condominio_id, nt.condominio_id, v.condominio_id, CASE WHEN auto.n = 1 THEN auto.condominio_id END) AS condominio_id
+           COALESCE(o.condominio_id, nt.condominio_id, v.condominio_id, CASE WHEN auto.n = 1 THEN auto.condominio_id END) AS condominio_id,
+           nfc.omie_nfse AS contrato_nfse, nfc.numero_nfse AS contrato_nfse_numero, (nfc.omie_os IS NOT NULL) AS contrato_nfse_link
       FROM ${fonte} a
       LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
       LEFT JOIN omie_contratos ct ON ct.omie_codigo = a.omie_contrato
@@ -250,6 +252,15 @@ async function listar({ avencer = false } = {}) {
       ) auto ON TRUE
       LEFT JOIN omie_receber_pagos p ON p.omie_titulo = a.omie_codigo
       LEFT JOIN usuarios u ON u.id = p.marcado_por
+      -- A NFS-e do título de contrato (10/12/2026, "abrir a nota" no A receber):
+      -- a mesma ligação contrato + competência da lista de Notas.
+      LEFT JOIN LATERAL (
+        SELECT n.omie_nfse, n.numero_nfse, n.omie_os FROM omie_contrato_notas n
+         WHERE a.origem = 'contrato' AND n.omie_contrato = a.omie_contrato AND n.competencia = a.competencia
+           AND n.status IS DISTINCT FROM 'C'
+         ORDER BY (n.numero_nfse = a.numero_nf) DESC NULLS LAST, n.emitida_em DESC NULLS LAST
+         LIMIT 1
+      ) nfc ON TRUE
      ORDER BY a.vencimento, a.omie_codigo`, [hoje]), ultimaSincronizacao()]);
 
   const ids = [...new Set(r.rows.map(x => x.condominio_id).filter(Boolean))];
@@ -267,7 +278,12 @@ async function listar({ avencer = false } = {}) {
       orcamento_numero: x.orcamento_numero || null,
       nota_id: x.nota_id || null,
       nota_codigo: x.nota_codigo || null,
-      contrato: x.omie_contrato ? { omie_codigo: Number(x.omie_contrato), numero: x.contrato_numero || null, competencia: x.competencia } : null,
+      nota_tem_pdf: !!x.nota_tem_pdf,
+      contrato: x.omie_contrato ? {
+        omie_codigo: Number(x.omie_contrato), numero: x.contrato_numero || null, competencia: x.competencia,
+        // A NFS-e do mês (omie_contrato_notas): o link sai de /admin/financeiro/notas-contrato/:nfse/link.
+        nfse: x.contrato_nfse ? Number(x.contrato_nfse) : null, nfse_numero: x.contrato_nfse_numero || null, nfse_link: !!x.contrato_nfse_link,
+      } : null,
       documento: x.documento, parcela: x.parcela, numero_nf: x.numero_nf,
       valor: Number(x.valor),
       emissao: x.emissao, vencimento: x.vencimento, dias: x.dias,

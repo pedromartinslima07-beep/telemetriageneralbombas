@@ -384,7 +384,9 @@ nenhuma — ver o ⚠️ na seção do lote; corrigido no mesmo dia.
 > o sistema emitiu**, com cliente, prédio, dias de atraso, valor, banco e
 > origem; no painel, telefone do Omie (WhatsApp quando é celular), e-mail,
 > prédio, os outros atrasados do mesmo cliente, **"Abrir boleto"** e
-> **"Marcar como pago"** (só no sistema). O total entra no "Pede ação".
+> **"Marcar como pago"** (só no sistema). Desde 10/12/2026 também **abre a
+> nota** do título: PDF e página da nota (orçamento/nota avulsa) ou a NFS-e do
+> mês (contrato, por contrato + competência em `omie_contrato_notas`). O total entra no "Pede ação".
 >
 > **Como sabe o que é do sistema:** o título do Omie traz `nCodOS` e
 > `nCodPedido`. Entra se a OS é a de um orçamento (`omie_os_codigo`, NFS-e) ou

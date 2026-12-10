@@ -89,15 +89,16 @@
   }
 
   // ===== ações =====
-  async function abrirBoleto(t, el) {
-    // A janela abre já no clique (senão o bloqueador de pop-up segura) e
-    // recebe o endereço quando o servidor responde.
+  // A janela abre já no clique (senão o bloqueador de pop-up segura) e
+  // recebe o endereço quando o servidor responde.
+  const abrirBoleto = (t, el) => abrirLink(`/admin/cobranca/${t.omie_codigo}/boleto`, el, "Boleto", "Não consegui o link do boleto");
+  async function abrirLink(rota, el, rotulo, falhou) {
     const w = window.open("", "_blank");
     el.disabled = true;
     try {
-      const r = await fetch(`/admin/cobranca/${t.omie_codigo}/boleto`, { headers: authHeaders() });
-      const j = await lerRespostaJson(r, "Boleto");
-      if (!r.ok) throw new Error(j.error || "Não consegui o link do boleto");
+      const r = await fetch(rota, { headers: authHeaders() });
+      const j = await lerRespostaJson(r, rotulo);
+      if (!r.ok) throw new Error(j.error || falhou);
       if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
     } catch (e) {
       if (w) w.close();
@@ -180,20 +181,36 @@
       `<li><button type="button" class="ls-lk" data-cb-ir="${x.omie_codigo}">${esc(tituloTxt(x) || origemTxt(x))}</button><span class="ls-mono">${moeda(x.valor)}</span><span class="ls-mudo">venceu ${dataBr(x.vencimento)}</span></li>`).join("")}</ul>`);
   }
 
+  // Abrir a nota do título (10/12/2026): o PDF (DANFE/NFS-e) e a página da
+  // nota, como no painel de Financeiro → Notas. Contrato: a NFS-e do mês.
+  function acoesNota(t) {
+    const nfse = t.contrato?.nfse_link ? t.contrato.nfse : null;
+    const bts = [
+      t.nota_id && t.nota_tem_pdf ? `<button type="button" class="ls-bt is-p is-pri" data-cb-nota-pdf>${ico("file-down")}Abrir a nota</button>` : "",
+      nfse ? `<button type="button" class="ls-bt is-p is-pri" data-cb-nfse="${nfse}">${ico("file-down")}Abrir a NFS-e</button>` : "",
+      t.nota_id ? `<button type="button" class="ls-bt is-p" data-cb-nota-pag>${ico("receipt")}Página da nota</button>` : "",
+    ].filter(Boolean);
+    return bts.length ? `<div class="oc-bts fi-nota-acoes">${bts.join("")}</div>` : "";
+  }
+  const nfTxt = t => t.numero_nf || t.contrato?.nfse_numero || "";
+
   function detalhe(t) {
+    const nf = nfTxt(t);
+    const nfAbre = t.nota_id && t.nota_tem_pdf ? "data-cb-nota-pdf" : t.contrato?.nfse_link ? `data-cb-nfse="${t.contrato.nfse}"` : "";
     return `
       <div class="ls-l-cab">
         <div class="ls-l-sup">${ico("receipt")}<span>${esc(origemTxt(t))}</span></div>
         <h2>${esc(nome(t))}</h2>
         <div class="ls-l-selo">${t.pago ? `<span class="ls-selo is-ok">pago (marcado aqui)</span>` : aVencer(t) ? `<span class="ls-selo is-info">${falta(t)}</span>` : `<span class="ls-selo is-${nivel(t)}">${atraso(t)} em atraso</span>`}<span class="ls-mudo">${moeda(t.valor)}</span></div>
       </div>
+      ${acoesNota(t)}
       ${sec(aVencer(t) ? "Cliente" : "Cobrar", blocoContato(t))}
       ${sec("Título", fatos([
         ["Valor", `<span class="ls-mono">${moeda(t.valor)}</span>`],
         [aVencer(t) ? "Vence em" : "Venceu em", dataBr(t.vencimento)],
         ["Documento", esc(t.documento || "—")],
         ["Parcela", esc(t.parcela || "—")],
-        t.numero_nf ? ["Nota fiscal", `<span class="ls-mono">${esc(t.numero_nf)}</span>`] : null,
+        nf ? ["Nota fiscal", nfAbre ? `<button type="button" class="ls-lk is-forte ls-mono" ${nfAbre}>${esc(nf)}</button>` : `<span class="ls-mono">${esc(nf)}</span>`] : null,
         ["Emitido em", dataBr(t.emissao) || "—"],
         ["Banco", esc(t.banco || "—")],
         ["Boleto", t.boleto_numero
@@ -315,6 +332,9 @@
       let el;
       const sel = () => lista0().find(x => String(x.omie_codigo) === String(lista.estado.sel));
       if ((el = e.target.closest("[data-cb-boleto]"))) { const t = sel(); if (t) abrirBoleto(t, el); return true; }
+      if ((el = e.target.closest("[data-cb-nota-pdf]"))) { const t = sel(); if (t && typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(Number(t.nota_id), el); return true; }
+      if ((el = e.target.closest("[data-cb-nfse]"))) { abrirLink(`/admin/financeiro/notas-contrato/${el.dataset.cbNfse}/link`, el, "NFS-e", "Não consegui o link da nota."); return true; }
+      if (e.target.closest("[data-cb-nota-pag]")) { const t = sel(); if (t && typeof _nfAbrirNota === "function") _nfAbrirNota(Number(t.nota_id), { orcId: t.orcamento_id || null }); return true; }
       if (e.target.closest("[data-cb-pago]")) { const t = sel(); if (t) marcarPago(t); return true; }
       if (e.target.closest("[data-cb-desmarcar]")) { const t = sel(); if (t) desmarcar(t); return true; }
       if (e.target.closest("[data-cb-avisos]")) { window.GBFinanceiro?.ir("receber", { sub: "avisos" }); return true; }
