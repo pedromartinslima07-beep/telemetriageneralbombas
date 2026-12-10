@@ -11804,6 +11804,13 @@ body.gb-cmdk-aberta { overflow: hidden; }
   font: 700 10.5px "Martian Mono", ui-monospace, monospace; border: 2.5px solid #fff; box-shadow: 0 1.5px 4px rgba(6,16,51,.4), 0 0 0 2.5px var(--c, #1f9d57); }
 .hj-tec.is-info { --c: #3a63d1; } .hj-tec.is-at { --c: #fbb329; } .hj-tec.is-cz { --c: #a9b2c9; } .hj-tec.is-ok { --c: #1f9d57; }
 .hj-quieto { display: block; width: 8px; height: 8px; border-radius: 50%; background: #8b97b8; border: 1.5px solid #fff; opacity: .85; }
+/* "Para resolver" (papelada): ponto pequeno com o número, nunca gota. */
+.hj-papel { display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: #6b7799; color: #fff;
+  border: 1.5px solid #fff; box-shadow: 0 1px 2px rgba(6,16,51,.3); font: 700 9px/1 "Martian Mono", ui-monospace, monospace; }
+.hj-papel:empty { min-width: 11px; width: 11px; height: 11px; padding: 0; }
+.hj-papel.is-sel { box-shadow: 0 0 0 2px #030a26; }
+.hj-mk:hover .hj-papel { transform: scale(1.25); }
+.hj-leg-papel { width: 11px; height: 11px; border-radius: 50%; background: #6b7799; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(6,16,51,.25); }
 .hj-balao { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto; background: #fff; border-radius: 10px;
   box-shadow: 0 8px 28px rgba(6,16,51,.22), 0 1px 3px rgba(6,16,51,.12); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
   animation: hjSobe .25s cubic-bezier(.16,1,.3,1); }

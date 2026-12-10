@@ -3233,6 +3233,15 @@ embaixo do pino), **Técnicos** (`_tecLocs`, com o anel na cor do estado) e
 com as linhas da fila daquele prédio (com o mesmo botão de ação) e as visitas
 de hoje.
 
+**A papelada saiu do "Pede ação" (10/12/2026, depois do deploy).** Na
+carteira real o mapa ficou com ~40 gotas cinza (O.S. a enviar, nota a
+emitir, contrato vencido), e o cinza ainda se confundia com o azul de "Só
+visita". Agora a gota de **Pede ação** é só vermelho e amarelo, e o número
+nela conta só essas linhas. A papelada é a camada **Para resolver**,
+desligada por padrão, em ponto pequeno cinza-azulado com o número. A fila ao
+lado continua com tudo, e o balão do prédio também. A legenda passou a dizer
+"Visita de hoje" e só mostra "Para resolver" com a camada ligada.
+
 **Tudo anda junto.** Item com prédio (linha da fila, bloco do trilho, item da
 semana) leva `data-hj-c`: passar o mouse acende o pino. Passar o mouse num
 técnico desenha o caminho do dia dele: o que já fez em tracejado claro até

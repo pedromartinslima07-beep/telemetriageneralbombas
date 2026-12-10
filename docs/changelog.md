@@ -20311,3 +20311,12 @@ Arquivos e versões: `public/admin-hoje.js` (novo, `?v=2`),
 `GBMapaBase` e a cor cinza do pino), `admin.css?v=462`. Maquete:
 `/dev/_hoje-preview.html`. Detalhes em
 [redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).
+
+## 2026-12-10 — Hoje: a papelada sai do "Pede ação" do mapa
+
+Com a carteira real, o mapa da Hoje ficou quase todo cinza: cada prédio com
+O.S. a enviar, nota a emitir ou contrato vencido virava uma gota. Agora a
+gota de "Pede ação" é só vermelho e amarelo, e a papelada é a camada "Para
+resolver", desligada por padrão, em ponto pequeno. A fila não muda.
+`admin-hoje.js?v=3`, `admin.css?v=463`. Sem migration. Detalhes em
+[redesenho-admin.md](modulos/redesenho-admin.md#hoje-com-mapa-linha-do-dia-e-semana-10122026).

@@ -36,10 +36,14 @@ let _hjRota = null;            // técnico com o caminho desenhado
 let _hjQuente = null;
 let _hjEnquadrado = false;
 const _hjCam = (() => {
-  const pad = { acao: true, visitas: true, tec: true, carteira: false };
+  // "resolver" (10/12/2026): a papelada (O.S. a enviar, nota a emitir,
+  // contrato vencido) virou camada própria, desligada. Com ela no "Pede ação",
+  // o mapa da carteira real ficou com ~40 gotas cinza e escondia o urgente.
+  const pad = { acao: true, visitas: true, tec: true, resolver: false, carteira: false };
   try { return Object.assign(pad, JSON.parse(localStorage.getItem("gb_hj_camadas") || "{}")); } catch (_) { return pad; }
 })();
-const _HJ_CAMADAS = [["acao", "Pede ação", "triangle-alert"], ["visitas", "Visitas de hoje", "wrench"], ["tec", "Técnicos", "hard-hat"], ["carteira", "Carteira toda", "building-2"]];
+const _HJ_CAMADAS = [["acao", "Pede ação", "triangle-alert"], ["visitas", "Visitas de hoje", "wrench"], ["tec", "Técnicos", "hard-hat"],
+  ["resolver", "Para resolver", "clipboard-list"], ["carteira", "Carteira toda", "building-2"]];
 
 const _hjEsc = (s) => (typeof _cfEsc === "function" ? _cfEsc(s) : String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])));
 const _hjIco = (n) => `<i data-lucide="${n}" aria-hidden="true"></i>`;
@@ -271,7 +275,11 @@ function _hjPredios() {
   const { lista } = _hjEquipe();
   for (const x of lista) for (const it of x.ag) pega(it.condominio_id, it.condominio_nome)?.vis.push({ it, tec: x });
   for (const p of m.values()) {
-    p.est = p.pend.some(f => f.cor === "ri") ? "ri" : p.pend.some(f => f.cor === "at") ? "at" : p.pend.length ? "cz" : "ok";
+    // No mapa, "pede ação" é só vermelho e amarelo; o cinza da fila é papelada
+    // e vai para a camada "Para resolver".
+    p.urg = p.pend.filter(f => f.cor === "ri" || f.cor === "at");
+    p.papel = p.pend.filter(f => f.cor !== "ri" && f.cor !== "at");
+    p.est = p.urg.some(f => f.cor === "ri") ? "ri" : p.urg.length ? "at" : "ok";
     p.prox = p.vis.filter(v => !v.it.concluido && !v.it.dia_inteiro && v.it.inicio && _hjEstadoVisita(v.it) !== "passou")
       .sort((a, b) => new Date(a.it.inicio) - new Date(b.it.inicio))[0] || null;
   }
@@ -281,7 +289,7 @@ function _hjPredios() {
 function _hjLegendaHtml() {
   const g = window.GBMapaBase?.gota;
   if (!g) return "";
-  return `<span>${g("ri", 12)}Urgente</span><span>${g("at", 12)}Atenção</span><span>${g("cz", 12)}Para resolver</span><span>${g("ok", 12)}Só visita</span><span><i class="hj-leg-tec"></i>Técnico</span>`;
+  return `<span>${g("ri", 12)}Urgente</span><span>${g("at", 12)}Atenção</span><span>${g("ok", 12)}Visita de hoje</span><span><i class="hj-leg-tec"></i>Técnico</span>${_hjCam.resolver ? `<span><i class="hj-leg-papel"></i>Para resolver</span>` : ""}`;
 }
 
 // Chamado por renderInicio depois de cada desenho (e quando o HTML não mudou).
@@ -357,11 +365,13 @@ function _hjPinos() {
   const corTec = (id) => equipe.find(x => Number(x.t.id) === Number(id))?.cor || "ok";
 
   // Só refaz quando o que os pinos mostram mudou.
-  const ass = JSON.stringify([_hjCam, _hjSel, [...predios.values()].map(p => [p.id, p.est, p.pend.length, p.prox?.it.inicio || ""]),
+  const ass = JSON.stringify([_hjCam, _hjSel, [...predios.values()].map(p => [p.id, p.est, p.urg.length, p.papel.length, p.prox?.it.inicio || ""]),
     tecs.map(t => [t.tecnico_id, t.lat.toFixed(4), t.lng.toFixed(4), corTec(t.tecnico_id)]),
     _hjCam.carteira ? (_condominios || []).length : 0]);
   if (ass === _hjAssinatura) return;
   _hjAssinatura = ass;
+  const leg = _hjMapaCx.querySelector(".hj-leg");
+  if (leg) leg.innerHTML = _hjLegendaHtml();
 
   _hjMarcas.forEach(m => m.remove());
   _hjMarcas = [];
@@ -375,27 +385,36 @@ function _hjPinos() {
     return el;
   };
   const pts = [];
-  if (_hjCam.carteira) {
-    for (const c of (_condominios || [])) {
-      if (c.ativo === false || predios.has(Number(c.id))) continue;
-      const ll = _hjCoord(c.id);
-      if (ll) add(`<span class="hj-quieto" title="${_hjEsc(c.nome_fantasia || c.nome)}"></span>`, ll, "center", { hjC: c.id, hjQuieto: "1" }, 1);
-    }
-  }
-  const ORD = { ok: 0, cz: 1, at: 2, ri: 3 };
+  const postos = new Set();   // prédios que já têm marca: a "Carteira toda" não repete
+  const ORD = { ok: 0, at: 2, ri: 3 };
   for (const p of [...predios.values()].sort((a, b) => ORD[a.est] - ORD[b.est])) {
-    const acao = p.pend.length > 0 && _hjCam.acao;
+    const acao = p.urg.length > 0 && _hjCam.acao;
     const visita = p.vis.length > 0 && _hjCam.visitas;
-    if (!acao && !visita) continue;
+    const papel = p.papel.length > 0 && _hjCam.resolver;
+    if (!acao && !visita && !papel) continue;
     const ll = _hjCoord(p.id);
     if (!ll) continue;
+    postos.add(p.id);
+    if (!acao && !visita) {
+      // Só papelada: ponto pequeno, como a carteira, mas em cinza-azulado.
+      add(`<span class="hj-papel${_hjSel === p.id ? " is-sel" : ""}" title="${_hjEsc(p.nome)} · ${p.papel.length} para resolver">${p.papel.length > 1 ? p.papel.length : ""}</span>`,
+        ll, "center", { hjC: p.id }, 5);
+      continue;
+    }
     const est = acao ? p.est : "ok";
     const w = acao ? 30 : 22, h = Math.round(w * 1.3);
     const hora = visita && p.prox ? `<span class="hj-pin-hora">${_hjHM(p.prox.it.inicio)}</span>` : "";
-    const badge = acao && p.pend.length > 1 ? `<b class="hj-badge">${p.pend.length}</b>` : "";
+    const badge = acao && p.urg.length > 1 ? `<b class="hj-badge">${p.urg.length}</b>` : "";
     add(`<span class="hj-pin${_hjSel === p.id ? " is-sel" : ""}${_hjQuente === p.id ? " is-quente" : ""}" style="width:${w}px;height:${h}px">${B.gota(est, w)}${badge}${hora}<span class="hj-pin-nome">${_hjEsc(p.nome)}</span></span>`,
       ll, "bottom", { hjC: p.id }, 10 + ORD[est]);
     pts.push(ll);
+  }
+  if (_hjCam.carteira) {
+    for (const c of (_condominios || [])) {
+      if (c.ativo === false || postos.has(Number(c.id))) continue;
+      const ll = _hjCoord(c.id);
+      if (ll) add(`<span class="hj-quieto" title="${_hjEsc(c.nome_fantasia || c.nome)}"></span>`, ll, "center", { hjC: c.id, hjQuieto: "1" }, 1);
+    }
   }
   if (_hjCam.tec) {
     for (const t of tecs) {
