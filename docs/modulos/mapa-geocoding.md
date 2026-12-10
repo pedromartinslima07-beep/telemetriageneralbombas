@@ -181,9 +181,23 @@ fontes e sprites em `tiles.openfreemap.org`, sem chave.
   derrubou o OSM em 11/09/2026. Se o estilo não vier ou o mapa não carregar em
   12 s, a tela destrói o MapLibre e monta o **Esri Topo no Leaflet**, com
   `grayscale` (classe `cm-esri`), sem aviso ao usuário.
-- **O resto continua no Esri:** o mini-mapa do cadastro (`_criarTileLayer`) e o
-  painel do operador. O `img-src` e o `connect-src` do CSP listam os dois
-  provedores.
+- **O Turno do operador também é vetorial** (10/12/2026), com outra
+  montagem. O Leaflet continua e o MapLibre desenha só o chão, por baixo
+  dele, pela camada de `public/mapa-fundo-vetorial.js` (paleta "turno",
+  marinho):
+  - o contêiner do MapLibre mora no `tilePane`, sem interação;
+  - a cada `move` ele volta ao canto da vista e repete o centro e o zoom do
+    Leaflet **menos 1** (tile de 512 contra 256);
+  - na animação de zoom, é escalado por CSS como uma tile.
+
+  Medido: fundo e pinos alinhados com diferença de até 1,6 px entre os zooms
+  12 e 15. O MapLibre e o estilo começam a descer quando o script carrega.
+  Se não chegarem em 12 s, os dois mapas da tela (o do trilho e o do diálogo
+  de despacho) recebem o `camadaTiles` de sempre, o Esri invertido. O motivo
+  de não trocar o Leaflet está em
+  [decisões](../../memory-bank/decisions.md#mapas).
+- **O resto continua no Esri:** o mini-mapa do cadastro (`_criarTileLayer`).
+  O `img-src` e o `connect-src` do CSP listam os dois provedores.
 
 ## Classificação por zona de SP
 

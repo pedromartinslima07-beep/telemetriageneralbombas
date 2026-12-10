@@ -4618,3 +4618,52 @@ body.tela-equip .marca span{display:block}
 }
 .quando-dia input:focus-visible{box-shadow:inset 0 0 0 2px var(--tinta);outline:none}
 .quando-ja{margin:0;font-size:13.5px;font-weight:600;color:var(--normal-t)}
+
+/* ── O pino gota (10/12/2026) ──────────────────────────────────────
+   Substitui as placas chanfradas do chamado, da carteira e do alvo do
+   despacho (as regras .pin-ch / .pin-base / .pin-predio acima ficaram sem
+   uso no JS). O técnico continua redondo: forma separa quem anda de onde
+   se vai. A PONTA da gota é o endereço: o divIcon está centrado na
+   coordenada e a gota sobe a partir do centro, então mudar a largura aqui
+   (escala grande) não desloca o ponto. Cor: a mesma informação de antes —
+   relógio no chamado, banda na carteira. */
+.pin-gota{
+  position:absolute;left:50%;top:50%;width:28px;line-height:0;
+  transform:translate(-50%,-100%);transform-origin:50% 100%;
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));
+  transition:transform .15s ease;cursor:pointer;
+}
+.pin-gota svg{display:block;width:100%;height:auto;overflow:visible}
+.pin-gota .gt-f{fill:var(--mar-500);stroke:var(--mar-900);stroke-width:1.5}
+.pin-gota .gt-p{fill:none;stroke:var(--mar-900);stroke-width:2.4;stroke-linecap:square}
+.pin-gota .gt-c{fill:var(--mar-900);opacity:.55}
+.pin-gota:hover{transform:translate(-50%,-100%) scale(1.15);z-index:1000}
+/* Carteira: pequena e sem prédio — é fundo, não decisão. */
+.pin-gota[data-k="base"]{width:16px;cursor:default}
+.pin-gota[data-b="ok"] .gt-f{fill:var(--verde)}
+.pin-gota[data-b="baixo"] .gt-f{fill:var(--amarelo)}
+.pin-gota[data-b="critico"] .gt-f{fill:var(--vermelho)}
+.pin-gota[data-b="mudo"] .gt-f{fill:var(--sobre-2)}
+/* Chamado: a cor do relógio, como a régua do item da fila. */
+.pin-gota[data-g="estourado"] .gt-f,
+.pin-gota[data-g="apertado"] .gt-f{fill:var(--vermelho)}
+.pin-gota[data-g="atencao"] .gt-f{fill:var(--amarelo)}
+.pin-gota[data-g="semsla"] .gt-f{fill:var(--muted)}
+.pin-gota[data-g="folgado"] .gt-p{stroke:#fff}
+/* Só o estourado ganha halo, e ele não pisca (a regra de sempre). */
+.pin-gota[data-g="estourado"]{
+  filter:drop-shadow(0 0 5px color-mix(in srgb,var(--vermelho) 75%,transparent)) drop-shadow(0 2px 3px rgba(0,0,0,.55));
+}
+/* Alvo do diálogo de despacho: o prédio do chamado, vermelho como era. */
+.pin-gota[data-k="alvo"]{width:32px}
+.pin-gota[data-k="alvo"] .gt-f{fill:var(--vermelho)}
+/* Mapa largo (tela cheia): cresce na mesma proporção das placas de antes. */
+.mapa-tela[data-esc="g"] .pin-gota[data-k="base"]{width:22px}
+.mapa-tela[data-esc="g"] .pin-gota[data-k="ch"]{width:40px}
+
+/* ── Fundo vetorial (mapa-fundo-vetorial.js) ─────────────────────────
+   O chão do MapLibre por baixo do Leaflet. O fundo da caixa é o mesmo
+   marinho do estilo, para o instante antes do primeiro desenho não piscar. */
+.fundo-gl{position:absolute;left:0;top:0}
+.fundo-gl .maplibregl-canvas{outline:none}
+.mapa-tela:has(.fundo-gl),#mapa:has(.fundo-gl){background:#07112f}

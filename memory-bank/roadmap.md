@@ -1412,6 +1412,7 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] MapLibre 5.24.1 em `public/` (carregado sob demanda) e `tiles.openfreemap.org` no CSP.
 - [x] Testado no painel local (banco de teste).
 - [x] Conferidos a queda para o Esri, o celular e o operador (este não abre o admin: vai para o Turno).
-- [ ] Commit e push (sem migration; o push é o deploy).
-- [ ] Depois: levar o mapa vetorial para o mini-mapa do cadastro e para o painel do operador, se o Pedro quiser.
+- [x] Commit e push (2d040fe, 10/12; sem migration, o push é o deploy).
+- [x] Turno do operador: fundo vetorial (camada sob o Leaflet) + pino gota, maquete aprovada (10/12). Falta commit/push.
+- [ ] Depois, se o Pedro quiser: o mini-mapa do cadastro no vetorial.
 - Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026).

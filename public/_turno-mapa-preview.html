@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#030a26">
+<title>GENERAL • Turno — mapa novo (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/leaflet.css">
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+<link rel="stylesheet" href="/static/operador.css?v=120">
+<link rel="stylesheet" href="/static/_turno-mapa-preview.css?v=3">
+</head>
+<body>
+<!-- DIREÇÃO — Turno com o mapa vetorial · maquete 1 · 10/12/2026
+     PERGUNTA DO MAPA: quem pode ir (despacho), e não a carteira. Por isso os
+     pinos continuam os do Turno: o chamado com a cor do relógio, o técnico
+     livre/ocupado/sem sinal, a carteira como fundo verde/amarelo/vermelho.
+     O QUE MUDA: o fundo. Sai o Esri invertido por filtro CSS e entra o
+     OpenFreeMap vetorial repintado no marinho da folha do operador, o mesmo
+     motor que o admin usa desde 10/12.
+     ⚠️ MAQUETE ESTÁTICA, sem API, dados de exemplo. Só em /dev/. -->
+
+<div class="mq" role="toolbar" aria-label="Opções da maquete">
+  <span class="mq-t">Maquete</span>
+  <span class="mq-g">Fundo
+    <button data-motor="novo" class="is-on">Novo (vetorial)</button>
+    <button data-motor="atual">Atual (Esri)</button>
+  </span>
+  <span class="mq-g">Pinos
+    <button data-pino="placa" class="is-on">Os de hoje</button>
+    <button data-pino="gota">Gota</button>
+  </span>
+  <span class="mq-g">Cenário
+    <button data-cena="cheio" class="is-on">Turno cheio</button>
+    <button data-cena="calmo">Turno calmo</button>
+  </span>
+</div>
+
+<div class="tm">
+  <section class="tm-fila" aria-label="Fila">
+    <p class="tm-fila-t">Esperando alguém <b id="tmConta"></b></p>
+    <div id="tmFila"></div>
+  </section>
+
+  <aside class="tm-trilho">
+    <section class="mapa-turno" id="mapaTurno">
+      <div class="mapa-cab"><h2>Mapa</h2>
+        <button class="mapa-fs" id="tmFs" aria-label="Tela cheia" title="Tela cheia (Esc para sair)">
+          <svg class="ico-entra" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          <svg class="ico-sai" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+        </button>
+      </div>
+      <div class="mapa-tela" id="mapaTela"></div>
+    </section>
+    <p class="tm-nota" id="tmNota"></p>
+    <section class="tm-equipe">
+      <h2 class="tm-h">Equipe agora</h2>
+      <div id="tmEquipe"></div>
+    </section>
+  </aside>
+</div>
+
+<script src="/static/leaflet.js"></script>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/_turno-mapa-preview.js?v=2"></script>
+</body>
+</html>

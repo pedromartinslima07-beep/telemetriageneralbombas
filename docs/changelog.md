@@ -20278,3 +20278,15 @@ Arquivos e versões:
 Sem migration. Detalhes em
 [redesenho-admin.md](modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026)
 e [mapa-geocoding.md](modulos/mapa-geocoding.md#mapa-da-carteira-vetorial-10122026).
+
+## 2026-12-10 — Turno do operador: mapa vetorial e pino gota
+
+O mapa do Turno e o do diálogo de despacho ganharam o mesmo fundo vetorial
+do admin (OpenFreeMap, pintado no marinho do operador). Ele entra como uma
+camada por baixo do Leaflet, que continua mandando no balão, nos gestos, na
+tela cheia e no voo. Os pinos de chamado, carteira e alvo viraram a gota,
+com as cores de antes (relógio e banda). Se o vetorial falhar, entra o Esri.
+Arquivos: `public/mapa-fundo-vetorial.js` (novo), `operador.js?v=93`,
+`operador.css?v=121`. Maquete: `/dev/_turno-mapa-preview.html`. Sem
+migration. Detalhes em
+[painel-operador.md](modulos/painel-operador.md#mapa-vetorial-e-pino-gota-10122026).

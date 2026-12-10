@@ -2317,3 +2317,40 @@ continua passando — ele usa a rota para registro retroativo.
 
 **Teste:** `scripts/testes/preventiva-orfa.test.js` (11 checagens, rotas de
 verdade).
+## Mapa vetorial e pino gota (10/12/2026)
+
+O mapa do Turno e o do diálogo de despacho trocaram o fundo e os pinos.
+Fizemos uma maquete antes (`/dev/_turno-mapa-preview.html`), e o Pedro
+escolheu o fundo novo com a gota.
+
+- **Fundo:** é o OpenFreeMap vetorial, pintado no marinho desta folha, por
+  baixo do mesmo Leaflet. O zoom não abre mais quadrado vazio nem borrado.
+  Todo o resto da tela continua como era: o balão, o gesto que congela o
+  enquadramento, a tela cheia e o voo até o chamado novo. Se o vetorial
+  falhar, entra o Esri de antes. Ver
+  [Mapa, geocoding e tiles](mapa-geocoding.md#mapa-da-carteira-vetorial-10122026).
+- **Pinos:** a gota do admin substitui as três placas chanfradas
+  (`.pin-gota`):
+  - **chamado** pela cor do relógio, com um prédio dentro;
+  - **carteira** pela banda, pequena e sem prédio;
+  - **alvo do despacho** em vermelho.
+
+  A ponta da gota é o endereço. O `divIcon` continua centrado na
+  coordenada e a gota sobe a partir dali, então a escala grande da tela
+  cheia só muda a largura no CSS. A legenda e o balão ganharam um offset
+  da altura da gota (`_mapaGrande()`). O técnico continua redondo, e o
+  estourado continua com halo fixo, sem piscar.
+- **Arquivos:** `mapa-fundo-vetorial.js?v=1` (novo), `operador.js?v=93`,
+  `operador.css?v=121`. As regras `.pin-ch`, `.pin-base` e `.pin-predio`
+  ficaram no CSS, mas sem uso.
+
+**Testado (banco de teste, 10/12/2026):**
+- Turno com as gotas da carteira; dois chamados com coordenada posta na
+  página.
+- Balão com a ponta sobre a gota.
+- Tela cheia com a escala grande; mapinho do despacho com o alvo e os
+  técnicos.
+- Console sem erro.
+
+**Não testado:** a queda para o Esri neste painel. Ela não dá para simular
+sem bloquear a rede antes do carregamento.

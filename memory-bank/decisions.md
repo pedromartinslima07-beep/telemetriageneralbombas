@@ -386,9 +386,20 @@ canônica do "porquê"; o "o quê" está em `../docs/` e em [`current-state.md`]
   melhor"*.
   - **Ressalva:** o OpenFreeMap não tem chave nem contrato (doação), então a
     tela **cai sozinha no Esri** se ele falhar.
-  - **Descartado:** Mapbox, MapTiler e Stadia, que pedem conta e chave, e
-    plugin para manter o Leaflet com tiles vetoriais (duas bibliotecas para o
-    mesmo trabalho).
+  - **Descartado:** Mapbox, MapTiler e Stadia, que pedem conta e chave. No
+    admin, também foi descartado manter o Leaflet com o vetorial por baixo
+    (duas bibliotecas para o mesmo trabalho).
+  - **No Turno do operador, o contrário** (10/12/2026). O Leaflet ficou, e o
+    vetorial entra como uma camada por baixo dele (`mapa-fundo-vetorial.js`).
+    O mapa do Turno tem meses de comportamento afinado em cima do Leaflet:
+    o balão que sobrevive ao ciclo de 30 s, o gesto que congela o
+    enquadramento, a tela cheia e o voo até o chamado novo. Reescrever tudo
+    isso arriscaria a tela de despacho por um ganho que é só do fundo. A
+    camada é nossa, umas 60 linhas, no molde do plugin oficial
+    maplibre-gl-leaflet.
+  - **O pino é a gota nos dois mapas** (10/12/2026, "Gota também"). No Turno
+    as cores continuam as de lá: o chamado pela cor do relógio e a carteira
+    pela banda. O técnico continua redondo, porque é ele que anda.
 - **O mapa responde "como está a carteira", e por isso mora em Condomínios**
   (10/12/2026). A tela de 19/11 (Monitoramento = Telemetria + Mapa + Alertas)
   punha no mapa só a água. O Pedro escolheu a carteira em vez do despacho, e o

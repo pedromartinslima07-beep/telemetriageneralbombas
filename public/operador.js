@@ -947,6 +947,17 @@ function camadaTiles(mapa) {
   return camada;
 }
 
+/* ── O fundo do mapa: vetorial, com o Esri de reserva (10/12/2026) ─────
+   Os dois mapas da tela chamam ESTE, não o camadaTiles. O fundo vetorial
+   (OpenFreeMap, pintado no marinho desta folha) é uma camada dentro do mesmo
+   Leaflet — ver mapa-fundo-vetorial.js, que explica por que não trocamos o
+   Leaflet inteiro. Se o vetorial não vier (script, estilo ou 12 s), entra o
+   camadaTiles de sempre, com o filtro escuro. */
+function camadaFundo(mapa) {
+  if (!window.GBFundoVetorial) return camadaTiles(mapa);
+  window.GBFundoVetorial.fundoVetorial(mapa, "turno", () => camadaTiles(mapa));
+}
+
 /* ── O mapa do turno (no trilho) ─────────────────────────────────────────
    ⚠️ O NÓ É PERSISTENTE, e essa é a parte que não dá para improvisar.
    `render()` reescreve o `innerHTML` do `#tela` inteiro a cada 30 segundos.
@@ -1083,6 +1094,9 @@ function _abrirBalao(c, autoPan) {
   const teto = Math.max(150, _mapaTurno.getSize().y - 44);
   _balao = L.popup({ className: "balao-pop", maxWidth: 268, minWidth: 214,
                      maxHeight: teto,
+                     // A ponta do balão encosta no topo da gota, que fica
+                     // ACIMA da coordenada (a ponta da gota é o endereço).
+                     offset: [0, _mapaGrande() ? -46 : -30],
                      autoPan: !!autoPan, closeButton: true })
     .setLatLng(p).setContent(_balaoChamado(c)).openOn(_mapaTurno);
   _balaoId = c.id;
@@ -1158,6 +1172,20 @@ function _balaoChamado(c) {
    (`escalaPinos`). Se um dia o limiar mudar, muda para os dois — mapa que
    abre a carteira inteira e mostra pino de confete é a combinação ruim. */
 const MAPA_LARGO = 800;
+// O pino em escala grande (o data-esc="g" do escalaPinos). Lido na hora de
+// criar a legenda e o balão, cujos offsets dependem da altura da gota.
+const _mapaGrande = () => _mapaTurnoNo?.querySelector("#mapaTela")?.dataset.esc === "g";
+
+/* ── O pino gota (10/12/2026) ─────────────────────────────────────────
+   O mesmo pino do admin (Condomínios → Mapa), a pedido do Pedro: "Gota
+   também". A PONTA é o endereço — o divIcon continua centrado na coordenada
+   e a gota sobe a partir do centro (translate -50%, -100% no CSS), então o
+   tamanho pode mudar no CSS (escala grande, tela cheia) sem mexer na âncora.
+   As cores são as mesmas de antes: chamado pelo relógio, carteira pela banda. */
+const GOTA_D = "M15 38C5.4 24.2 1.5 18.3 1.5 14.4A13.5 13.5 0 1 1 28.5 14.4C28.5 18.3 24.6 24.2 15 38Z";
+const _gota = (miolo) => `<svg viewBox="0 0 30 39" aria-hidden="true"><path class="gt-f" d="${GOTA_D}"/>${miolo}</svg>`;
+const GOTA_PREDIO = _gota('<g class="gt-p" transform="translate(7.8 6.6) scale(.6)"><rect x="4" y="3" width="16" height="18"/><path d="M8 7h.01M12 7h.01M16 7h.01M8 11h.01M12 11h.01M16 11h.01M10 21v-4h4v4"/></g>');
+const GOTA_PONTO = _gota('<circle class="gt-c" cx="15" cy="14.4" r="5"/>');
 
 /* A escala dos pinos segue o TAMANHO DO MAPA, não o da janela — o `data-esc`
    é lido pelo `operador.css`, onde está a prosa do porquê. Aqui só a
@@ -1275,7 +1303,7 @@ function montarMapaTurno() {
   if (!_mapaTurno) {
     tela.innerHTML = "";
     _mapaTurno = L.map(tela, { zoomControl: false, attributionControl: true });
-    camadaTiles(_mapaTurno);
+    camadaFundo(_mapaTurno);
     _pinos = L.layerGroup().addTo(_mapaTurno);
     _ouvirGestos(_mapaTurno);
   }
@@ -1319,10 +1347,10 @@ function montarMapaTurno() {
       // um vizinho em ordem desaparece — e é o único que não pode sumir.
       zIndexOffset: b === "ok" ? 0 : 400,
       icon: L.divIcon({ className: "", iconSize: [22, 22], iconAnchor: [11, 11],
-        html: `<div class="pin pin-base" data-b="${b}">${I.predio}</div>` }) })
+        html: `<div class="pin-gota" data-k="base" data-b="${b}">${GOTA_PONTO}</div>` }) })
       .bindTooltip(`${escapar(c.nome || "—")}${c.bairro ? ` · ${escapar(c.bairro)}` : ""}${
         rot ? ` <b>${rot}</b>` : ""}`,
-                   { className: "pin-rot", direction: "top", offset: [0, -13] })
+                   { className: "pin-rot", direction: "top", offset: [0, _mapaGrande() ? -26 : -24] })
       .addTo(_pinos);
   });
 
@@ -1339,13 +1367,13 @@ function montarMapaTurno() {
     // chamado esconde uma decisão, cobrir um técnico não esconde nada.
     L.marker(p, { zIndexOffset: 1000,
       icon: L.divIcon({ className: "", iconSize: [28, 28], iconAnchor: [14, 14],
-        html: `<div class="pin pin-ch" data-g="${r.grau}">${I.predio}</div>` }) })
+        html: `<div class="pin-gota" data-k="ch" data-g="${r.grau}">${GOTA_PREDIO}</div>` }) })
       // A prioridade saiu da FACE do pino e vive na legenda — a face agora é
       // o ícone de prédio. Nada se perdeu: cor continua sendo o relógio, e a
       // legenda ganhou a prioridade que a face deixou de escrever.
       .bindTooltip(
         `${escapar(c.condominio.nome || "—")} <b>${prioRot(c.prioridade)}</b> <b>${r.txt}</b>`,
-        { className: "pin-rot", direction: "top", offset: [0, -12] })
+        { className: "pin-rot", direction: "top", offset: [0, _mapaGrande() ? -48 : -40] })
       // ⚠️ O CLIQUE SEGUE O ESTADO DO CHAMADO (02/09/2026), e antes não seguia.
       //
       // Todo pino abria o diálogo de DESPACHO — inclusive o de chamado que já
@@ -1518,7 +1546,7 @@ function montarMapa(c) {
 
   _mapa = L.map(el, { zoomControl: false })
     .setView(alvo || [comGps[0].lat, comGps[0].lng], 12);
-  camadaTiles(_mapa);
+  camadaFundo(_mapa);
 
   const pontos = [];
   if (alvo) {
@@ -1529,9 +1557,9 @@ function montarMapa(c) {
     // mais visível que esta folha poderia ter.
     L.marker(alvo, { zIndexOffset: 1000,
       icon: L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15],
-        html: `<div class="pin pin-predio">${I.predio}</div>` }) })
+        html: `<div class="pin-gota" data-k="alvo">${GOTA_PREDIO}</div>` }) })
       .bindTooltip(`${escapar(c.condominio?.nome || "—")} <b>${prioRot(c.prioridade)}</b>`,
-                   { className: "pin-rot", direction: "top", offset: [0, -13] })
+                   { className: "pin-rot", direction: "top", offset: [0, -44] })
       .addTo(_mapa);
   }
   comGps.forEach((t) => {

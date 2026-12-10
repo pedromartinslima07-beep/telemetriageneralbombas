@@ -1,0 +1,79 @@
+/* Maquete: o Turno com o mapa vetorial. Usa a folha do operador inteira
+   (tokens, .mapa-turno, .pin-*, .pin-rot); aqui só o esqueleto da página e
+   o que o MapLibre precisa para parecer da casa. */
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--fonte); }
+
+.mq {
+  position: sticky; top: 0; z-index: 90; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center;
+  padding: 10px 20px; background: #fff8e6; color: #3a2a00; font-size: 13px; border-bottom: 1px solid #f0d58a;
+}
+.mq-t { font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: 11px; }
+.mq-g { display: inline-flex; gap: 4px; align-items: center; font-weight: 600; }
+.mq button {
+  font: inherit; font-weight: 600; padding: 5px 10px; border: 1px solid #e0c370; background: #fff; color: #3a2a00;
+  border-radius: 6px; cursor: pointer;
+}
+.mq button.is-on { background: #0d2775; border-color: #0d2775; color: #fff; }
+
+.tm { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; padding: 18px 22px; max-width: 1400px; margin: 0 auto; }
+@media (max-width: 1080px) { .tm { grid-template-columns: 1fr; } .tm-trilho { order: -1; } }
+
+.tm-fila-t { margin: 0 0 12px; font-weight: 800; font-size: 15px; }
+.tm-fila-t b { font-weight: 600; color: var(--muted); font-size: 13px; margin-left: 6px; }
+.tm-it {
+  display: grid; grid-template-columns: 74px 1fr; gap: 14px; padding: 14px; margin-bottom: 10px;
+  background: var(--surface2); --ch: 10px; clip-path: var(--corte); cursor: pointer;
+}
+.tm-it:hover, .tm-it.is-sel { background: var(--surface3); }
+.tm-sla { display: grid; place-items: center; align-content: center; gap: 2px; padding: 8px 0; color: var(--mar-900); font-weight: 800; --ch: 6px; clip-path: var(--corte); }
+.tm-sla b { font-family: var(--mono); font-size: 1.15rem; }
+.tm-sla small { font-size: 11px; font-weight: 700; }
+.tm-sla[data-g="estourado"], .tm-sla[data-g="apertado"] { background: var(--vermelho); }
+.tm-sla[data-g="atencao"] { background: var(--amarelo); }
+.tm-sla[data-g="folgado"] { background: var(--mar-500); color: #fff; }
+.tm-it h3 { margin: 0 0 4px; font-size: 15px; }
+.tm-it p { margin: 0; font-size: 13px; color: var(--text-dim); }
+.tm-it .tm-tec { color: var(--verde); font-weight: 700; }
+
+.tm-trilho { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tm-nota { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.tm-h { margin: 0 0 8px; font-size: 12px; letter-spacing: .13em; text-transform: uppercase; color: var(--muted); }
+.tm-eq { display: flex; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--fio-fraco); font-size: 14px; }
+.tm-eq span { color: var(--muted); font-size: 13px; }
+.tm-eq .livre { color: var(--verde); font-weight: 700; }
+
+/* ── O mapa ───────────────────────────────────────────────────────── */
+.mapa-tela { position: relative; }
+.mapa-tela > .tm-mapa { position: absolute; inset: 0; }
+.mapa-tela.is-novo { background: #07112f; }
+
+/* Marcador do MapLibre: caixa do tamanho do divIcon, com o .pin centrado
+   dentro — a mesma construção do Leaflet, para os pinos serem os mesmos. */
+.tm-mk { cursor: pointer; } /* sem position: o .maplibregl-marker já é absolute */
+.tm-mk .tm-dica {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  background: var(--mar-900); color: var(--text); border: 1px solid var(--fio);
+  --ch: 5px; clip-path: var(--corte); font-size: 13px; font-weight: 700; padding: 5px 9px;
+  white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s;
+}
+.tm-mk .tm-dica b { font-family: var(--mono); color: var(--text-dim); margin-left: 4px; }
+.tm-mk:hover .tm-dica, .tm-mk.is-sel .tm-dica { opacity: 1; }
+.tm-mk:hover, .tm-mk.is-sel { z-index: 5000 !important; }
+
+/* Controles do MapLibre no marinho da folha: chanfro, fio, sem sombra. */
+.mapa-tela .maplibregl-ctrl-group { background: var(--mar-900); border: 1px solid var(--fio); border-radius: 0; box-shadow: none; }
+.mapa-tela .maplibregl-ctrl-group button { width: 32px; height: 32px; }
+.mapa-tela .maplibregl-ctrl-group button + button { border-top: 1px solid var(--fio); }
+.mapa-tela .maplibregl-ctrl-icon { filter: invert(1) brightness(1.4); opacity: .8; }
+.mapa-tela .maplibregl-ctrl-attrib { background: rgba(3, 10, 38, .75); color: var(--muted); font-size: 10px; }
+.mapa-tela .maplibregl-ctrl-attrib a { color: var(--text-dim); }
+.mapa-tela .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+/* ── Pino "gota" (opção B) ─────────────────────────────────────────── */
+.tm-gota { position: absolute; left: 0; top: 0; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,.55)); }
+.tm-gota-n {
+  position: absolute; top: -5px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 8px; background: var(--mar-900); color: #fff; font: 800 10px/16px var(--mono); text-align: center;
+  border: 1.5px solid #fff;
+}
+body.com-mapa-fs .mq { display: none; } /* em tela cheia, sai pelo botão do mapa ou pelo Esc */

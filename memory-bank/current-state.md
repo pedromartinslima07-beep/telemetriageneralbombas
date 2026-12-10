@@ -1927,7 +1927,7 @@ resto no "Mais". As telas abrem **sempre em "Todos"**; visão, busca e filtros
 valem durante a visita e o menu zera. Sem migration. Ver
 [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).
 
-## Mapa da carteira em Condomínios (10/12/2026) — local, sem commit
+## Mapa da carteira em Condomínios (10/12/2026) — no ar (2d040fe)
 
 O mapa saiu do Monitoramento e virou o modo **Mapa** da tela Condomínios
 ("Lista | Mapa", `admin-condo-mapa.js`):
@@ -1940,3 +1940,10 @@ O mapa saiu do Monitoramento e virou o modo **Mapa** da tela Condomínios
 - **O Monitoramento ficou só com a água**, com um botão "Ver no mapa".
 
 Sem migration. Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026).
+
+## Turno do operador com mapa vetorial e gota (10/12/2026) — local, sem commit
+
+O mapa do Turno e o do despacho usam o fundo vetorial (`mapa-fundo-vetorial.js`,
+uma camada por baixo do Leaflet, com o Esri de reserva). Os pinos viraram a
+gota, nas cores do relógio e da banda. Ver
+[painel-operador.md](../docs/modulos/painel-operador.md#mapa-vetorial-e-pino-gota-10122026).
