@@ -379,6 +379,22 @@ canônica do "porquê"; o "o quê" está em `../docs/` e em [`current-state.md`]
 - **Geocoding híbrido:** ViaCEP (texto) + BrasilAPI + AwesomeAPI (coords) +
   Nominatim (fallback, fila de 1 req/s respeitando ToS). Reverse geocode ao
   arrastar o pino sobrescreve os campos.
+- **Mapa da carteira é vetorial: MapLibre + OpenFreeMap** (10/12/2026). O
+  Pedro achava o mapa lento ("demora para atualizar") e feio. A lentidão era
+  do formato: imagem pronta, nível a nível. O feio era o filtro cinza sobre um
+  basemap que não controlamos. Os dois juntos, lado a lado na maquete: *"ficou
+  melhor"*.
+  - **Ressalva:** o OpenFreeMap não tem chave nem contrato (doação), então a
+    tela **cai sozinha no Esri** se ele falhar.
+  - **Descartado:** Mapbox, MapTiler e Stadia, que pedem conta e chave, e
+    plugin para manter o Leaflet com tiles vetoriais (duas bibliotecas para o
+    mesmo trabalho).
+- **O mapa responde "como está a carteira", e por isso mora em Condomínios**
+  (10/12/2026). A tela de 19/11 (Monitoramento = Telemetria + Mapa + Alertas)
+  punha no mapa só a água. O Pedro escolheu a carteira em vez do despacho, e o
+  pino passou a contar o cliente inteiro (fila da Hoje + preventiva atrasada).
+  Num mapa de água, contrato e orçamento seriam estranhos; numa tela de
+  carteira, a água é uma pendência entre outras.
 - **Sem markercluster por enquanto** — adicionar quando o nº de condomínios
   justificar.
 - **Classificação por zona de SP** usa mapa de ~80 bairros conhecidos (a divisão

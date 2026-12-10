@@ -3143,3 +3143,61 @@ P1, conversas) abrindo em "Todos" com os campos certos; celular 375 px
 (painel como folha, "Mais" acima da barra de baixo). Console sem erro.
 **Não testado:** Avisos de cobrança e Faturar › aprovados com dados (sem
 registro no banco de teste).
+
+## O mapa vira a visão da carteira, em Condomínios (10/12/2026)
+
+O Pedro não gostava de nada do mapa do Monitoramento (UX, visual, velocidade).
+A pergunta que ele quer que o mapa responda é **"como está a minha carteira"**,
+não "para onde mando o técnico". Isso muda a arquitetura de 19/11, em que o
+mapa morava dentro do Monitoramento:
+
+- **Condomínios** ganhou **"Lista | Mapa"** no cabeçalho (`admin-condo-mapa.js`).
+  O modo fica guardado no navegador (`gb_cli_modo`).
+- **Monitoramento** ficou só com os quadros de água. No lugar de
+  "Quadros | Mapa", tem um botão **Ver no mapa** que leva para Condomínios.
+- `showSection("mapa")` (o link "Mapa" da Hoje e a antiga tela Mapa) abre
+  Condomínios no modo Mapa. No menu, "mapa" acende Condomínios.
+
+**O que o pino conta.** É o cliente inteiro, sem regra nova: a fila da Hoje
+(`_icFila`) agrupada por condomínio, mais a preventiva atrasada na régua da
+lista (`GBCondo.prev`). Vermelho é urgente, amarelo é atenção, marinho é em
+dia e branco é sem contrato. O número no canto diz quantas pendências o prédio
+tem. O pino é a "gota" com o prédio dentro, escolhida pelo Pedro entre três
+opções da maquete (`/dev/_carteira-mapa-preview.html`).
+
+**A tela.** A lista fica à esquerda (pedem ação, em dia, sem endereço) e o mapa
+à direita. Lista e mapa andam juntos: o hover acende o mesmo prédio nos dois.
+O clique abre uma ficha resumida ao lado do mapa, que não é modal. Nela vêm as
+pendências, com os mesmos botões de ação da Hoje (`data-ic-*`), mais contrato,
+preventiva, chamados abertos e água; a página do prédio fica a um clique. Os
+técnicos (GPS) são uma camada ligada por padrão. Um prédio que pede ação e não
+tem endereço continua no grupo "Pedem ação", com a marca "sem endereço".
+
+**O fundo do mapa é vetorial** (MapLibre + OpenFreeMap). O detalhe e a
+reserva no Esri estão em [Mapa, geocoding e tiles](mapa-geocoding.md#mapa-da-carteira-vetorial-10122026).
+
+**Testado (banco de teste, 10/12/2026, porta 3001 com `PAINEL_NOVO`):**
+- Abrir em modo Mapa: 7 pinos, 14 prédios na lista, 6 pedem ação.
+- Clique na lista: o mapa voa até o prédio e a ficha abre ao lado.
+- Na ficha, "Enviar ao cliente" abre a O.S. (`#/os/402`).
+- Lista ↔ Mapa, com o seletor nos dois modos.
+- Monitoramento sem o modo Mapa; "Ver no mapa" e o link "Mapa" da Hoje caem
+  em Condomínios → Mapa.
+- Console sem erro.
+
+**Testado depois (10/12/2026):**
+- **Queda para o Esri:** com os pedidos ao OpenFreeMap bloqueados no
+  navegador, o Leaflet/Esri monta sozinho, com os mesmos 7 pinos e a ficha.
+  O console registra um aviso "[mapa] fundo vetorial falhou". O controle de
+  zoom do Leaflet era escuro (estilo global) e ficou claro só dentro de
+  `.cm-mapa`.
+- **Operador:** não se aplica. Quem tem o papel `operador` é mandado para
+  `/operador/painel` (o Turno, com o mapa próprio, intocado) e nunca abre
+  esta tela. Mesmo assim, o código esconde "Novo condomínio" e não busca os
+  planos para esse perfil.
+- **Celular (375 px):** o mapa fica em cima, a lista embaixo e a ficha por
+  cima do mapa, sem rolagem lateral. Tocar num prédio da lista **sobe a tela
+  até o mapa**, onde a ficha abre; antes, ela abria fora da vista.
+
+**Não testado:** o tempo-limite de 12 s (rede presa sem erro), que usa o
+mesmo caminho da queda.

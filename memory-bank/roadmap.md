@@ -1404,3 +1404,14 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] Commit e push (8ade256, 07/12; sem migration, o push é o deploy).
 - [ ] Levar o mesmo padrão para Monitoramento e Agenda, que filtram do jeito deles.
 - Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).
+
+## Mapa da carteira em Condomínios (10/12/2026)
+
+- [x] Maquete `/dev/_carteira-mapa-preview.html`. Decidido pelo Pedro: visão da carteira, pino Gota, mapa em Condomínios, fundo vetorial.
+- [x] `admin-condo-mapa.js` com "Lista | Mapa", ficha resumida e camada de técnicos; Monitoramento sem modo Mapa.
+- [x] MapLibre 5.24.1 em `public/` (carregado sob demanda) e `tiles.openfreemap.org` no CSP.
+- [x] Testado no painel local (banco de teste).
+- [x] Conferidos a queda para o Esri, o celular e o operador (este não abre o admin: vai para o Turno).
+- [ ] Commit e push (sem migration; o push é o deploy).
+- [ ] Depois: levar o mapa vetorial para o mini-mapa do cadastro e para o painel do operador, se o Pedro quiser.
+- Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026).

@@ -153,6 +153,38 @@ esconder do front.
 > **Sem markercluster** — decisão consciente (ver
 > [`../../memory-bank/decisions.md`](../../memory-bank/decisions.md)).
 
+## Mapa da carteira, vetorial (10/12/2026)
+
+O mapa de **Condomínios → Mapa** (`public/admin-condo-mapa.js`) não usa
+tiles de imagem. Ele usa **MapLibre GL 5.24.1**, na versão que funciona com o
+CSP (`public/maplibre-gl.js` + `maplibre-gl-worker.js`, licença BSD em
+`maplibre-gl.LICENSE.txt`). Os dados vêm do **OpenFreeMap**: estilo, tiles,
+fontes e sprites em `tiles.openfreemap.org`, sem chave.
+
+- **Por que.** Com o Esri, cada zoom baixava dezenas de imagens novas. Entre
+  uma e outra apareciam quadrados vazios ou borrados; medido aqui: 44 imagens
+  em três níveis de zoom, a última chegando em ~0,8 s. E o filtro cinza deixava
+  o fundo sujo. Com o vetorial, o zoom é contínuo e a cor é nossa.
+- **Estilo.** Baixa o `positron` do OpenFreeMap e repinta camada por camada em
+  `estiloNosso`:
+  - fundo `#eef0f4`, água `#c8d4e6`, ruas brancas;
+  - tira placa de rodovia, ferrovia, aeroporto e nome de estado e país;
+  - nome de cidade e bairro fica claro e pequeno, para não brigar com o nome
+    dos condomínios. Não há filtro CSS.
+- **Carga sob demanda.** O `maplibre-gl.js` (~950 KB) e o CSS só descem quando
+  alguém abre o modo Mapa (`carregarMapLibre`), não no boot do admin.
+- ⚠️ **O `maplibre-gl.css` chega depois do `admin.css`** e põe
+  `position: relative` no `.maplibregl-map`. A regra do contêiner é
+  `.cm-mapa-wrap > .cm-mapa` de propósito: com a especificidade menor, o
+  mapa fica com **altura 0**, em branco e sem erro nenhum.
+- **Reserva.** O OpenFreeMap vive de doação, o mesmo tipo de arranjo que
+  derrubou o OSM em 11/09/2026. Se o estilo não vier ou o mapa não carregar em
+  12 s, a tela destrói o MapLibre e monta o **Esri Topo no Leaflet**, com
+  `grayscale` (classe `cm-esri`), sem aviso ao usuário.
+- **O resto continua no Esri:** o mini-mapa do cadastro (`_criarTileLayer`) e o
+  painel do operador. O `img-src` e o `connect-src` do CSP listam os dois
+  provedores.
+
 ## Classificação por zona de SP
 
 A página Mapa agrupa condomínios pela zona **gravada** em `condominios.zona`
@@ -178,6 +210,8 @@ um ponto em `REFERENCIAS`.
 - **Dashboard (Mission Control):** Leaflet singleton (`_mcMap`/`_mcMarkers`
   reusados entre polls) plotando cada condomínio; cor por status (OK/alerta/
   crítico/offline); clique abre o drawer.
-- **Seção Mapa:** mapa grande + painel lateral com tabs (visão geral,
-  reservatórios, bombas, alertas, chamados) e KPIs. `GET /admin/status` já
-  retorna `endereco/bairro/cidade/uf/cep/lat/lng` para plotar sem chamada extra.
+- **Seção Mapa (legado):** desde 10/12/2026, `showSection("mapa")` abre
+  Condomínios → Mapa. `GET /admin/status` continua trazendo `lat/lng`, que o
+  mapa da carteira usa quando o cadastro não tem.
+- **Condomínios → Mapa (10/12/2026):** a visão da carteira, com o pino "gota"
+  pela situação do cliente. Ver acima.

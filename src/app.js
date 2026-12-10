@@ -83,6 +83,9 @@ app.use(helmet({
         "data:",
         "blob:",
         "https://services.arcgisonline.com",
+        // Mapa vetorial (MapLibre + OpenFreeMap), em teste na maquete
+        // /dev/_carteira-mapa-preview.html desde 10/12/2026.
+        "https://tiles.openfreemap.org",
       ],
       // Auto-preenchimento de endereço por CEP:
       //   ViaCEP      — texto granular
@@ -93,6 +96,9 @@ app.use(helmet({
         "https://viacep.com.br",
         "https://brasilapi.com.br",
         "https://cep.awesomeapi.com.br",
+        // Mapa vetorial: estilo, tiles e fontes do OpenFreeMap (MapLibre
+        // busca tudo por fetch). Ver img-src acima.
+        "https://tiles.openfreemap.org",
         // Cadastro incorporado do WhatsApp (admin › Integrações): o SDK da
         // Meta fala com graph/www.facebook.com.
         "https://*.facebook.com",

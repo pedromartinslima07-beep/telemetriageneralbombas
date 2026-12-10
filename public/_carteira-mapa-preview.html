@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050f38">
+<title>GENERAL • Condomínios no mapa (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/leaflet.css">
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+<link rel="stylesheet" href="/static/_monitoramento-preview.css?v=5">
+<link rel="stylesheet" href="/static/_carteira-mapa-preview.css?v=8">
+</head>
+<body>
+<!-- DIREÇÃO — Condomínios no mapa · maquete 1 · 09/12/2026
+     PERGUNTA: como está a minha carteira? (decidido pelo Pedro: visão da
+     carteira, não despacho).
+     THESIS: o mapa é o território, a lista é a fila. Os dois são a mesma
+     coisa vista de dois jeitos e andam juntos: passar o mouse num acende o
+     outro. O cliente em dia é um ponto quieto; o que pede ação ganha tamanho,
+     nome escrito e o número de pendências.
+     REGRA: o pino conta a situação do CLIENTE, com as mesmas regras de "pede
+     ação" da Hoje e da ficha (contrato, preventiva, chamado, orçamento, água).
+     Nenhuma regra nova de negócio.
+     MUNDO: o registro de gestão do admin (campo claro, placa branca, menu
+     marinho, amarelo só no primário, estado nas famílias -t). O basemap é o
+     mesmo Esri Topo, apagado por filtro: cor no mapa só do que é nosso.
+     ⚠️ MAQUETE ESTÁTICA, sem API, dados de exemplo. Só em /dev/. -->
+
+<div class="app">
+  <nav class="sb" aria-label="Menu principal">
+    <img class="sb-logo" src="/static/logo-topo.png" alt="GENERAL" width="826" height="180">
+    <a href="#"><i data-lucide="sun"></i>Hoje</a>
+    <a href="#"><i data-lucide="activity"></i>Monitoramento</a>
+    <a href="#"><i data-lucide="inbox"></i>Atendimento</a>
+    <a href="#"><i data-lucide="calendar-days"></i>Agenda</a>
+    <span class="sb-g">Documentos</span>
+    <a href="#"><i data-lucide="clipboard-check"></i>Ordens de serviço</a>
+    <a href="#"><i data-lucide="file-text"></i>Orçamentos</a>
+    <a href="#"><i data-lucide="landmark"></i>Financeiro</a>
+    <span class="sb-g">Carteira</span>
+    <a href="#" class="on" aria-current="page"><i data-lucide="building-2"></i>Condomínios</a>
+    <a href="#"><i data-lucide="file-signature"></i>Contratos</a>
+    <a href="#"><i data-lucide="repeat"></i>Preventivas</a>
+    <a href="#"><i data-lucide="box"></i>Equipamentos</a>
+    <a href="#"><i data-lucide="bar-chart-3"></i>Relatórios</a>
+  </nav>
+
+  <div class="main cm-main">
+    <header class="topo">
+      <h1>Condomínios</h1>
+      <span class="topo-busca"><i data-lucide="search"></i>Buscar condomínio, chamado, O.S.…<kbd>Ctrl K</kbd></span>
+      <span class="esp"></span>
+    </header>
+
+    <main class="cm-tela">
+      <div class="cm-opcoes" role="group" aria-label="Opções de pino (só na maquete)" id="opcoes"></div>
+      <section class="veredito cm-veredito" aria-live="polite">
+        <div class="v-txt">
+          <h2 id="vTitulo"></h2>
+          <p id="vSub"></p>
+        </div>
+        <div class="v-ctl">
+          <div class="seg" role="group" aria-label="Modo de ver">
+            <button type="button" aria-pressed="false" title="A lista continua como hoje"><i data-lucide="list"></i>Lista</button>
+            <button type="button" class="on" aria-pressed="true"><i data-lucide="map"></i>Mapa</button>
+          </div>
+          <button type="button" class="bt pri"><i data-lucide="plus"></i>Condomínio</button>
+        </div>
+      </section>
+
+      <div class="cm">
+        <aside class="cm-lado" aria-label="Condomínios">
+          <div class="cm-ctl">
+            <label class="campo cm-busca"><i data-lucide="search"></i><input type="search" id="busca" placeholder="Nome ou bairro" aria-label="Buscar por nome ou bairro"></label>
+            <div class="seg cm-filtros" role="group" aria-label="Mostrar" id="filtros"></div>
+          </div>
+          <div class="cm-lista" id="lista"></div>
+        </aside>
+
+        <div class="cm-mapa-wrap">
+          <div id="mapa" class="cm-mapa" role="region" aria-label="Mapa dos condomínios"></div>
+
+          <div class="cm-camadas">
+            <div class="cm-motor" role="group" aria-label="Fundo do mapa"><button type="button" data-motor="atual" aria-pressed="false">Mapa atual</button><button type="button" data-motor="novo" class="on" aria-pressed="true">Mapa novo</button></div>
+            <button type="button" class="cm-chip" id="btTec" aria-pressed="true"><i data-lucide="hard-hat"></i>Técnicos</button>
+            <button type="button" class="cm-chip" id="btTudo" title="Enquadrar a carteira toda"><i data-lucide="maximize"></i>Carteira toda</button>
+          </div>
+
+          <div class="cm-leg" aria-label="Legenda">
+            
+            
+            
+            
+          </div>
+
+          <section class="cm-ficha" id="ficha" hidden aria-live="polite"></section>
+        </div>
+      </div>
+
+      <details class="notas">
+        <summary>O que muda em relação ao mapa de hoje</summary>
+        <ul>
+          <li><b>Sai do Monitoramento e vai para Condomínios</b>, como "Lista | Mapa". O Monitoramento fica só com os quadros de água ao vivo.</li>
+          <li><b>O pino conta o cliente, não só a água.</b> Contrato vencido ou vencendo, preventiva atrasada, chamado aberto, orçamento parado e reservatório fora da faixa. São as mesmas regras da Hoje e da ficha.</li>
+          <li><b>Só o que pede ação tem cor e nome escrito.</b> Cliente em dia é um ponto marinho; sem contrato, um anel. O número no pino é quantas pendências ele tem.</li>
+          <li><b>Lista e mapa andam juntos.</b> Passar o mouse num acende o outro. Clicar abre a ficha resumida ao lado do mapa, sem sair da tela. A ficha completa fica a um clique.</li>
+          <li><b>O mapa ficou cinza.</b> É o mesmo basemap da Esri (chega ao zoom 19), só apagado, para a cor ser só nossa.</li>
+          <li><b>Técnicos viraram camada</b>, desligada por padrão.</li>
+          <li><b>Quem não tem endereço aparece na lista</b>, com um atalho para cadastrar, em vez de um aviso solto no canto do mapa.</li>
+        </ul>
+      </details>
+    </main>
+  </div>
+</div>
+
+<div class="mq" role="group" aria-label="Cenário de exemplo">
+  <span>Exemplo</span>
+  <button type="button" class="on" data-cen="hoje">Hoje</button>
+  <button type="button" data-cen="ruim">Dia ruim</button>
+  <button type="button" data-cen="emdia">Tudo em dia</button>
+  <button type="button" data-cen="cheia">Carteira maior</button>
+  <span class="mq-sep">Pino</span>
+  <button type="button" class="on" data-pino="gota">Gota</button>
+  <button type="button" data-pino="predio">Prédio</button>
+  <button type="button" data-pino="etiqueta">Etiqueta</button>
+</div>
+
+<script src="/static/lucide.min.js"></script>
+<script src="/static/leaflet.js"></script>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/_carteira-mapa-preview.js?v=9"></script>
+</body>
+</html>

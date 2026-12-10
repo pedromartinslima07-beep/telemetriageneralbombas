@@ -20249,3 +20249,32 @@ operador. Front: `admin.js?v=476`, `admin-orc-lista.js?v=15`,
 `operador-orcamentos.js?v=30`. Teste `orcamentos-solicitados.test.js` 44/44.
 Detalhes em
 [painel-operador.md](modulos/painel-operador.md#o-pedido-do-operador-em-coluna-própria-09122026-migration-123).
+
+## 2026-12-10 — O mapa vira a visão da carteira, em Condomínios
+
+A tela **Condomínios** ganhou **"Lista | Mapa"**:
+
+- **Lista e mapa lado a lado**, andando juntos.
+- **O pino "gota" conta a situação do cliente**: a fila da Hoje e a preventiva
+  atrasada, sem regra nova.
+- **A ficha resumida abre ao lado do mapa**, com os botões de ação da Hoje.
+- **Os técnicos viram uma camada.**
+
+O fundo agora é vetorial: **MapLibre 5.24.1 + OpenFreeMap**, repintado com as
+cores do admin. O zoom é contínuo, sem quadrado vazio. O MapLibre só desce
+quando o mapa abre, e se o fundo novo não carregar a tela volta sozinha ao
+Esri/Leaflet. O **Monitoramento perdeu o modo Mapa** e ganhou "Ver no mapa";
+o link "Mapa" da Hoje abre Condomínios → Mapa.
+
+CSP: `https://tiles.openfreemap.org` entrou em `img-src` e `connect-src`
+(`src/app.js`).
+
+Arquivos e versões:
+- Novos: `public/admin-condo-mapa.js` e `public/maplibre-gl{,-worker}.js`,
+  `maplibre-gl.css` e a licença.
+- Versões: `admin-condo-lista.js?v=10`, `admin-condo-mapa.js?v=3`,
+  `admin-monitoramento.js?v=15`, `admin-nav.js?v=19`, `admin.css?v=458`.
+
+Sem migration. Detalhes em
+[redesenho-admin.md](modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026)
+e [mapa-geocoding.md](modulos/mapa-geocoding.md#mapa-da-carteira-vetorial-10122026).

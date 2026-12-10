@@ -23,7 +23,7 @@ const _NAV_ITENS = [
   // Etapa 2 (19/11/2026): uma tela só. As antigas continuam alcançáveis por
   // link (Histórico e PDF, comentários do alerta) e acendem este item.
   { id: "monitoramento", rotulo: "Monitoramento", icone: "activity",
-    membros: [["monitoramento", "Monitoramento"]], tambem: ["telemetria", "mapa", "alertas", "dashboard"],
+    membros: [["monitoramento", "Monitoramento"]], tambem: ["telemetria", "alertas", "dashboard"],
     badgeDe: ["alertas"] },
   // Etapa 3 (19/11/2026): caixa de entrada única. As telas antigas seguem
   // alcançáveis por endereço e acendem este item.
@@ -39,7 +39,7 @@ const _NAV_ITENS = [
   { id: "financeiro", rotulo: "Financeiro", icone: "landmark",
     membros: [["financeiro", "Financeiro"]], tambem: ["notas"] },
   { grupo: "Carteira" },
-  { id: "condominios", rotulo: "Condomínios", icone: "building-2", membros: [["cadastros", "Condomínios"]], tambem: ["condominio"] },
+  { id: "condominios", rotulo: "Condomínios", icone: "building-2", membros: [["cadastros", "Condomínios"]], tambem: ["condominio", "mapa"] },
   // 20/11/2026: Contratos saiu de dentro do Financeiro (era a troca "Notas
   // fiscais | Contratos", e o bloco "Contratos no Omie" nem ia junto). O
   // contrato diz o que o prédio tem (prioridade, preventiva, se é cliente de

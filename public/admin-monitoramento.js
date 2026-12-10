@@ -15,8 +15,12 @@
 // cuidando; o quadro para de piscar e mostra o nome.
 //
 // ⚠️ O que continua igual e é usado de fora: `gbMonEscolher(idReservatório)`
-// (Ctrl+K e Hoje), o endereço #/monitoramento/<id>, o mapa com os técnicos,
+// (Ctrl+K e Hoje), o endereço #/monitoramento/<id>,
 // o "Histórico e PDF" (modal da Telemetria) e os comentários (tela Alertas).
+//
+// O mapa saiu daqui em 10/12/2026: virou a visão da carteira em Condomínios
+// ("Lista | Mapa", admin-condo-mapa.js), decisão do Pedro. O botão "Ver no
+// mapa" leva para lá; esta tela ficou só com a água ao vivo.
 //
 // ⚠️ O polling (7 s) redesenha por quadro e só troca o que mudou: o HTML de
 // cada quadro é comparado com o da última pintura. Sem isso a tela inteira
@@ -30,7 +34,6 @@
   const icones = raiz => window.lucide?.createIcons?.({ root: raiz });
 
   const st = {
-    modo: "quadros",        // quadros | mapa
     filtro: "todos",        // todos | atencao | mudo
     condo: "",
     busca: "",
@@ -43,7 +46,6 @@
     pintado: new Map(),     // condoId → HTML da última pintura
     ordem: "",
     encheu: false,          // a água sobe uma vez, na primeira pintura
-    mapa: null, camada: null,
     grafW: 0,               // largura útil da coluna do gráfico, em px
   };
 
@@ -461,7 +463,7 @@
       c = { erro: true, ts: Date.now() };
     }
     st.hist.set(chave, c);
-    if (ativa() && st.modo === "quadros") desenharQuadros();
+    if (ativa()) desenharQuadros();
   }
   async function carregarHistAlertas(r) {
     if (st.histAlertas.get(r.device_id)?.carregando) return;
@@ -473,7 +475,7 @@
       c = { ts: Date.now(), itens: await resp.json() };
     } catch (e) { c = { erro: true, ts: Date.now(), itens: [] }; }
     st.histAlertas.set(r.device_id, c);
-    if (ativa() && st.modo === "quadros") desenharQuadros();
+    if (ativa()) desenharQuadros();
   }
   // Cache de 60 s: o polling não refaz o fetch a cada 7 s.
   function expirarCaches() {
@@ -496,10 +498,7 @@
           <div class="mn-seg" role="group" aria-label="Mostrar" id="monFiltros"></div>
           <select class="mn-select" id="monCondo" aria-label="Condomínio"></select>
           <label class="mn-busca">${ico("search")}<input type="search" id="monBusca" placeholder="Prédio, reservatório ou aparelho" value="${esc(st.busca)}" aria-label="Buscar prédio, reservatório ou aparelho"></label>
-          <div class="mn-seg" role="group" aria-label="Modo de ver">
-            <button type="button" data-mn-modo="quadros" class="${st.modo === "quadros" ? "is-on" : ""}" aria-pressed="${st.modo === "quadros"}">${ico("layout-grid")}Quadros</button>
-            <button type="button" data-mn-modo="mapa" class="${st.modo === "mapa" ? "is-on" : ""}" aria-pressed="${st.modo === "mapa"}">${ico("map")}Mapa</button>
-          </div>
+          <button type="button" class="mn-bt" data-mn-ir-mapa title="O mapa da carteira, em Condomínios">${ico("map")}Ver no mapa</button>
           ${podeNovo ? `<button type="button" class="mn-bt" data-mn-novo>${ico("plus")}Reservatório</button>` : ""}
         </div>
       </section>
@@ -512,8 +511,7 @@
 
   function desenharTudo(primeira) {
     desenharCabeca();
-    if (st.modo === "mapa") desenharMapa(filtrados(predios()));
-    else desenharQuadros(primeira);
+    desenharQuadros(primeira);
   }
 
   function desenharCabeca() {
@@ -552,7 +550,7 @@
 
   function desenharQuadros(primeira) {
     const alvo = document.getElementById("monQuadros");
-    if (!alvo || st.modo !== "quadros") return;
+    if (!alvo) return;
     expirarCaches();
     const todos = predios();
     const lista = filtrados(todos);
@@ -614,90 +612,13 @@
     return null;
   }
 
-  function desenharMapa(lista) {
-    const alvo = document.getElementById("monQuadros");
-    if (!alvo || typeof L === "undefined") return;
-    if (!st.mapa || !document.getElementById("monMapa")) {
-      st.pintado.clear(); st.ordem = "";
-      alvo.innerHTML = `<div class="mn-mapa-wrap"><div id="monMapa" class="mn-mapa"></div><div class="mn-mapa-nota" id="monMapaNota" hidden></div>
-        <div class="mn-legenda"><span><i class="mn-pt is-ok"></i>normal</span><span><i class="mn-pt is-at"></i>baixo</span><span><i class="mn-pt is-ri"></i>crítico</span><span><i class="mn-pt is-cz"></i>sem sinal</span><span><i class="mn-pt is-sem"></i>sem telemetria</span><span><i class="mn-pin-tec-leg">T</i>técnico</span></div></div>`;
-      st.mapa = L.map("monMapa", { zoomControl: true }).setView([-23.55, -46.64], 11);
-      const url = typeof TILE_URL !== "undefined" ? TILE_URL : "https://services.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}";
-      L.tileLayer(url, { maxZoom: 19, attribution: typeof TILE_ATTR !== "undefined" ? TILE_ATTR : "© Esri · © OpenStreetMap" }).addTo(st.mapa);
-      st.camada = L.layerGroup().addTo(st.mapa);
-      st.primeiroAjuste = true;
-      setTimeout(() => st.mapa?.invalidateSize(), 60);
-    }
-    st.camada.clearLayers();
-    const cor = { ok: "#1f9d57", at: "#d99411", ri: "#d23a2c", mudo: "#8a94ad" };
-    const pontos = [];
-    let semLocal = 0;
-    for (const p of lista) {
-      if (p.lat == null || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))) { semLocal++; continue; }
-      const ll = [Number(p.lat), Number(p.lng)];
-      pontos.push(ll);
-      const m = L.marker(ll, {
-        icon: L.divIcon({ className: "", html: `<span class="mn-pino" style="background:${cor[p.sit]}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
-        title: p.nome, keyboard: true,
-      }).addTo(st.camada);
-      m.bindTooltip(`<b>${esc(p.nome)}</b><br>${esc(p.pior.motivo)}${p.pior.nivel != null ? " · " + p.pior.nivel + "%" : ""}`, { direction: "top", offset: [0, -8] });
-      m.on("click", () => escolher(p.pior.id));
-    }
-    // ⚠️ A carteira inteira, não só quem tem sensor. O mapa antigo mostrava
-    // todos os condomínios; desenhando só os com telemetria, a produção ficou
-    // com UM pino (03/12/2026). Sem sensor = pino branco pequeno, sem cor de
-    // estado (não há nível para julgar); borda amarela se há chamado aberto.
-    // Some nos filtros "Pedem atenção"/"Sem sinal", que são de telemetria.
-    if (st.filtro === "todos") {
-      const comSensor = new Set(predios().map(p => String(p.id)));
-      const q = norm(st.busca.trim());
-      for (const g of (typeof _statusData !== "undefined" && Array.isArray(_statusData) ? _statusData : [])) {
-        const c = g.condominio || {};
-        if (c.id == null || comSensor.has(String(c.id))) continue;
-        if (st.condo && String(st.condo) !== String(c.id)) continue;
-        const nome = c.nome_fantasia || c.nome || "Condomínio";
-        if (q && !norm(`${nome} ${c.bairro || ""} ${c.cidade || ""}`).includes(q)) continue;
-        const lat = Number(c.lat), lng = Number(c.lng);
-        if (c.lat == null || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-        pontos.push([lat, lng]);
-        const ch = chamadoAberto(c.id);
-        const m = L.marker([lat, lng], {
-          icon: L.divIcon({ className: "", html: `<span class="mn-pino is-sem${ch ? " is-ch" : ""}"></span>`, iconSize: [12, 12], iconAnchor: [6, 6] }),
-          title: nome, keyboard: true, zIndexOffset: -500,
-        }).addTo(st.camada);
-        m.bindTooltip(`<b>${esc(nome)}</b><br>Sem telemetria${ch ? ` · ${chNum(ch.id)} aberto` : ""}`, { direction: "top", offset: [0, -6] });
-        if (typeof abrirFichaCondominio === "function") m.on("click", () => abrirFichaCondominio(Number(c.id)));
-      }
-    }
-    for (const t of (typeof _tecLocs !== "undefined" && Array.isArray(_tecLocs) ? _tecLocs : [])) {
-      const lat = Number(t.lat), lng = Number(t.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-      const ini = String(t.nome || "T").split(/\s+/).slice(0, 2).map(x => x[0]).join("").toUpperCase();
-      L.marker([lat, lng], { icon: L.divIcon({ className: "", html: `<span class="mn-pino-tec">${esc(ini)}</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
-        .addTo(st.camada).bindTooltip(`${esc(t.nome || "Técnico")} · visto ${rel(t.capturada_em)}`, { direction: "top" });
-    }
-    const nota = document.getElementById("monMapaNota");
-    if (nota) {
-      nota.hidden = !semLocal;
-      nota.textContent = `${semLocal} ${semLocal === 1 ? "prédio sem localização cadastrada não aparece" : "prédios sem localização cadastrada não aparecem"} no mapa.`;
-    }
-    // Muitos pinos: zoom fixo no centro mediano (um condomínio isolado não
-    // afasta o mapa; ver _mcCentroMediano em admin.js). Poucos: enquadra.
-    if (st.primeiroAjuste && pontos.length) {
-      if (pontos.length > 3 && typeof _mcCentroMediano === "function") st.mapa.setView(_mcCentroMediano(pontos), 11);
-      else st.mapa.fitBounds(pontos, { padding: [40, 40], maxZoom: 14 });
-      st.primeiroAjuste = false;
-    }
-  }
-
   // Abre o quadro do prédio do reservatório, com ele no gráfico.
   function escolher(resId) {
     const p = predios().find(x => x.res.some(r => r.id === resId));
     if (!p) return;
     st.abertos.add(p.id); st.fechados.delete(p.id); st.foco[p.id] = resId;
     history.replaceState(null, "", `#/monitoramento/${resId}`);
-    if (st.modo === "mapa") { st.modo = "quadros"; if (st.mapa) { st.mapa.remove(); st.mapa = null; } render(); }
-    else desenharQuadros();
+    desenharQuadros();
     requestAnimationFrame(() => document.querySelector(`[data-mn-slot="q${p.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   }
 
@@ -724,13 +645,7 @@
     if (!sec) return;
     const t = e.target;
     let el;
-    if ((el = t.closest("[data-mn-modo]"))) {
-      if (st.modo === el.dataset.mnModo) return;
-      st.modo = el.dataset.mnModo;
-      if (st.mapa) { st.mapa.remove(); st.mapa = null; }
-      render();
-      return;
-    }
+    if (t.closest("[data-mn-ir-mapa]")) { showSection("mapa"); return; }
     if ((el = t.closest("[data-mn-f]"))) { st.filtro = el.dataset.mnF; desenharTudo(); return; }
     if (t.closest("[data-mn-limpar]")) { st.filtro = "todos"; st.busca = ""; st.condo = ""; render(); return; }
     if ((el = t.closest("[data-mn-abrir]"))) {
@@ -809,7 +724,7 @@
     if (e.target.id === "monBusca") { st.busca = e.target.value; desenharTudo(); }
   });
   document.addEventListener("change", (e) => {
-    if (e.target.id === "monCondo") { st.condo = e.target.value; st.primeiroAjuste = true; desenharTudo(); }
+    if (e.target.id === "monCondo") { st.condo = e.target.value; desenharTudo(); }
   });
 
   // ===== GANCHOS =====
@@ -824,8 +739,6 @@
       if (name === "monitoramento") {
         render();
         if (Number.isInteger(id) && id > 0) escolher(id);
-      } else if (st.mapa) {
-        st.mapa.remove(); st.mapa = null;
       }
       return r;
     };
@@ -848,9 +761,8 @@
 
   let tResize = 0;
   window.addEventListener("resize", () => {
-    if (st.mapa) st.mapa.invalidateSize();
     clearTimeout(tResize);
-    tResize = setTimeout(() => { if (ativa() && st.modo === "quadros") desenharQuadros(); }, 150);
+    tResize = setTimeout(() => { if (ativa()) desenharQuadros(); }, 150);
   });
 
   window.gbMonEscolher = (id) => { showSection("monitoramento"); escolher(Number(id)); };

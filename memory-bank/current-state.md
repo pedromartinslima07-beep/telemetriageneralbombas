@@ -1926,3 +1926,17 @@ conversas), com etiquetas removíveis e "Limpar tudo"; até 4 chips à vista e o
 resto no "Mais". As telas abrem **sempre em "Todos"**; visão, busca e filtros
 valem durante a visita e o menu zera. Sem migration. Ver
 [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).
+
+## Mapa da carteira em Condomínios (10/12/2026) — local, sem commit
+
+O mapa saiu do Monitoramento e virou o modo **Mapa** da tela Condomínios
+("Lista | Mapa", `admin-condo-mapa.js`):
+
+- **O pino conta a situação do cliente inteiro** (a fila da Hoje mais a
+  preventiva atrasada), no formato "gota".
+- **Lista e mapa andam juntos**, e a ficha resumida abre ao lado do mapa.
+- **O fundo é vetorial**, MapLibre + OpenFreeMap (carregado só quando o mapa
+  abre), com reserva automática no Esri/Leaflet.
+- **O Monitoramento ficou só com a água**, com um botão "Ver no mapa".
+
+Sem migration. Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026).

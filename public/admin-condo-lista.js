@@ -141,9 +141,10 @@
       else if (gestao() && m?.vencendo_30d > 0) acao = ` <button type="button" class="ls-lk is-forte" data-cli-ir-contratos="vencendo">${pl(m.vencendo_30d, "contrato vence", "contratos vencem")} em 30 dias →</button>`;
       return partes.join(" · ") + acao;
     },
-    acoes: () => gestao()
+    // "Lista | Mapa" (admin-condo-mapa.js, 10/12/2026): o mesmo seletor nos dois modos.
+    acoes: () => (window.GBCondoMapa ? window.GBCondoMapa.seletorModo() : "") + (gestao()
       ? `<button type="button" class="ls-bt is-pri viewer-only-hide" data-action="novo-cliente">${ico("plus")}Novo condomínio</button>`
-      : "",
+      : ""),
     colunas: [
       { chave: "nome", h: "Condomínio", ord: c => nome(c).toLowerCase(),
         td: c => `<b>${esc(nome(c))}</b>${c.ativo === false ? ` <span class="ls-selo is-cz">inativo</span>` : ""}<span class="ls-sub">${[local(c), c.responsavel, cnpj(c)].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</span>` },
@@ -190,6 +191,10 @@
   });
 
   const ativa = () => document.querySelector('.section[data-section="cadastros"]')?.classList.contains("is-active");
+
+  // O mapa da carteira (admin-condo-mapa.js) lê o prédio com as mesmas
+  // leituras desta lista: contrato (do sistema ou do Omie) e preventiva.
+  window.GBCondo = { nome, local, contrato, prev, agua, chamados };
 
   // ===== aviso aos síndicos =====
   // O mesmo desenho do envio de O.S. em lote: o modal MOSTRA para onde vai
