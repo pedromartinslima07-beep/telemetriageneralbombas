@@ -11773,7 +11773,9 @@ body.gb-cmdk-aberta { overflow: hidden; }
 .hj-mapa-slot, .hj-mapa-cx { position: relative; height: clamp(380px, 48vh, 520px); }
 /* ⚠️ O maplibre-gl.css põe position: relative no contêiner: sem a classe
    dele aqui, o mapa fica com altura 0 dentro da caixa absoluta. */
-.hj-mapa, .hj-mapa.maplibregl-map { position: absolute; inset: 0; background: #eef0f4; }
+/* ⚠️ z-index: 0 isola os pinos (z 1000–3000, inline) dentro do mapa: sem
+   isso eles passavam por cima do balão e da legenda, que são irmãos. */
+.hj-mapa, .hj-mapa.maplibregl-map { position: absolute; inset: 0; z-index: 0; background: #eef0f4; }
 .hj-mapa .maplibregl-ctrl-top-left .maplibregl-ctrl-group { margin: 12px 0 0 12px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(6,16,51,.22); }
 .hj-mapa .maplibregl-ctrl-group button { width: 32px; height: 32px; }
 .hj-mapa .maplibregl-ctrl-attrib { font-size: 10.5px; }
@@ -11787,7 +11789,7 @@ body.gb-cmdk-aberta { overflow: hidden; }
 .hj-leg .cm-svg { filter: none; }
 .hj-mk { cursor: pointer; transition: opacity .2s; }
 .hj-mk.is-apagado { opacity: .22; }
-.hj-mk.is-frente { z-index: 60 !important; }
+.hj-mk.is-frente { z-index: 4000 !important; }
 .hj-balao { position: absolute; right: 12px; top: 12px; width: 300px; max-height: calc(100% - 24px); overflow: auto; background: #fff; border-radius: 10px;
   box-shadow: 0 8px 28px rgba(6,16,51,.22), 0 1px 3px rgba(6,16,51,.12); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
   animation: hjSobe .25s cubic-bezier(.16,1,.3,1); }

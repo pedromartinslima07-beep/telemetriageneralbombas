@@ -20384,3 +20384,12 @@ NF-e → pede o `cLinkPortal` ao Omie (ObterNfe, só leitura), regrava
 `notas.url` e usa o portal; sem portal, o e-mail sai **sem** o link. Sem
 migration. Teste: `scripts/testes/cobranca-avisos.test.js` (48/48, seis casos
 novos do link).
+
+## 2026-12-15 — Hoje: os pinos do mapa não passam mais por cima do balão
+
+No "O dia no mapa", os pinos (z-index 1000–3000, inline) ficavam por cima do
+balão do prédio e da legenda: o contêiner do mapa não criava contexto de
+empilhamento, então o z-index deles competia com os irmãos. `.hj-mapa` ganha
+`z-index: 0`, que prende os pinos dentro do mapa. De quebra, o pino em
+destaque no hover (`.hj-mk.is-frente`) tinha z-index 60 e ficava **atrás**
+dos outros; agora 4000. Só CSS, `admin.css?v=468`.
