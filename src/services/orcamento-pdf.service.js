@@ -423,6 +423,10 @@ function renderHTML({ os, itens, fotos }, areaP1, medidas = {}) {
         c += `<div class="total-row"><div class="total-box">VALOR TOTAL<span>${escapeHtml(fmtMoeda(totalGeral))}</span></div></div>`;
       }
       c += `</div>`;
+    } else if (pag.showRodape) {
+      // Página só de rodapé (os itens encheram a anterior): sem isto o total
+      // sumia, porque ele só era desenhado junto da tabela.
+      c += `<div class="sec">${_blocoDescontoHtml(resumoDesc)}<div class="total-row"><div class="total-box">VALOR TOTAL<span>${escapeHtml(fmtMoeda(totalGeral))}</span></div></div></div>`;
     }
 
     // Condições Comerciais (última página)

@@ -20411,3 +20411,13 @@ APK. `admin.js?v=477`, `admin-atendimento.js?v=18`, `admin-condominio.js?v=25`,
 `admin-condo-mapa.js?v=8`, `operador.js?v=94`. Teste
 `ttfr-preventiva.test.js` 10/10, `chamados-preventiva-separada.test.js` 14/14.
 Ver [chamados-sla.md](modulos/chamados-sla.md#sla-e-métricas).
+
+## 2026-12-15 — PDF do orçamento: o VALOR TOTAL não some mais
+
+Quando os itens enchiam a página 1 e o rodapé não cabia, a paginação de
+`renderHTML` (`src/services/orcamento-pdf.service.js`) abria uma página só com
+o rodapé (`itens: []`). O VALOR TOTAL era desenhado dentro do bloco da tabela,
+que não roda em página sem itens e que não é a primeira: o PDF saía com as
+Condições Comerciais e sem total (caso OR-000312, 15 itens). Agora essa página
+ganha o resumo do desconto (quando houver) e o VALOR TOTAL antes das condições.
+Só backend, sem migration.
