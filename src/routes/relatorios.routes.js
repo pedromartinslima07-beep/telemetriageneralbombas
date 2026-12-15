@@ -171,7 +171,7 @@ router.get("/painel-vivo", authRequired, gestaoOnly, async (req, res) => {
         FROM chamados ch
         LEFT JOIN condominios    c  ON c.id  = ch.condominio_id
         LEFT JOIN tecnicos       t  ON t.id  = ch.tecnico_id
-        LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade
+        LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
         WHERE ch.status IN ('aberto', 'em_atendimento')
           AND sd.ttr_min IS NOT NULL
           AND EXTRACT(EPOCH FROM (NOW() - ch.criado_em)) / 60.0 >= sd.ttr_min * 0.5
@@ -278,7 +278,7 @@ const _sqlCor = `
          COALESCE(ch.tecnico_chegou_em,
                   (SELECT MIN(os.chegada_em) FROM ordens_servico os WHERE os.chamado_id = ch.id)) AS chegou_em
     FROM chamados ch
-    LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade
+    LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
    WHERE ch.plano_manutencao_id IS NULL AND ch.status <> 'cancelado'
      AND ${_entre("ch.criado_em", 1, 2)}`;
 // prazo: decidido = o técnico chegou, ou o prazo passou sem ninguém e o chamado

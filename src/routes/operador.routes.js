@@ -104,7 +104,7 @@ router.get("/fila", authRequired, adminOnly, async (req, res) => {
           FROM chamados ch
           LEFT JOIN condominios    c  ON c.id  = ch.condominio_id
           LEFT JOIN tecnicos       t  ON t.id  = ch.tecnico_id
-          LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade
+          LEFT JOIN sla_definicoes sd ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
           -- A proxima visita marcada na agenda (27/11/2026): o item da fila
           -- mostra "visita sex 28/11, 9h" sem o operador abrir a Agenda.
           -- De hoje em diante, no relogio de Sao Paulo.

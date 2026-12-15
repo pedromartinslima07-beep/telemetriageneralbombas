@@ -10,7 +10,8 @@
 // O que se afirma aqui:
 //   1. chamado avulso sem resposta e fora do prazo ACENDE o TTFR;
 //   2. o mesmo chamado, nascido de plano de manutenção, NÃO acende;
-//   3. o TTR continua acendendo para os dois — "ninguém foi" segue sendo alerta.
+//   3. o TTR acende para o avulso e NÃO para a preventiva (15/12/2026: a
+//      preventiva não tem SLA nenhum — o atraso dela é o do plano).
 //
 // ⚠️ ESCREVE NO BANCO DE TESTE e limpa o que criou no `finally`.
 require("dotenv").config();
@@ -117,8 +118,14 @@ const ok = (nome, cond, extra) => {
     ok("preventiva vencida NÃO acende o TTFR", p.sla_ttfr_estourado === false,
        "mesma idade, mesma prioridade, só muda a origem");
     ok("o TTR do avulso continua acendendo", a.sla_ttr_risco === true);
-    ok("o TTR da preventiva TAMBÉM acende", p.sla_ttr_risco === true,
-       "ninguém foi segue sendo alerta");
+    // Mudou em 15/12/2026 (decisão do Pedro): a preventiva não tem SLA nenhum.
+    // O TTR contado da abertura pintou de vermelho as 59 preventivas de
+    // dezembro no dia 14 — o atraso dela é o do plano, não o do P4.
+    ok("o TTR da preventiva NÃO acende (preventiva não tem SLA)", p.sla_ttr_risco === false,
+       "o atraso da preventiva é o do plano");
+    ok("a preventiva vem sem prazo nenhum", p.sla_ttr_min == null && p.sla_ttfr_min == null,
+       JSON.stringify({ ttr: p.sla_ttr_min, ttfr: p.sla_ttfr_min }));
+    ok("o avulso P4 segue com o prazo do P4", Number(a.sla_ttr_min) === Number(ttr_min));
     ok("a preventiva é mesmo a que tem plano", p.plano_manutencao_id === plano.rows[0].id);
 
     // ⚠️ O corte é pela ORIGEM, não pela prioridade: os dois são P4.

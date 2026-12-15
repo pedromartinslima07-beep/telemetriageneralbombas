@@ -41,6 +41,8 @@ aliases:
 
 ## Em andamento / pendente
 
+- 🟡 **Preventiva não é prioridade** (15/12/2026, sem migration): sem SLA do
+  P4, selo "Preventiva". Falta subir e ver o mapa da Hoje sem os 59 vermelhos.
 - 🟡 **Avisos de cobrança: selo "pago", abrir nota e boleto** (15/12/2026,
   sem migration). Falta subir e conferir com um aviso enviado e pago em produção.
 - 🟡 **Hoje com mapa, linha do dia e semana** (10/12/2026, no ar em `e119da2`).

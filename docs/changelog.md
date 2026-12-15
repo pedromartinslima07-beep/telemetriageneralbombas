@@ -20393,3 +20393,21 @@ empilhamento, então o z-index deles competia com os irmãos. `.hj-mapa` ganha
 `z-index: 0`, que prende os pinos dentro do mapa. De quebra, o pino em
 destaque no hover (`.hj-mk.is-frente`) tinha z-index 60 e ficava **atrás**
 dos outros; agora 4000. Só CSS, `admin.css?v=468`.
+
+## 2026-12-15 — Preventiva não é prioridade: sem SLA e com selo próprio
+
+Em 14/12 as 59 preventivas de dezembro (abertas pelo job em 01/12, gravadas
+como P4) passaram do TTR do P4 — 19.400 min, 13,5 dias — e pintaram 59 prédios
+de vermelho no mapa da Hoje. A preventiva deixa de ter SLA: o JOIN com
+`sla_definicoes` só casa para chamado sem `plano_manutencao_id`, em
+`chamados.routes.js` (lista, fila do técnico, chamado aberto),
+`operador.routes.js` (fila do turno) e `relatorios.routes.js` (painel ao vivo,
+chegada). O banco segue gravando P4; a tela mostra **Preventiva** no lugar do
+selo de prioridade (`_chPrioTxt` em `admin.js`, usado no Atendimento, na lista
+de Chamados, na ficha do condomínio e no painel do mapa; `prioRotCh` no
+`operador.js`), e o filtro "Prioridade" do Atendimento ganhou "Preventiva".
+O atraso da preventiva segue o do plano (amarelo no mapa). Sem migration, sem
+APK. `admin.js?v=477`, `admin-atendimento.js?v=18`, `admin-condominio.js?v=25`,
+`admin-condo-mapa.js?v=8`, `operador.js?v=94`. Teste
+`ttfr-preventiva.test.js` 10/10, `chamados-preventiva-separada.test.js` 14/14.
+Ver [chamados-sla.md](modulos/chamados-sla.md#sla-e-métricas).

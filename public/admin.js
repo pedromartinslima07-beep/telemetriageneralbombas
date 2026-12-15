@@ -2371,9 +2371,12 @@ function _alUnificar() {
 
 // Um chamado "estourou o SLA" quando, ainda aberto, passou do TTFR sem primeira
 // resposta OU passou do TTR (prazo de resolução). Campos vêm do GET /chamados.
+// Preventiva não tem SLA (15/12/2026): o servidor já não manda as flags para
+// ela; a guarda aqui cobre a resposta antiga que o navegador ainda tenha.
 function _chamadoSlaEstourado(ch) {
   const s = String(ch.status || "").toLowerCase();
   if (!_chEmAberto(s)) return false; // fechado OU cancelado
+  if (ch.plano_manutencao_id != null) return false;
   return !!(ch.sla_ttfr_estourado || ch.sla_ttr_risco);
 }
 
@@ -4186,6 +4189,15 @@ const _chCatNome  = { vazamento:"Vazamento", bomba_falha:"Bomba", nivel_baixo:"N
                       sem_agua:"Sem água", ruido:"Ruído", manutencao:"Manutenção",
                       melhoria:"Melhoria", outro:"Outro" };
 const _chPrioNome = { p4:"P4 Agendado", p3:"P3 Controlado", p2:"P2 Alta", p1:"P1 Crítico" };
+// ⚠️ PREVENTIVA NÃO É PRIORIDADE (15/12/2026, decisão do Pedro). O banco
+// segue gravando P4 no chamado do plano, mas a tela diz "Preventiva" e o SLA
+// do P4 não vale para ela (o servidor corta no JOIN do sla_definicoes). Quem
+// manda é a origem — plano_manutencao_id —, nunca a prioridade.
+function _chPrioTxt(ch, curto) {
+  if (ch && ch.plano_manutencao_id != null) return "Preventiva";
+  const p = String(ch?.prioridade || "p3").toLowerCase();
+  return curto ? p.toUpperCase() : (_chPrioNome[p] || p.toUpperCase());
+}
 const _chStNome   = { aberto:"Aberto", em_atendimento:"Em atendimento", fechado:"Resolvido",
                       cancelado:"Cancelado" };
 
@@ -4471,7 +4483,7 @@ function renderChTabela() {
       </td>
       <td class="ch-sit-cell">
         <span class="os-sit-linha">
-          <span class="ch-prio ch-prio-${ch.prioridade||"p3"}${prioQuieta}">${_chPrioNome[ch.prioridade]||ch.prioridade||"—"}</span>
+          <span class="ch-prio ch-prio-${ch.prioridade||"p3"}${prioQuieta}">${_chPrioTxt(ch)}</span>
           <span class="ch-st ch-st-${ch.status||"aberto"}">${_chStNome[ch.status]||ch.status||"—"}</span>
           ${prazo}
           ${(ch.status === "fechado" && ch.avaliacao_nota != null)
@@ -4900,7 +4912,7 @@ function renderChDetalhe(ch) {
     </div>`;
   const id4 = `CH-${String(ch.id).padStart(4,"0")}`;
   const selos = `<span class="ch-st ch-st-${ch.status||"aberto"}">${_chStNome[ch.status]||ch.status}</span>
-        <span class="ch-prio ch-prio-${ch.prioridade||"p3"}">${_chPrioNome[ch.prioridade]||ch.prioridade}</span>`;
+        <span class="ch-prio ch-prio-${ch.prioridade||"p3"}">${_chPrioTxt(ch)}</span>`;
   const subHtml = `${condoHtml}${ch.categoria ? ` · ${_chCatNome[ch.categoria]||ch.categoria}` : ""}`;
 
   if (naPagina) {

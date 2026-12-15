@@ -393,9 +393,16 @@ router.get("/", authRequired, adminOnly, async (req, res) => {
          -- manutencao pedidas por gente tambem sao: zerar o P4 inteiro tiraria
          -- o retorno devido a quem abriu o pedido.
          --
-         -- O sla_ttr_risco abaixo CONTINUA valendo para a preventiva: "ninguem
-         -- foi" e alerta de verdade — e a preventiva virando corretiva. O que
-         -- morre aqui e so o "ninguem respondeu".
+         -- ⚠️ PREVENTIVA NAO TEM SLA NENHUM (15/12/2026, decisao do Pedro).
+         -- O sla_ttr_risco tambem valia para ela, contado da abertura: o job
+         -- abre as do mes no dia 1, o ttr_min do P4 e 19400 (13,5 dias), e em
+         -- 14/12 as 59 preventivas de dezembro viraram "fora do prazo" juntas
+         -- — 59 predios vermelhos no mapa, nenhum atrasado de verdade. A
+         -- preventiva tem relogio proprio: o mes (competencia), o atrasada
+         -- do plano (_pmAtrasada, amarelo no mapa) e a virada do mes.
+         -- O corte e no JOIN do sla_definicoes (plano_manutencao_id IS NULL),
+         -- igual em todas as consultas de prazo: sem linha de SLA, nenhum dos
+         -- relogios corre. O P4 de verdade (pedido por gente) segue igual.
          CASE WHEN ch.status IN ('aberto', 'em_atendimento')
                    AND ch.plano_manutencao_id IS NULL
                    AND ch.primeira_resposta_em IS NULL
@@ -417,7 +424,7 @@ router.get("/", authRequired, adminOnly, async (req, res) => {
        LEFT JOIN clientes_whatsapp cw  ON cw.id = cv.cliente_whatsapp_id
        LEFT JOIN ordens_servico os     ON os.chamado_id = ch.id
        LEFT JOIN planos_manutencao pm  ON pm.id = ch.plano_manutencao_id
-       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade
+       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
        ${where}
        ORDER BY ch.criado_em DESC
        LIMIT 200`,
@@ -535,7 +542,7 @@ router.get("/meus", authRequired, async (req, res) => {
        LEFT JOIN conversas_whatsapp cv ON cv.id = ch.conversa_id
        LEFT JOIN clientes_whatsapp cw  ON cw.id = cv.cliente_whatsapp_id
        LEFT JOIN ordens_servico os     ON os.chamado_id = ch.id
-       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade
+       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
        ${where}
        ORDER BY
          CASE ch.status
@@ -612,7 +619,7 @@ router.get("/meus/:id", authRequired, async (req, res) => {
        LEFT JOIN conversas_whatsapp cv ON cv.id = ch.conversa_id
        LEFT JOIN clientes_whatsapp cw  ON cw.id = cv.cliente_whatsapp_id
        LEFT JOIN ordens_servico os     ON os.chamado_id = ch.id
-       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade
+       LEFT JOIN sla_definicoes sd     ON sd.prioridade = ch.prioridade AND ch.plano_manutencao_id IS NULL
        WHERE ch.id = $1 AND ch.tecnico_id = $2`,
       [id, tecnicoId]
     );

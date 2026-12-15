@@ -485,7 +485,7 @@
     const prev = p ? `${esc(p.txt.charAt(0).toUpperCase() + p.txt.slice(1))}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}` : "Nenhuma cadastrada";
     const chs = (typeof _chamadosData !== "undefined" ? _chamadosData : []).filter(ch => Number(ch.condominio_id) === x.id && typeof _chEmAberto === "function" && _chEmAberto(ch.status));
     const chHtml = chs.length
-      ? chs.slice(0, 4).map(ch => `<button type="button" class="cm-f-ch" data-ic-chamado="${ch.id}"><b>#${ch.id}</b> ${esc(ch.titulo || "Chamado")}<small>${esc((typeof _CF_PRIO !== "undefined" && _CF_PRIO[ch.prioridade]) || "")}${ch.tecnico_nome ? " · " + esc(ch.tecnico_nome) : " · sem técnico"}</small></button>`).join("") + (chs.length > 4 ? `<small>e mais ${chs.length - 4}</small>` : "")
+      ? chs.slice(0, 4).map(ch => `<button type="button" class="cm-f-ch" data-ic-chamado="${ch.id}"><b>#${ch.id}</b> ${esc(ch.titulo || "Chamado")}<small>${esc((typeof _chPrioTxt === "function" ? _chPrioTxt(ch) : typeof _CF_PRIO !== "undefined" && _CF_PRIO[ch.prioridade]) || "")}${ch.tecnico_nome ? " · " + esc(ch.tecnico_nome) : " · sem técnico"}</small></button>`).join("") + (chs.length > 4 ? `<small>e mais ${chs.length - 4}</small>` : "")
       : "Nenhum aberto";
     const g = (typeof _statusData !== "undefined" && Array.isArray(_statusData) ? _statusData : []).find(y => Number(y.condominio?.id) === x.id);
     const res = g?.reservatorios || [];

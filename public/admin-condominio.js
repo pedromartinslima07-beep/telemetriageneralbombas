@@ -721,7 +721,7 @@ function _cfEventos(d) {
   const ev = [];
   for (const ch of d.chamados) {
     ev.push({ f: "chamados", ic: "inbox", em: ch.criado_em, tipo: `Chamado #${ch.id}`, txt: ch.titulo || "Chamado",
-      sub: [_CF_PRIO[ch.prioridade], ch.tecnico_nome].filter(Boolean).join(" · "),
+      sub: [typeof _chPrioTxt === "function" ? _chPrioTxt(ch) : _CF_PRIO[ch.prioridade], ch.tecnico_nome].filter(Boolean).join(" · "),
       sel: _cfSeloLs(_CF_CH_ST[ch.status] || ch.status, _chEmAberto(ch.status) ? "atencao" : "neutro"), attr: `data-cf-chamado="${ch.id}"` });
   }
   if (_cfGestao()) {
@@ -866,7 +866,7 @@ function _cfPendencias(d) {
   }
   for (const ch of d.chamados.filter(x => _chEmAberto(x.status))) {
     pend.push({ tom: ch.prioridade === "p1" || ch.prioridade === "p2" ? "risco" : "atencao", ic: "inbox",
-      txt: `${ch.titulo || "Chamado #" + ch.id}`, sub: `${_CF_PRIO[ch.prioridade] || "Chamado"} · ${ch.tecnico_nome || "sem técnico"}`, attr: `data-cf-chamado="${ch.id}"` });
+      txt: `${ch.titulo || "Chamado #" + ch.id}`, sub: `${(typeof _chPrioTxt === "function" ? _chPrioTxt(ch) : _CF_PRIO[ch.prioridade]) || "Chamado"} · ${ch.tecnico_nome || "sem técnico"}`, attr: `data-cf-chamado="${ch.id}"` });
   }
   if (_cfGestao()) {
     for (const o of d.orcamentos.filter(_avPendente)) {

@@ -95,6 +95,13 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### 🟡 Preventiva não é prioridade (15/12/2026, sem migration, local)
+
+A preventiva perdeu o SLA do P4 (o TTR contado da abertura pintou 59 prédios de
+vermelho em 14/12) e mostra o selo "Preventiva" no lugar de "P4". O banco segue
+gravando P4; o corte é pela origem, no JOIN do `sla_definicoes`. Ver
+[Chamados e SLA](../docs/modulos/chamados-sla.md#sla-e-métricas).
+
 ### 🟡 Avisos de cobrança: selo "pago", nota e boleto (15/12/2026, sem migration, local)
 
 Aviso enviado cujo título foi quitado depois ganha o selo **pago** (antes

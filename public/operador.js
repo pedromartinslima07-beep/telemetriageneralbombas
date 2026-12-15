@@ -110,6 +110,11 @@ function prioRot(p) {
   const k = String(p || "").toLowerCase();
   return PRIO_ROT[k] ? `${k.toUpperCase()} ${PRIO_ROT[k]}` : String(p || "").toUpperCase();
 }
+// Preventiva não é prioridade (15/12/2026): o chamado do plano grava P4, mas o
+// selo diz "Preventiva" e o prazo do P4 não corre para ela (o servidor corta).
+function prioRotCh(c) {
+  return c && c.plano_manutencao_id != null ? "Preventiva" : prioRot(c && c.prioridade);
+}
 
 const STATUS_ROT = {
   aberto: "Aberto",
@@ -298,7 +303,7 @@ function item(c, nova) {
       <div class="sla-faixa">
         <span class="sla-n">${r.txt}</span>
         <span class="sla-rot">${r.rot}</span>
-        <span class="selo" data-s="${c.prioridade}">${prioRot(c.prioridade)}</span>
+        <span class="selo" data-s="${c.prioridade}">${prioRotCh(c)}</span>
       </div>
     </div>
     <div class="item-corpo">
@@ -847,7 +852,7 @@ function dlgDespacho(id) {
         <h2>#${c.id} · ${escapar(c.titulo)}</h2>
         <div class="onde" style="margin-top:7px">${escapar(c.condominio?.nome || "—")}<i></i>${r.txt} ${r.rot}</div>
       </div>
-      <span class="selo" data-s="${c.prioridade}">${prioRot(c.prioridade)}</span>
+      <span class="selo" data-s="${c.prioridade}">${prioRotCh(c)}</span>
       <button class="ficha-x" data-acao="fechar" aria-label="Fechar">${I.x}</button>
     </div>
     <div class="ficha-corpo">
@@ -1146,7 +1151,7 @@ function _balaoChamado(c) {
   return `
     <div class="balao" data-g="${r.grau}">
       <div class="balao-cab">
-        <span class="selo" data-s="${c.prioridade}">${prioRot(c.prioridade)}</span>
+        <span class="selo" data-s="${c.prioridade}">${prioRotCh(c)}</span>
         <span class="balao-rel"><b>${r.txt}</b> ${escapar(r.rot)}</span>
       </div>
       <h3 class="balao-nome">${escapar(condo.nome || "Prédio sem cadastro")}</h3>
@@ -1372,7 +1377,7 @@ function montarMapaTurno() {
       // o ícone de prédio. Nada se perdeu: cor continua sendo o relógio, e a
       // legenda ganhou a prioridade que a face deixou de escrever.
       .bindTooltip(
-        `${escapar(c.condominio.nome || "—")} <b>${prioRot(c.prioridade)}</b> <b>${r.txt}</b>`,
+        `${escapar(c.condominio.nome || "—")} <b>${prioRotCh(c)}</b> <b>${r.txt}</b>`,
         { className: "pin-rot", direction: "top", offset: [0, _mapaGrande() ? -48 : -40] })
       // ⚠️ O CLIQUE SEGUE O ESTADO DO CHAMADO (02/09/2026), e antes não seguia.
       //
@@ -1558,7 +1563,7 @@ function montarMapa(c) {
     L.marker(alvo, { zIndexOffset: 1000,
       icon: L.divIcon({ className: "", iconSize: [30, 30], iconAnchor: [15, 15],
         html: `<div class="pin-gota" data-k="alvo">${GOTA_PREDIO}</div>` }) })
-      .bindTooltip(`${escapar(c.condominio?.nome || "—")} <b>${prioRot(c.prioridade)}</b>`,
+      .bindTooltip(`${escapar(c.condominio?.nome || "—")} <b>${prioRotCh(c)}</b>`,
                    { className: "pin-rot", direction: "top", offset: [0, -44] })
       .addTo(_mapa);
   }
@@ -1703,7 +1708,7 @@ async function dlgFicha(id) {
           <h2>#${c.id} · ${escapar(c.titulo)}</h2>
           <div class="onde" style="margin-top:7px">${escapar(c.condominio_nome || naFila?.condominio?.nome || "—")}</div>
         </div>
-        <span class="selo" data-s="${c.prioridade}">${prioRot(c.prioridade)}</span>
+        <span class="selo" data-s="${c.prioridade}">${prioRotCh(c)}</span>
         <span class="selo selo-fio">${STATUS_ROT[c.status] || c.status}</span>
         <button class="ficha-x" data-acao="fechar" aria-label="Fechar">${I.x}</button>
       </div>

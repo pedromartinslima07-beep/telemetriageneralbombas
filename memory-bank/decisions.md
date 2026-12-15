@@ -1985,3 +1985,11 @@ número, situação, PDF, boletos e histórico na mesma página.
 - **Aplica na hora e uma etiqueta por valor.** Os dois pontos ficaram em aberto na maquete e seguiram o padrão proposto, sem objeção: aplicar só no "Ver N" esconde o efeito, e uma etiqueta juntando condomínios não deixa tirar um de cada vez.
 - **Até 4 chips à vista, o resto no "Mais".** Orçamentos e Preventivas tinham 9 chips em duas linhas brigando com a busca.
 - Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#filtros-das-listas-07122026).
+
+## Preventiva não é prioridade (15/12/2026)
+
+- **A preventiva sai da régua de SLA do P4.** Em 14/12 as 59 preventivas de dezembro, abertas pelo job no dia 1º, passaram dos 13,5 dias do TTR do P4 e pintaram 59 prédios de vermelho no mapa da Hoje. Nenhuma estava atrasada: a preventiva é agendada ao longo do mês. Pedido do Pedro: "ela usar as regras do P4 é o que está atrapalhando". O atraso dela é o do plano (amarelo), e a virada do mês cancela a não feita.
+- **Opção A, escolhida:** o banco segue gravando P4; o sistema reconhece a preventiva pela origem (`plano_manutencao_id`) — sem SLA (corte no JOIN do `sla_definicoes`) e com o selo "Preventiva" na tela. Sem migration nem APK novo.
+- **Descartado: prioridade nova no banco** ("preventiva" ao lado de P1–P4). Mais limpo no dado, mas mexe no CHECK, na IA do WhatsApp, nos relatórios por prioridade, na fila do operador, na regra de recorrência e no app do técnico — muito risco pelo mesmo resultado na tela.
+- **Revoga** a decisão de 14/09 de manter o TTR na preventiva ("ninguém foi é alerta"): contado da abertura, ele dispara todo mês no dia 14, não quando ninguém foi.
+- Ver [Chamados e SLA](../docs/modulos/chamados-sla.md#sla-e-métricas).

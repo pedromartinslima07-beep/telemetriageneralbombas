@@ -132,7 +132,7 @@
       defs: [
         { id: "condo", rot: "Condomínio", tipo: "lista", busca: true, valor: ch => ch.condominio_nome, vazio: "Sem condomínio" },
         { id: "tec", rot: "Técnico", tipo: "lista", valor: ch => ch.tecnico_nome, vazio: "Sem técnico" },
-        { id: "prio", rot: "Prioridade", tipo: "lista", valor: ch => String(ch.prioridade || "p3").toUpperCase(), ordem: ["P1", "P2", "P3", "P4"] },
+        { id: "prio", rot: "Prioridade", tipo: "lista", valor: ch => (preventiva(ch) ? "Preventiva" : String(ch.prioridade || "p3").toUpperCase()), ordem: ["P1", "P2", "P3", "P4", "Preventiva"] },
         { id: "canal", rot: "Origem", tipo: "lista", valor: ch => canal(ch)[2] },
         { id: "aberto", rot: "Aberto", tipo: "periodo", valor: ch => ch.criado_em },
       ],
@@ -341,7 +341,7 @@
       <div class="at-item-txt">
         <div class="at-l1"><span class="at-predio">${cls ? `<span class="at-canal-ic ${cls}" title="${nome}">${ico(ic)}</span>` : ""}<span>${esc(ch.condominio_nome || "Sem condomínio")}</span></span><time>${rel(ch.criado_em)}</time></div>
         <span class="at-titulo">${esc(ch.titulo || "Sem título")}</span>
-        <div class="at-l3"><span class="at-prio is-${p}">${p.toUpperCase()}</span>${estado}<span class="at-esp"></span>
+        <div class="at-l3"><span class="at-prio is-${p}">${typeof _chPrioTxt === "function" ? _chPrioTxt(ch, true) : p.toUpperCase()}</span>${estado}<span class="at-esp"></span>
           ${ch.tecnico_nome ? `<span class="at-tec" title="${esc(ch.tecnico_nome)}">${esc(nomeCurto(ch.tecnico_nome))}</span>` : aberto(ch) ? `<span class="at-semtec">sem técnico</span>` : ""}</div>
       </div>
     </div>`;
@@ -448,7 +448,7 @@
     const operador = typeof _isOperador !== "undefined" && _isOperador;
     const [, ic, nomeCanal] = canal(ch);
     const p = String(ch.prioridade || "p3").toLowerCase();
-    const prioNome = (typeof _chPrioNome !== "undefined" && _chPrioNome[ch.prioridade]) || p.toUpperCase();
+    const prioNome = typeof _chPrioTxt === "function" ? _chPrioTxt(ch) : ((typeof _chPrioNome !== "undefined" && _chPrioNome[ch.prioridade]) || p.toUpperCase());
     const catNome = ch.categoria ? ((typeof _chCatNome !== "undefined" && _chCatNome[ch.categoria]) || ch.categoria) : "";
     const cv = waLigada() ? conversaDoChamado(ch) : null;
     const podeTurno = !operador && !fechado && !cancelado && !ch.escritorio_motivo;

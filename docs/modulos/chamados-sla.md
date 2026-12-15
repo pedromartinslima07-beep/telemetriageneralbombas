@@ -343,11 +343,28 @@ chamado à fila. Vale em **qualquer ponto** — a caminho ou já em atendimento.
   - **O corte é pela ORIGEM, não pela prioridade**: preventiva é P4, mas
     `melhoria` e `manutencao` pedidas por gente também são, e essas merecem
     retorno. Mesma régua da fila do [painel do operador](painel-operador.md).
-  - **`sla_ttr_risco` continua valendo para a preventiva**: "ninguém respondeu"
-    não existe ali, mas **"ninguém foi"** existe — é a preventiva virando
-    corretiva, e é alerta de verdade.
-  - **Teste:** `scripts/testes/ttfr-preventiva.test.js` (8 checagens, rota de
-    verdade contra o banco de teste).
+  - ~~`sla_ttr_risco` continua valendo para a preventiva~~ — **mudou em
+    15/12/2026, ver abaixo.**
+- ⚠️ **PREVENTIVA NÃO TEM SLA NENHUM** (15/12/2026). O TTR também corria para
+  ela, contado da abertura: o job abre as preventivas do mês no dia 1º, o
+  `ttr_min` do P4 é 19.400 min (13,5 dias), e em 14/12 as 59 preventivas de
+  dezembro viraram "fora do prazo" ao mesmo tempo — 59 prédios vermelhos no
+  mapa da Hoje, nenhum atrasado de verdade. A preventiva tem relógio próprio:
+  o mês (`competencia`), o "atrasada" do plano (`_pmAtrasada`, amarelo no mapa)
+  e a virada do mês.
+  - **O corte é no JOIN**: `LEFT JOIN sla_definicoes sd ON sd.prioridade =
+    ch.prioridade AND ch.plano_manutencao_id IS NULL`, em todas as consultas de
+    prazo (`GET /chamados`, a fila do técnico, o chamado aberto, a fila do
+    turno em `operador.routes.js`, o painel ao vivo e o relatório de chegada).
+    Sem linha de SLA, nenhum relógio corre e `sla_*_min` vem nulo.
+  - **Na tela o selo diz "Preventiva"**, não "P4" (`_chPrioTxt` no
+    `public/admin.js`, `prioRotCh` no `public/operador.js`). O banco segue
+    gravando P4 no chamado do plano — trocar o valor no banco mexeria na
+    regra do CHECK, na IA, nos relatórios e no app (opção descartada).
+  - `_chamadoSlaEstourado` também devolve falso para preventiva (resposta
+    antiga no cache do navegador).
+  - **Teste:** `scripts/testes/ttfr-preventiva.test.js` (10 checagens desde
+    15/12, rota de verdade contra o banco de teste).
 - **Painel ao vivo:** `GET /relatorios/painel-vivo` — chamados em risco
   (≥ 50% do TTR usado) + workload por técnico, estado atual sem filtro de
   período. Substituiu o antigo dashboard de gráficos por período — análise
