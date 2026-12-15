@@ -13960,6 +13960,7 @@ a.ls-bt { text-decoration: none; }
 .gu-alerta .oc-bts { margin-top: 4px; }
 .gu-alerta.is-at { background: var(--ls-at-f); color: var(--ls-at-t); }
 .gu-alerta.is-ri { background: var(--ls-ri-f); color: var(--ls-ri-t); }
+.gu-alerta.is-ok { background: var(--ls-ok-f); color: var(--ls-ok-t); }
 .gu-linha { word-break: break-all; }
 .gu-subir { cursor: pointer; }
 #guLsRoot { position: relative; }

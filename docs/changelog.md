@@ -20343,3 +20343,44 @@ fiscal" também abre o PDF. `GET /admin/cobranca` passa a devolver
 mês por contrato + competência em `omie_contrato_notas`, como a lista de
 Notas). Rotas já existentes, sem migration. `admin-cobranca.js?v=10`.
 
+
+## 2026-12-15 — Avisos de cobrança: selo "pago", abrir a nota e o boleto
+
+A tela de avisos (Financeiro → A receber → Avisos de cobrança) mostra o
+histórico de 90 dias, e o aviso **enviado** cujo título foi quitado depois
+continuava como "enviado", sem sinal de pago. Agora o selo vira **pago**
+(linha esmaecida, "aviso enviado dd/mm" embaixo) e o painel do aviso abre com
+a faixa "Título pago" — saiu dos títulos em aberto do Omie, ou foi marcado
+pago aqui (`omie_receber_pagos`, com a data).
+
+O painel do aviso ganhou **Abrir a nota** (PDF, `GET /admin/notas/:id/link`),
+**Abrir a NFS-e** no aviso de contrato
+(`GET /admin/financeiro/notas-contrato/:nfse/link`) e **Abrir boleto**: com o
+título em aberto, pelo A receber (`GET /admin/cobranca/:codigo/boleto`);
+depois de pago, pela parcela guardada na nota
+(`GET /admin/notas/:id/boletos/:titulo/link`). O número em "Nota fiscal" e a
+linha "Boleto" também abrem.
+
+`GET /admin/cobranca/avisos` passa a devolver `pago`, `marcado_pago_em`,
+`nota_ver_id`/`nota_ver_codigo` (a nota do aviso, ou a do orçamento),
+`nota_tem_pdf`, `nota_boleto`, `nfse`/`nfse_link` (a NFS-e pelo número da
+nota entre os contratos do cliente: o título pago já saiu da cópia, e com ele
+o contrato e a competência). `aberto` agora é falso também para o título
+marcado pago aqui. Rotas já existentes, sem migration.
+`admin-cobranca-avisos.js?v=6`, `admin.css?v=467` (`.gu-alerta.is-ok`).
+Detalhes em [cobranca-avisos.md](modulos/cobranca-avisos.md#a-fila-e-o-envio).
+
+## 2026-12-15 — E-mail de cobrança: o link da nota não leva mais ao "sem permissão" do Omie
+
+O link "A nota fiscal pode ser consultada neste link" do aviso de cobrança
+vinha de `notas.url`. Nas NF-e emitidas antes de 03/12 esse campo guardou o
+`cPdf` do ObterNfe — atalho `click.omie.com` que leva ao `cdn.omie.com.br` com
+assinatura de 24 h — e o cliente caía em "Você não tem permissão para acessar
+essa URL". O conserto de 03/12 só regravava a nota no clique de "Abrir a nota".
+
+Agora a prévia e o envio (`_linkNota` em `cobranca-avisos.service.js`) olham o
+link: portal ou link da prefeitura (NFS-e) vão como estão; atalho do Omie na
+NF-e → pede o `cLinkPortal` ao Omie (ObterNfe, só leitura), regrava
+`notas.url` e usa o portal; sem portal, o e-mail sai **sem** o link. Sem
+migration. Teste: `scripts/testes/cobranca-avisos.test.js` (48/48, seis casos
+novos do link).

@@ -116,6 +116,12 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   o destinatário editável, "Enviar este", "Tirar da fila"; "Regras" abre os
   dias e o envio automático. Os avisos para enviar entram no "Pede ação", e o
   painel de "Em atraso" mostra os avisos de cada título.
+- **Pago e documentos (15/12/2026):** o aviso enviado cujo título foi quitado
+  depois aparece com o selo **pago** (saiu da cópia do Omie ou foi marcado
+  pago aqui); o painel do aviso traz **Abrir a nota** (PDF), **Abrir a NFS-e**
+  (contrato, pelo número da nota entre os contratos do cliente) e **Abrir
+  boleto** — em aberto pelo A receber, depois de pago pela parcela em
+  `nota_boletos`. Não entra aviso novo para título pago: isso não mudou.
 - **Envio automático**: desligado. Ligado (`cobranca.avisos_automatico`), o job
   manda sozinho, **só em dia útil, das 8h às 18h**.
 - **O e-mail** (`email.montarCobranca`/`sendCobrancaCliente`): a moldura da
@@ -125,6 +131,11 @@ Depois da 2ª, o sistema para: o título segue em "Em atraso" para ligar.
   do boleto anexado** (lido na hora do `ObterBoleto`: o link do Omie vale 24 h).
   **Sem valor no corpo** — é a regra da moldura; o valor está no boleto.
   `replyTo` é o comercial, para o cliente responder com o comprovante.
+- **O link da nota no e-mail (15/12/2026):** decidido na hora da prévia e do
+  envio. Nota emitida antes de 03/12 pode ter em `notas.url` o atalho do PDF
+  do Omie (vence em 24 h, cai em "Você não tem permissão"); na NF-e ele é
+  trocado pelo `cLinkPortal` (lido no ObterNfe e regravado). Sem portal, o
+  e-mail sai sem o link.
 
 ⚠️ **EXIGE `COBRANCA_EMAIL=1` NO SERVIDOR**, para o envio manual e para o
 automático. O banco de teste recebe a cópia real do Omie quando o servidor

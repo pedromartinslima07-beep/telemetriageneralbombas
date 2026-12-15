@@ -42,7 +42,10 @@
     pendente: ["at", "para enviar"], enviando: ["info", "enviando…"], enviado: ["ok", "enviado"], erro: ["ri", "falhou"],
     sem_email: ["at", "sem e-mail"], ignorado: ["cz", "tirado da fila"],
   };
-  const situacao = a => (a.status === "expirado" ? ["cz", rotuloExpirado(a)] : SELO[a.status] || ["cz", a.status]);
+  // Enviado e depois quitado (15/12/2026): o selo diz "pago" — saiu da cópia
+  // do Omie ou foi marcado aqui. O "enviado em" segue embaixo, na coluna.
+  const pagoDepois = a => a.status === "enviado" && a.pago;
+  const situacao = a => (a.status === "expirado" ? ["cz", rotuloExpirado(a)] : pagoDepois(a) ? ["ok", "pago"] : SELO[a.status] || ["cz", a.status]);
   const selo = a => { const [c, t] = situacao(a); return `<span class="ls-selo is-${c}">${t}</span>`; };
 
   // Uma nota (título + vencimento) ganha até quatro avisos, um por etapa. Em
@@ -161,6 +164,27 @@
     finally { el.disabled = false; }
   }
 
+  // Abrir a nota e o boleto daqui (15/12/2026), como no A receber. A janela
+  // abre já no clique (senão o bloqueador de pop-up segura) e recebe o
+  // endereço quando o servidor responde.
+  async function abrirLink(rota, el, rotulo, falhou) {
+    const w = window.open("", "_blank");
+    el.disabled = true;
+    try {
+      const r = await fetch(rota, { headers: authHeaders() });
+      const j = await json(r, rotulo);
+      if (!r.ok) throw new Error(j.error || falhou);
+      if (w) w.location.href = j.link; else window.open(j.link, "_blank", "noopener");
+    } catch (e) { if (w) w.close(); alert(e.message); }
+    finally { el.disabled = false; }
+  }
+  // O boleto: título em aberto pelo A receber; depois de pago, pela parcela
+  // guardada na nota (nota_boletos), que o Omie continua servindo.
+  const rotaBoleto = a => (a.aberto && a.boleto ? "/admin/cobranca/" + a.omie_titulo + "/boleto"
+    : a.nota_boleto && a.nota_ver_id ? "/admin/notas/" + a.nota_ver_id + "/boletos/" + a.omie_titulo + "/link" : null);
+  const temPdfNota = a => !!(a.nota_ver_id && a.nota_tem_pdf);
+  const temNfse = a => !!(a.nfse && a.nfse_link);
+
   async function salvarRegras() {
     const n = id => Number(document.getElementById(id)?.value || 0);
     const corpo = { dias_antes: n("caRegAntes"), atraso_1: n("caRegA1"), atraso_2: n("caRegA2"), automatico: !!document.getElementById("caRegAuto")?.checked };
@@ -224,20 +248,29 @@
         <div class="ls-l-sup">${ico(ETAPA_IC[a.etapa] || "mail")}<span>${esc(a.etapa_nome)}</span></div>
         <h2>${esc(nome(a))}</h2>
         <div class="ls-l-selo">${selo(a)}<span class="ls-mudo">${esc(prazo(a))}</span></div>
-        <div class="oc-bts"><button type="button" class="ls-bt is-p" data-ca-email>${ico("eye")}Ver o e-mail</button></div>
+        <div class="oc-bts">
+          ${temPdfNota(a) ? `<button type="button" class="ls-bt is-p" data-ca-nota-pdf>${ico("file-down")}Abrir a nota</button>` : ""}
+          ${temNfse(a) ? `<button type="button" class="ls-bt is-p" data-ca-nfse>${ico("file-down")}Abrir a NFS-e</button>` : ""}
+          ${rotaBoleto(a) ? `<button type="button" class="ls-bt is-p" data-ca-boleto>${ico("file-down")}Abrir boleto</button>` : ""}
+          <button type="button" class="ls-bt is-p" data-ca-email>${ico("eye")}Ver o e-mail</button></div>
       </div>
+      ${a.pago && a.status !== "expirado" ? `<div class="gu-alerta is-ok">${ico("circle-check")}<div><b>Título pago.</b><span>${a.marcado_pago_em ? "Marcado como pago aqui, em " + dataBr(a.marcado_pago_em) + "." : "Saiu dos títulos em aberto do Omie."}</span></div></div>` : ""}
       ${a.status === "erro" && a.erro ? `<div class="gu-alerta is-ri">${ico("circle-x")}<div><b>Não foi</b><span>${esc(a.erro)}</span></div></div>` : ""}
       ${a.status === "sem_email" ? `<div class="gu-alerta is-at">${ico("mail-x")}<div><b>Sem e-mail para este cliente.</b><span>O Omie não tem destinatário na nota dele. Digite abaixo para mandar este aviso.</span></div></div>` : ""}
       ${!a.boleto && naFilaAgora ? `<div class="gu-alerta is-at">${ico("file-x")}<div><span>O título não tem boleto gerado no Omie: o e-mail sai sem anexo.</span></div></div>` : ""}
       ${historico(a)}
       ${sec("Para quem", para)}
       ${sec("Título", fatos([
-        ["Nota fiscal", esc(a.numero_nf || "—")],
+        ["Nota fiscal", !a.numero_nf ? "—"
+          : temPdfNota(a) ? `<button type="button" class="ls-lk is-forte ls-mono" data-ca-nota-pdf>${esc(a.numero_nf)}</button>`
+          : temNfse(a) ? `<button type="button" class="ls-lk is-forte ls-mono" data-ca-nfse>${esc(a.numero_nf)}</button>`
+          : `<span class="ls-mono">${esc(a.numero_nf)}</span>`],
         ["Vencimento", dataBr(a.vencimento)],
         ["Valor", `<span class="ls-mono">${moeda(a.valor)}</span>`],
         ["Origem", a.origem === "orcamento" && a.orcamento_id ? `<a class="ls-lk is-forte" href="#/orcamentos/${a.orcamento_id}">${esc(origem(a))}</a>`
           : a.origem === "nota" && a.nota_id ? `<a class="ls-lk is-forte" href="#/financeiro/notas/${a.nota_id}">${esc(origem(a))}</a>` : esc(origem(a))],
-        ["Boleto", a.boleto ? "vai em anexo (PDF do Omie)" : `<span class="ls-mudo">sem boleto</span>`, true],
+        ["Boleto", rotaBoleto(a) ? `<button type="button" class="ls-lk is-forte" data-ca-boleto>${a.boleto && naFilaAgora ? "vai em anexo (PDF do Omie)" : "abrir o PDF"}</button>`
+          : a.boleto ? "vai em anexo (PDF do Omie)" : `<span class="ls-mudo">sem boleto</span>`, true],
       ]))}
       ${a.status === "enviado" ? sec("Envio", fatos([["Enviado", `${quando(a.enviado_em)}${a.enviado_por ? " · " + esc(a.enviado_por) : ""}`, true]])) : ""}
       ${naFilaAgora ? `<div class="oc-bts">
@@ -302,9 +335,9 @@
         } },
       { chave: "valor", h: "Valor", cls: "ls-num ls-c-om", w: "110px", dir: "desc", ord: a => a.valor, td: a => `<span class="ls-mono">${moeda(a.valor)}</span>` },
       { chave: "sit", h: "Situação", w: "140px", ord: a => a.status,
-        td: a => `${selo(a)}${a.status === "enviado" ? `<span class="ls-sub">${esc(quando(a.enviado_em))}</span>` : ""}` },
+        td: a => `${selo(a)}${a.status === "enviado" ? `<span class="ls-sub">${pagoDepois(a) ? "aviso enviado " : ""}${esc(quando(a.enviado_em))}</span>` : ""}` },
     ],
-    classeLinha: a => (["expirado", "ignorado"].includes(a.status) ? "is-inativo" : a.status === "erro" ? "is-risco" : ""),
+    classeLinha: a => (["expirado", "ignorado"].includes(a.status) || pagoDepois(a) ? "is-inativo" : a.status === "erro" ? "is-risco" : ""),
     lote: marcados => [["enviar", "Enviar", "send", marcados.filter(podeEnviar).length]],
     podeMarcar: podeEnviar,
     selecionados: n => (n === 1 ? "aviso marcado" : "avisos marcados"),
@@ -322,6 +355,9 @@
       const sel = () => lista0().find(x => String(x.id) === String(lista.estado.sel));
       if ((el = e.target.closest("[data-ca-ver]"))) { lista.selecionar(Number(el.dataset.caVer)); return true; }
       if ((el = e.target.closest("[data-ca-email]"))) { const a = sel(); if (a) verEmail(a, el); return true; }
+      if ((el = e.target.closest("[data-ca-nota-pdf]"))) { const a = sel(); if (a && typeof _nfpAbrirPdf === "function") _nfpAbrirPdf(Number(a.nota_ver_id), el); return true; }
+      if ((el = e.target.closest("[data-ca-nfse]"))) { const a = sel(); if (a) abrirLink("/admin/financeiro/notas-contrato/" + a.nfse + "/link", el, "NFS-e", "Não consegui o link da nota."); return true; }
+      if ((el = e.target.closest("[data-ca-boleto]"))) { const a = sel(); const rota = a && rotaBoleto(a); if (rota) abrirLink(rota, el, "Boleto", "Não consegui o link do boleto"); return true; }
       if (e.target.closest("[data-ca-enviar]")) { const a = sel(); if (a) enviar([a.id]); return true; }
       if (e.target.closest("[data-ca-ignorar]")) { const a = sel(); if (a) ignorar(a); return true; }
       if (e.target.closest("[data-ca-para]")) { const a = sel(); if (a) trocarPara(a); return true; }

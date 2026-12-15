@@ -167,15 +167,37 @@ async function listar() {
              u.nome AS enviado_por_nome, o.numero AS orcamento_numero, nt.numero AS nota_codigo, ct.numero AS contrato_numero,
              COALESCE(av.valor, at.valor) AS valor_agora,
              (av.omie_codigo IS NOT NULL OR at.omie_codigo IS NOT NULL) AS aberto,
-             COALESCE(av.boleto_numero, at.boleto_numero) AS boleto_numero
+             COALESCE(av.boleto_numero, at.boleto_numero) AS boleto_numero,
+             -- Pago (15/12/2026): saiu da cópia do Omie ou foi marcado aqui.
+             pg.pago_em AS marcado_pago_em,
+             -- A nota e o boleto, para abrir daqui (15/12/2026). A nota do
+             -- orçamento vem por orcamento_id; o boleto da nota fica em
+             -- nota_boletos e abre mesmo depois de pago.
+             nn.id AS nota_ver_id, nn.numero AS nota_ver_codigo,
+             (nn.url IS NOT NULL OR (nn.tipo = 'nfe' AND nn.omie_nf_codigo IS NOT NULL)) AS nota_tem_pdf,
+             EXISTS (SELECT 1 FROM nota_boletos nb WHERE nb.nota_id = nn.id AND nb.omie_titulo = a.omie_titulo) AS nota_boleto,
+             nfc.omie_nfse AS contrato_nfse, nfc.numero_nfse AS contrato_nfse_numero, (nfc.omie_os IS NOT NULL) AS contrato_nfse_link
         FROM cobranca_avisos a
         LEFT JOIN omie_clientes cl ON cl.omie_codigo = a.omie_cliente
         LEFT JOIN usuarios u ON u.id = a.enviado_por
         LEFT JOIN orcamentos o ON o.id = a.orcamento_id
         LEFT JOIN notas nt ON nt.id = a.nota_id
+        LEFT JOIN notas nn ON nn.id = COALESCE(a.nota_id, (SELECT x.id FROM notas x WHERE x.orcamento_id = a.orcamento_id LIMIT 1))
         LEFT JOIN omie_receber_avencer av ON av.omie_codigo = a.omie_titulo
         LEFT JOIN omie_receber_atrasados at ON at.omie_codigo = a.omie_titulo
+        LEFT JOIN omie_receber_pagos pg ON pg.omie_titulo = a.omie_titulo
         LEFT JOIN omie_contratos ct ON ct.omie_codigo = COALESCE(av.omie_contrato, at.omie_contrato)
+        -- A NFS-e do contrato: pelo número da nota do aviso, entre os
+        -- contratos do cliente (o título pago já saiu da cópia, e com ele
+        -- o contrato e a competência).
+        LEFT JOIN LATERAL (
+          SELECT n.omie_nfse, n.numero_nfse, n.omie_os
+            FROM omie_contrato_notas n JOIN omie_contratos c2 ON c2.omie_codigo = n.omie_contrato
+           WHERE a.origem = 'contrato' AND a.numero_nf IS NOT NULL AND n.numero_nfse = a.numero_nf
+             AND c2.omie_cliente = a.omie_cliente AND n.status IS DISTINCT FROM 'C'
+           ORDER BY n.emitida_em DESC NULLS LAST
+           LIMIT 1
+        ) nfc ON TRUE
        WHERE a.criado_em > NOW() - INTERVAL '90 days' OR a.status IN ('pendente', 'erro', 'sem_email')
        ORDER BY a.criado_em DESC, a.id DESC`),
     regras(),
@@ -189,7 +211,11 @@ async function listar() {
       valor: x.valor == null ? null : Number(x.valor), numero_nf: x.numero_nf,
       cliente: { omie_codigo: x.omie_cliente == null ? null : Number(x.omie_cliente), nome: x.nome_fantasia || x.razao_social || null, razao_social: x.razao_social, documento: x.cliente_documento },
       destinatarios: emailsOmie.separar(x.destinatarios),
-      status: x.status, erro: x.erro, aberto: !!x.aberto, boleto: !!x.boleto_numero,
+      status: x.status, erro: x.erro, aberto: !!x.aberto && !x.marcado_pago_em, boleto: !!x.boleto_numero,
+      pago: !x.aberto || !!x.marcado_pago_em, marcado_pago_em: x.marcado_pago_em || null,
+      nota_ver_id: x.nota_ver_id || null, nota_ver_codigo: x.nota_ver_codigo || null,
+      nota_tem_pdf: !!x.nota_tem_pdf, nota_boleto: !!x.nota_boleto,
+      nfse: x.contrato_nfse ? Number(x.contrato_nfse) : null, nfse_link: !!x.contrato_nfse_link,
       criado_em: x.criado_em, enviado_em: x.enviado_em, enviado_por: x.enviado_por_nome || (x.automatico && x.enviado_em ? "envio automático" : null),
       automatico: x.automatico,
     })),
@@ -202,6 +228,7 @@ async function listar() {
 async function _aviso(id) {
   const { rows } = await pool.query(`
     SELECT a.*, to_char(a.vencimento, 'YYYY-MM-DD') AS venc, cl.razao_social, cl.nome_fantasia,
+           n.id AS nota_link_id, n.tipo AS nota_tipo, n.omie_nf_codigo AS nota_omie_nf,
            n.url AS nota_url, COALESCE(av.parcela, at.parcela) AS parcela,
            COALESCE(av.boleto_numero, at.boleto_numero) AS boleto_numero,
            (av.omie_codigo IS NOT NULL OR at.omie_codigo IS NOT NULL) AS aberto
@@ -215,7 +242,34 @@ async function _aviso(id) {
   return rows[0];
 }
 
-function _dadosEmail(a, hoje = _hojeSP()) {
+// O link da nota no e-mail (15/12/2026). Até 03/12 a NF-e gravava em
+// `notas.url` o `cPdf` do ObterNfe: um atalho click.omie.com que leva ao
+// cdn.omie.com.br com assinatura de 24 h. Nota emitida antes disso guardou
+// esse atalho, e o e-mail de cobrança mandava o cliente para "Você não tem
+// permissão para acessar essa URL". O conserto de 03/12 só regravava a nota
+// quando alguém clicava "Abrir a nota". Aqui: link de vida curta na NF-e →
+// pede o `cLinkPortal` (a página pública, que não vence) ao Omie e regrava.
+// Sem portal, o e-mail sai sem o link — melhor que um link quebrado.
+const _LINK_TEMPORARIO = /^https?:\/\/(click\.omie\.com|cdn\.omie\.com\.br)(\/|$)/i;
+async function _linkNota(a, { docs = omie.documentosNfe } = {}) {
+  const url = a.nota_url || null;
+  if (!url || !_LINK_TEMPORARIO.test(url)) return url;
+  if (a.nota_tipo !== "nfe" || !a.nota_omie_nf) return null;
+  try {
+    const d = await docs(Number(a.nota_omie_nf));
+    const portal = d && d.cLinkPortal && !_LINK_TEMPORARIO.test(d.cLinkPortal) ? d.cLinkPortal : null;
+    if (portal && a.nota_link_id) {
+      await pool.query(`UPDATE notas SET url = $2 WHERE id = $1`, [a.nota_link_id, portal])
+        .catch(e => console.error(`[cobranca-avisos] nota=${a.nota_link_id} não regravou o portal: ${e.message}`));
+    }
+    return portal;
+  } catch (e) {
+    console.error(`[cobranca-avisos] nota=${a.nota_link_id} ObterNfe: ${e.message}`);
+    return null;
+  }
+}
+
+function _dadosEmail(a, hoje = _hojeSP(), linkNota = a.nota_url || null) {
   return {
     etapa: a.etapa,
     clienteNome: a.nome_fantasia || a.razao_social || "Cliente",
@@ -223,14 +277,14 @@ function _dadosEmail(a, hoje = _hojeSP()) {
     parcela: a.parcela || null,
     vencimento: a.venc,
     diasAtraso: a.etapa.startsWith("atraso") ? Math.max(0, _dias(a.venc, hoje)) : null,
-    linkNota: a.nota_url || null,
+    linkNota,
   };
 }
 
 // O e-mail como vai sair (sem o anexo): a tela mostra antes de aprovar.
 async function previa(id) {
   const a = await _aviso(id);
-  const m = email.montarCobranca({ ..._dadosEmail(a), boletoPdf: a.boleto_numero ? Buffer.from("x") : null });
+  const m = email.montarCobranca({ ..._dadosEmail(a, _hojeSP(), await _linkNota(a)), boletoPdf: a.boleto_numero ? Buffer.from("x") : null });
   return { assunto: m.subject, html: m.html, para: emailsOmie.separar(a.destinatarios), anexo: a.boleto_numero ? "boleto em PDF" : null };
 }
 
@@ -263,7 +317,7 @@ async function _enviarUm(id, { usuarioId = null, automatico = false, boletoPdf =
       try { pdf = await boletoPdf(a.omie_titulo); }
       catch (e) { await volta("erro", "Não consegui o PDF do boleto no Omie: " + e.message); return { id, ok: false, motivo: e.message }; }
     }
-    const dados = _dadosEmail(a);
+    const dados = _dadosEmail(a, _hojeSP(), await _linkNota(a));
     const emailId = await email.sendCobrancaCliente({
       ...dados, to: para, boletoPdf: pdf, boletoNome: `boleto${a.numero_nf ? "-nf-" + a.numero_nf : ""}${a.parcela && a.parcela !== "001/001" ? "-" + a.parcela.replace(/\D+/g, "-") : ""}.pdf`,
     });
@@ -309,4 +363,4 @@ async function trocarDestinatarios(id, txt) {
   return { ok: true };
 }
 
-module.exports = { AvisoErro, ETAPAS, ligado, regras, etapaDe, montarFila, listar, previa, enviar, ignorar, trocarDestinatarios, destinatariosDe, _t: { _hojeSP, _dias } };
+module.exports = { AvisoErro, ETAPAS, ligado, regras, etapaDe, montarFila, listar, previa, enviar, ignorar, trocarDestinatarios, destinatariosDe, _t: { _hojeSP, _dias, _linkNota } };

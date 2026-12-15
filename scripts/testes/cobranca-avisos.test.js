@@ -254,6 +254,25 @@ async function main() {
   // O e-mail montado (texto) de cada etapa.
   const m = email.montarCobranca({ etapa: "antes", clienteNome: "Cond", numeroNf: "1", vencimento: "2026-12-01", boletoPdf: Buffer.from("x") });
   ok("e-mail antes: assunto com o vencimento e o anexo", /vence em 01\/12\/2026/.test(m.subject) && m.attachments.length === 1);
+
+  // O link da nota no e-mail (15/12/2026): o atalho de 24 h do Omie não vai.
+  const L = avisos._t._linkNota;
+  const PORTAL = "https://portal.omie.com.br/nfe/abc";
+  let pedidos = 0;
+  const docs = async () => { pedidos++; return { cLinkPortal: PORTAL }; };
+  ok("link: portal gravado vai como está, sem chamar o Omie",
+    (await L({ nota_url: PORTAL, nota_tipo: "nfe", nota_omie_nf: 1 }, { docs })) === PORTAL && pedidos === 0);
+  ok("link: NFS-e da prefeitura vai como está",
+    (await L({ nota_url: "https://nfse.prefeitura.gov.br/x", nota_tipo: "nfse" }, { docs })) === "https://nfse.prefeitura.gov.br/x" && pedidos === 0);
+  ok("link: atalho click.omie da NF-e vira o portal",
+    (await L({ nota_url: "https://click.omie.com/abc", nota_tipo: "nfe", nota_omie_nf: 1 }, { docs })) === PORTAL && pedidos === 1);
+  ok("link: cdn.omie assinado da NF-e vira o portal",
+    (await L({ nota_url: "https://cdn.omie.com.br/repository/x.pdf?AWSAccessKeyId=1", nota_tipo: "nfe", nota_omie_nf: 1 }, { docs })) === PORTAL);
+  ok("link: Omie sem portal ou falhando → sem link",
+    (await L({ nota_url: "https://click.omie.com/abc", nota_tipo: "nfe", nota_omie_nf: 1 }, { docs: async () => ({}) })) === null
+    && (await L({ nota_url: "https://click.omie.com/abc", nota_tipo: "nfe", nota_omie_nf: 1 }, { docs: async () => { throw new Error("x"); } })) === null);
+  ok("link: atalho sem a NF-e no Omie → sem link",
+    (await L({ nota_url: "https://click.omie.com/abc", nota_tipo: "nfe", nota_omie_nf: null }, { docs })) === null);
 }
 
 main()

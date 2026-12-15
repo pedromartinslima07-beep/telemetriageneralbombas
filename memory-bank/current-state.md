@@ -95,6 +95,18 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### 🟡 Avisos de cobrança: selo "pago", nota e boleto (15/12/2026, sem migration, local)
+
+Aviso enviado cujo título foi quitado depois ganha o selo **pago** (antes
+seguia "enviado"); o painel do aviso abre a nota (PDF), a NFS-e do contrato e o
+boleto — depois de pago, o boleto sai pela parcela da nota (`nota_boletos`).
+Testado na tela local com dado simulado: o banco de teste não tem aviso
+enviado e pago. Ver [Avisos de cobrança](../docs/modulos/cobranca-avisos.md#a-fila-e-o-envio).
+
+O link da nota no e-mail de cobrança também foi consertado: atalho do PDF do
+Omie (24 h) gravado em nota anterior a 03/12 vira o portal na hora do envio;
+sem portal, sai sem link.
+
 ### 🟡 Hoje com mapa, linha do dia e semana (10/12/2026, sem migration, no ar em `e119da2`)
 
 A Hoje do admin virou três faixas: **O dia no mapa** (prédios da fila com o

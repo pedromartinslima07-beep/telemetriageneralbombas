@@ -41,6 +41,8 @@ aliases:
 
 ## Em andamento / pendente
 
+- 🟡 **Avisos de cobrança: selo "pago", abrir nota e boleto** (15/12/2026,
+  sem migration). Falta subir e conferir com um aviso enviado e pago em produção.
 - 🟡 **Hoje com mapa, linha do dia e semana** (10/12/2026, no ar em `e119da2`).
   Maquete `/dev/_hoje-preview.html` aprovada com "Semana". Mapa do dia (pino
   Gota, camadas, rota do técnico), Equipe hoje como linha do tempo por técnico
