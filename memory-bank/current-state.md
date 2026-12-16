@@ -95,7 +95,7 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
-### 🟡 NFS-e com o serviço certo: limpeza 7.10 (16/12/2026, sem migration, local)
+### 🟡 NFS-e com o serviço certo: limpeza 7.10 (16/12/2026, sem migration, no ar em `e8ea406`)
 
 A NFS-e saía sempre 14.01, até para lavagem de caixa d'água. Agora a página da
 nota escolhe o serviço (conserto 14.01 · limpeza 7.10/071002 · dedetização
