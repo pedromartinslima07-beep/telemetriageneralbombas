@@ -28,16 +28,54 @@ const catalogo = require("./omie-produtos.service");
 const emailsOmie = require("./omie-emails.service");
 
 // ── Molde (copiado das OS reais) ────────────────────────────────────────────
+// O código do serviço (LC 116, municipal e NBS) não está mais aqui: vem de
+// SERVICOS_NFSE, escolhido na página da nota (16/12/2026).
 const MOLDE_NFSE = Object.freeze({
-  cCodServMun: "140101",       // LC 116 item 14.01 — conserto/manutenção de máquinas e equipamentos
-  cCodServLC116: "14.01",
   cTribServ: "01",
-  cNbs: "120029000",
-  cRetemISS: "N",
+  cRetemISS: "N",              // padrão; a página da nota pode marcar ISS retido
   cCodCateg: "1.01.02",
   nCodCC: 6109178168,          // conta corrente usada nas OS faturadas
   cCodParc: "000",             // à vista, 1 parcela
 });
+
+// ── O serviço da NFS-e (16/12/2026) ─────────────────────────────────────────
+// ⚠️ ATÉ AQUI TODA NFS-e SAÍA 14.01 (conserto de máquinas), inclusive lavagem
+// de caixa d'água. Limpeza de reservatório é LC 116 item 7.10 (limpeza e
+// conservação de imóveis); dedetização/desinfecção é 7.13.
+// - Municipal no formato da NFS-e nacional (item+subitem+desdobro): 7.10 tem
+//   dois desdobros, 071001 (vias e logradouros públicos) e 071002 (imóveis,
+//   piscinas). Caixa d'água é do imóvel: 071002, o mesmo que as O.S. de
+//   piscina 3290/3291 (03/12/2026) usaram à mão.
+// - NBS: o da família de limpeza (1.1803), como os serviços 2 (limpeza) e 1
+//   (dedetização) do cadastro do Omie. O 120029000 é de reparo.
+// - 7.10 e 7.13: o ISS é do município do prédio (LC 116, art. 3º), que vai em
+//   cCidPrestServ; pode haver retenção pelo tomador (a página marca).
+const SERVICOS_NFSE = Object.freeze({
+  conserto: Object.freeze({ id: "conserto", rotulo: "Conserto e manutenção de máquinas e equipamentos", curto: "Conserto de bomba e equipamento", cCodServLC116: "14.01", cCodServMun: "140101", cNbs: "120029000" }),
+  limpeza: Object.freeze({ id: "limpeza", rotulo: "Limpeza e conservação de imóveis (caixa d'água, reservatório)", curto: "Limpeza de caixa d'água", cCodServLC116: "7.10", cCodServMun: "071002", cNbs: "118031000" }),
+  dedetizacao: Object.freeze({ id: "dedetizacao", rotulo: "Dedetização, desinfecção e higienização", curto: "Dedetização", cCodServLC116: "7.13", cCodServMun: "071301", cNbs: "118032100" }),
+});
+// A linha que nasceu do preset de limpeza ou dedetização (tipo_servico,
+// migration 068) é desse serviço, seja qual for o da nota.
+const _SERVICO_DA_LINHA = { limpeza_reservatorio: "limpeza", dedetizacao: "dedetizacao" };
+const _RX_LIMPEZA = /lavagem|limpeza|higieniza|desinfec/i;
+const _RX_RESERVATORIO = /caixas?\s+d.?\s*[áa]gua|reservat[óo]rio|cisterna/i;
+
+// O serviço que a nota sugere quando ninguém escolheu: pelo tipo do
+// orçamento; num orçamento de peças, limpeza só se TODA linha cobrável é
+// limpeza de caixa/reservatório (uma linha de conserto no meio = conserto).
+function sugerirServico(orc, cobraveis) {
+  const t = orc.tipo || "pecas";
+  if (t === "limpeza_reservatorio" || t === "limpeza_dedetizacao") return "limpeza";
+  if (t === "dedetizacao") return "dedetizacao";
+  const ehLimpeza = (l) => l.tipo_servico
+    || (_RX_LIMPEZA.test(`${l.descricao || ""} ${l.ficha_tecnica || ""}`) && _RX_RESERVATORIO.test(`${l.descricao || ""} ${l.ficha_tecnica || ""}`));
+  if (cobraveis.length && cobraveis.every(ehLimpeza)) {
+    const servs = new Set(cobraveis.map(l => _SERVICO_DA_LINHA[l.tipo_servico] || "limpeza"));
+    return servs.size === 1 ? [...servs][0] : "limpeza";
+  }
+  return "conserto";
+}
 
 // Molde do pedido de venda (DANFE), copiado dos 77 pedidos faturados à mão
 // lidos em 18/11/2026: o MESMO cenário fiscal em todos (o Omie calcula o
@@ -509,7 +547,6 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
   // cancelado no Omie; reemitir pelo sistema acharia ele de novo. Nota nova é no Omie.
   else if (orc.nota_status === "cancelada") bloqueio = "Esta nota foi cancelada no Omie — uma nova precisa ser emitida por lá.";
   else if (orc.nota_status === "processando") bloqueio = "Esta nota está sendo processada — use Atualizar.";
-  else if ((orc.tipo || "pecas") !== "pecas") bloqueio = "Limpeza de reservatório e dedetização usam outro código de serviço na nota — por enquanto, emita no Omie.";
   else if (!cobraveis.length || totalCent <= 0) bloqueio = "Nenhuma linha com valor para a nota.";
   // Uma tentativa anterior que falhou deixou uma OS (ou um pedido) no Omie, e
   // agora a classificação pede a outra nota. Seguir criaria o segundo
@@ -542,6 +579,12 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
 
   const pag = montarPagamento(orc, totalCent, pagamento);
   if (!bloqueio && pag.erro) bloqueio = pag.erro;
+
+  // O serviço da NFS-e: o escolhido na página (rascunho) ou o sugerido.
+  const rascServ = orc.nota_rascunho && orc.nota_rascunho.servico;
+  const servicoSugerido = sugerirServico(orc, cobraveis);
+  const servicoNota = SERVICOS_NFSE[rascServ] ? rascServ : servicoSugerido;
+  const servicoDoItem = (i) => _SERVICO_DA_LINHA[i.tipo_servico] || servicoNota;
   const base = (ls) => ls.reduce((a, l) => a + _cent(l.valor_unitario) * Number(l.quantidade), 0);
   const somaLinhasCent = base(cobraveis);
   const servicoCent = tipo === "nfe" ? base(cobraveis.filter(l => efetiva(l) !== "peca")) : 0;
@@ -561,11 +604,19 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
       quantidade: i.quantidade, valor_unitario: i.unitCent / 100, total: i.totalCent / 100,
       // NFS-e: a ficha técnica vai junto na nota (descServNfse); a prévia mostra.
       ...(tipo === "nfse" && i.ficha_tecnica ? { ficha_tecnica: i.ficha_tecnica } : {}),
+      ...(tipo === "nfse" ? { servico: servicoDoItem(i) } : {}),
       ...(tipo === "nfe" ? {
         codigo_produto: i.omie_produto_codigo || null, codigo: i.produto?.codigo || null,
         ncm: i.produto?.ncm || null, cfop: i.produto?.cfop || MOLDE_NFE.cfopPadrao,
       } : {}),
     })),
+    // O serviço da NFS-e (16/12/2026): o da nota, se foi escolhido ou
+    // sugerido, e se o ISS vai retido. Item com tipo_servico leva o dele.
+    servico: tipo === "nfse" ? {
+      ...SERVICOS_NFSE[servicoNota], sugerido: servicoSugerido, escolhido: Boolean(SERVICOS_NFSE[rascServ]),
+    } : null,
+    servicos_opcoes: Object.values(SERVICOS_NFSE),
+    iss_retido: Boolean(orc.nota_rascunho && orc.nota_rascunho.iss_retido),
     total: totalCent / 100,
     // NFS-e: o valor manual do orçamento sobrepõe a soma. DANFE: além disso,
     // o serviço some como linha e entra no preço das peças.
@@ -679,6 +730,7 @@ function _destinatario(orc) {
 function _assinaturaImpostos(orc, conf) {
   const base = JSON.stringify({
     c: orc.omie_cliente_codigo || null, uf: orc.condo_uf || null, t: conf.tipo,
+    ...(conf.tipo === "nfse" ? { s: (conf.itens || []).map(i => i.servico || null), r: Boolean(conf.iss_retido) } : {}),
     i: (conf.itens || []).map(i => [i.codigo_produto || null, Number(i.quantidade), Number(i.valor_unitario)]),
   });
   return crypto.createHash("sha1").update(base).digest("hex").slice(0, 16);
@@ -688,7 +740,7 @@ const _RASC_EDITAVEL = (orc) => !orc.nota_status || orc.nota_status === "erro";
 
 // Salva o que a página tem (cobrança, e-mails, informações adicionais) por
 // cima do rascunho, sem apagar a simulação de impostos.
-async function salvarRascunho(notaId, usuario, { pagamento, emails, info_adicional, itens } = {}) {
+async function salvarRascunho(notaId, usuario, { pagamento, emails, info_adicional, itens, servico, iss_retido } = {}) {
   const { orc, linhas } = await _carregar(notaId);
   if (!_RASC_EDITAVEL(orc)) throw new NotaErro(409, "Esta nota já foi pedida ao Omie: o rascunho não muda mais.");
   // Itens editados só na nota: null volta a seguir o orçamento. A lista é
@@ -707,6 +759,12 @@ async function salvarRascunho(notaId, usuario, { pagamento, emails, info_adicion
   if (emails !== undefined) patch.emails = emails == null ? null : String(emails).slice(0, 1000);
   if (info_adicional !== undefined) patch.info_adicional = info_adicional == null ? null : String(info_adicional).slice(0, 1500);
   if (itensEditados !== undefined) patch.itens_editados = itensEditados;
+  // O serviço da NFS-e: null volta à sugestão.
+  if (servico !== undefined) {
+    if (servico !== null && !SERVICOS_NFSE[servico]) throw new NotaErro(400, "Serviço inválido.");
+    patch.servico = servico;
+  }
+  if (iss_retido !== undefined) patch.iss_retido = Boolean(iss_retido);
   await pool.query(
     `UPDATE notas SET rascunho = COALESCE(rascunho, '{}'::jsonb) || $2::jsonb WHERE id = $1`,
     [notaId, JSON.stringify(patch)]
@@ -727,8 +785,8 @@ async function descartarRascunho(notaId) {
 // a General é do Simples Nacional, o Omie devolve CSOSN 102 e PIS/COFINS
 // CST 08, tudo zerado — a nota não destaca imposto. A tela mostra isso.
 // NFS-e: o Omie não tem simulação da OS (o ISS sai no ConsultarOS, depois
-// de incluída). A tela diz o que é sabido pelo molde (serviço 14.01, ISS não
-// retido) e que o valor vem com a nota.
+// de incluída). A tela diz o que é sabido (o serviço escolhido na página e
+// se o ISS vai retido) e que o valor vem com a nota.
 async function conferirImpostos(notaId) {
   const conf = await preparar(notaId);
   const { orc } = await _carregar(notaId);
@@ -740,8 +798,8 @@ async function conferirImpostos(notaId) {
   if (conf.tipo === "nfse") {
     imp = {
       tipo: "nfse", assinatura, em: new Date().toISOString(),
-      servico: `${MOLDE_NFSE.cCodServLC116} · código municipal ${MOLDE_NFSE.cCodServMun}`,
-      iss_retido: MOLDE_NFSE.cRetemISS === "S",
+      servico: conf.servico ? `${conf.servico.cCodServLC116} · código municipal ${conf.servico.cCodServMun}` : null,
+      iss_retido: Boolean(conf.iss_retido),
     };
   } else {
     if (conf.itens.some(i => !i.codigo_produto)) throw new NotaErro(409, "Escolha o produto do Omie de cada peça antes de conferir os impostos.");
@@ -938,7 +996,7 @@ function descServNfse(i) {
   return [nome, ...ficha].join("|").toUpperCase();
 }
 
-function montarOs({ orc, itens, nCodCli, pagamento, emails }) {
+function montarOs({ orc, itens, nCodCli, pagamento, emails, issRetido = false }) {
   const parc = pagamento && pagamento.lista?.length && pagamento.lista.every(p => p.vencimento) ? pagamento : null;
   return {
     ..._blocoEmailOs(emails, pagamento),
@@ -962,17 +1020,21 @@ function montarOs({ orc, itens, nCodCli, pagamento, emails }) {
       cCidPrestServ: orc.condo_cidade && orc.condo_uf ? `${String(orc.condo_cidade).toUpperCase()} (${orc.condo_uf})` : "SAO PAULO (SP)",
       cDadosAdicNF: orc._info_adicional != null ? orc._info_adicional : _infoPadrao(orc),
     },
-    ServicosPrestados: itens.map((i, k) => ({
+    ServicosPrestados: itens.map((i, k) => {
+      // Sem serviço no item (quem chama direto), conserto: o molde antigo.
+      const sv = SERVICOS_NFSE[i.servico] || SERVICOS_NFSE.conserto;
+      return {
       nSeqItem: k + 1,
-      cCodServMun: MOLDE_NFSE.cCodServMun,
-      cCodServLC116: MOLDE_NFSE.cCodServLC116,
+      cCodServMun: sv.cCodServMun,
+      cCodServLC116: sv.cCodServLC116,
       cTribServ: MOLDE_NFSE.cTribServ,
-      cNbs: MOLDE_NFSE.cNbs,
-      cRetemISS: MOLDE_NFSE.cRetemISS,
+      cNbs: sv.cNbs,
+      cRetemISS: issRetido ? "S" : MOLDE_NFSE.cRetemISS,
       cDescServ: descServNfse(i),
       nQtde: i.quantidade,
       nValUnit: i.unitCent / 100,
-    })),
+      };
+    }),
   };
 }
 
@@ -1114,8 +1176,8 @@ async function _emitirNfse(orc, conf, nCodCli) {
   let nCodOS = os?.Cabecalho?.nCodOS || null;
   if (!nCodOS) {
     // Os itens são OS MESMOS da prévia que quem emitiu viu e confirmou.
-    const itens = conf.itens.map(i => ({ descricao: i.descricao, ficha_tecnica: i.ficha_tecnica || null, quantidade: i.quantidade, unitCent: Math.round(i.valor_unitario * 100) }));
-    const novo = await omie.incluirOs(montarOs({ orc, itens, nCodCli, pagamento: conf.pagamento, emails: conf.emails }));
+    const itens = conf.itens.map(i => ({ descricao: i.descricao, ficha_tecnica: i.ficha_tecnica || null, quantidade: i.quantidade, unitCent: Math.round(i.valor_unitario * 100), servico: i.servico }));
+    const novo = await omie.incluirOs(montarOs({ orc, itens, nCodCli, pagamento: conf.pagamento, emails: conf.emails, issRetido: conf.iss_retido }));
     nCodOS = novo.nCodOS;
     if (!nCodOS) throw new NotaErro(502, "O Omie não devolveu o código da OS criada.");
   }
@@ -1392,6 +1454,8 @@ module.exports = {
   conferirImpostos,
   NotaErro,
   MOLDE_NFSE,
+  SERVICOS_NFSE,
+  sugerirServico,
   MOLDE_NFE,
   emissaoLigada,
   sugerirNatureza,

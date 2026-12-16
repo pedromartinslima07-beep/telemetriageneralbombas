@@ -20421,3 +20421,16 @@ que não roda em página sem itens e que não é a primeira: o PDF saía com as
 Condições Comerciais e sem total (caso OR-000312, 15 itens). Agora essa página
 ganha o resumo do desconto (quando houver) e o VALOR TOTAL antes das condições.
 Só backend, sem migration.
+
+## 2026-12-16 — NFS-e: lavagem de caixa d'água sai 7.10, não mais 14.01
+
+Toda NFS-e saía com o serviço 14.01 (conserto de máquinas, municipal 140101,
+NBS 120029000), inclusive a lavagem de caixa d'água; e o orçamento do tipo
+limpeza/dedetização era bloqueado. Agora a nota de serviço escolhe o serviço:
+conserto (14.01 · 140101), limpeza de caixa d'água (7.10 · 071002 · NBS
+118031000) ou dedetização (7.13 · 071301 · NBS 118032100), com sugestão pelo
+orçamento e escolha no cartão Impostos da página da nota, mais a opção de ISS
+retido. Linha com `tipo_servico` leva o código dela. Rascunho ganha `servico`
+e `iss_retido` (JSONB, sem migration); `admin-nota.js?v=16`. Teste novo
+`scripts/testes/nota-servico-nfse.test.js`. Ver
+[nota-fiscal.md](modulos/nota-fiscal.md#o-serviço-da-nfs-e-conserto-limpeza-ou-dedetização-16122026).

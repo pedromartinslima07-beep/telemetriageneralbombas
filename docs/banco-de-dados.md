@@ -1134,6 +1134,9 @@ Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md), seção "A página da nota".
   editados só na nota (descrição, serviços, quantidade, unitário, na ordem dos
   itens calculados), válidos enquanto o orçamento produzir os mesmos itens
   (`base`, hash deles). `null` = segue o orçamento. Sem migration (é JSONB).
+  Desde 16/12/2026 também `servico` (`conserto`/`limpeza`/`dedetizacao`, o
+  código da NFS-e escolhido na página; ausente ou null = sugestão) e
+  `iss_retido` (boolean). Sem migration.
 
 ✅ **Aplicada em teste e em produção em 23/11/2026** (conferida no `information_schema`).
 

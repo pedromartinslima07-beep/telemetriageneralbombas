@@ -1993,3 +1993,11 @@ número, situação, PDF, boletos e histórico na mesma página.
 - **Descartado: prioridade nova no banco** ("preventiva" ao lado de P1–P4). Mais limpo no dado, mas mexe no CHECK, na IA do WhatsApp, nos relatórios por prioridade, na fila do operador, na regra de recorrência e no app do técnico — muito risco pelo mesmo resultado na tela.
 - **Revoga** a decisão de 14/09 de manter o TTR na preventiva ("ninguém foi é alerta"): contado da abertura, ele dispara todo mês no dia 14, não quando ninguém foi.
 - Ver [Chamados e SLA](../docs/modulos/chamados-sla.md#sla-e-métricas).
+
+## O serviço da NFS-e não é sempre 14.01 (16/12/2026)
+
+- **O molde copiado servia ao conserto, não a tudo.** A regra de 17/11 ("copiar o molde, não o cadastro") reproduziu as O.S. de conserto de bomba, que são a maioria. A lavagem de caixa d'água do Pedro em 16/12 saiu da página com 14.01, e ele estranhou. Limpeza de reservatório é LC 116 7.10 (limpeza de imóveis); dedetização, 7.13.
+- **071002, não 071001.** O cadastro do Omie tem 071001 ("limpeza de piscina logradouros públicos"), mas esse desdobro é de vias públicas; caixa d'água é do imóvel. As O.S. de piscina feitas à mão em 03/12 já usavam 071002.
+- **Escolha na nota, com sugestão conservadora.** O orçamento de peças só sugere 7.10 se toda linha for limpeza de caixa/reservatório: errar para 14.01 é o que já acontecia, errar para 7.10 numa nota de conserto seria novidade.
+- **ISS retido virou opção da página**, padrão "não": no 7.10 o ISS é do município do prédio e a retenção depende dele. Fica a conferir com o contador, assim como a retenção de INSS do Anexo IV.
+- Ver [Nota fiscal](../docs/modulos/nota-fiscal.md#o-serviço-da-nfs-e-conserto-limpeza-ou-dedetização-16122026).

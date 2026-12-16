@@ -402,6 +402,40 @@ inventado.**
 Escolher um deles mudaria o que sai na nota em relação ao que sai hoje. Por
 isso se segue o molde, não o cadastro.
 
+### O serviço da NFS-e: conserto, limpeza ou dedetização (16/12/2026)
+
+Até 16/12/2026 **toda** NFS-e saía 14.01 (conserto de máquinas), inclusive a
+lavagem de caixa d'água, e o orçamento do tipo limpeza/dedetização era
+bloqueado ("emita no Omie"). Agora o código vem de `SERVICOS_NFSE`
+(`src/services/nota-fiscal.service.js`):
+
+| Serviço | LC 116 | Municipal | NBS |
+|---|---|---|---|
+| Conserto de bomba e equipamento | 14.01 | 140101 | 120029000 |
+| Limpeza de caixa d'água / reservatório | 7.10 | 071002 | 118031000 |
+| Dedetização e desinfecção | 7.13 | 071301 | 118032100 |
+
+- O municipal segue o formato da NFS-e nacional (item, subitem, desdobro). O
+  7.10 tem dois desdobros: **071001** é vias e logradouros públicos, **071002**
+  é imóveis e piscinas — caixa d'água é do imóvel. As O.S. de piscina
+  3290/3291 (03/12/2026) já tinham saído à mão com 071002. O NBS é o da
+  família de limpeza (1.1803) que o cadastro do Omie usa nos serviços 2 e 1.
+- **Sugestão**, quando ninguém escolheu: pelo tipo do orçamento
+  (`limpeza_reservatorio`/`limpeza_dedetizacao` → 7.10, `dedetizacao` → 7.13);
+  num orçamento de peças, 7.10 só se **toda** linha cobrável for limpeza de
+  caixa/reservatório/cisterna (uma linha de conserto no meio = 14.01).
+- **A página escolhe**: no cartão Impostos, "Serviço da nota" e "ISS retido
+  pelo tomador". Ficam no rascunho (`servico`, `iss_retido`); `servico: null`
+  volta à sugestão. O papel, o espelho e a nota de rodapé mostram o escolhido.
+- **Linha com `tipo_servico`** (o preset de limpeza ou dedetização) sai com o
+  código dela, seja qual for o da nota — o orçamento combinado sai com um item
+  7.10 e outro 7.13 na mesma OS.
+- **ISS retido** marcado vai `cRetemISS: "S"` em todos os itens. No 7.10 e no
+  7.13 o ISS é do município do prédio (LC 116, art. 3º), que já vai em
+  `cCidPrestServ`; se o tomador retém depende do município e do contador.
+- Teste: `node scripts/testes/nota-servico-nfse.test.js` (rotas de verdade,
+  banco de TESTE, 12/12).
+
 O **Omie calcula CBS/IBS** sozinho (0,9% e 0,1% na fase de teste de 2026).
 Aqui não se calcula imposto nenhum. A empresa é Simples Nacional.
 

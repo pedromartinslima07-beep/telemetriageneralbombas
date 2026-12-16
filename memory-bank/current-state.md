@@ -95,6 +95,16 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### 🟡 NFS-e com o serviço certo: limpeza 7.10 (16/12/2026, sem migration, local)
+
+A NFS-e saía sempre 14.01, até para lavagem de caixa d'água. Agora a página da
+nota escolhe o serviço (conserto 14.01 · limpeza 7.10/071002 · dedetização
+7.13/071301), com sugestão pelo orçamento, e marca ISS retido; o orçamento do
+tipo limpeza/dedetização deixou de ser bloqueado. Testado pelas rotas (12/12) e
+na tela local. Falta: conferir o código com o contador e acompanhar a primeira
+nota 7.10 emitida. Ver
+[Nota fiscal](../docs/modulos/nota-fiscal.md#o-serviço-da-nfs-e-conserto-limpeza-ou-dedetização-16122026).
+
 ### 🟡 Preventiva não é prioridade (15/12/2026, sem migration, local)
 
 A preventiva perdeu o SLA do P4 (o TTR contado da abertura pintou 59 prédios de

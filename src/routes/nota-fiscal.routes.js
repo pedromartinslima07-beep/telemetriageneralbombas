@@ -14,7 +14,7 @@
 //   GET    /admin/notas/:id                     prévia (não fala com o Omie)
 //   POST   /admin/notas/:id/previa              prévia com o que está marcado na página
 //   POST   /admin/notas/:id/emitir              emite (exige OMIE_EMISSAO=1)
-//   PUT    /admin/notas/:id/rascunho            cobrança, e-mails, informações adicionais e itens editados
+//   PUT    /admin/notas/:id/rascunho            cobrança, e-mails, informações adicionais, itens editados, serviço e ISS retido
 //   DELETE /admin/notas/:id/rascunho            descarta o rascunho
 //   POST   /admin/notas/:id/impostos            impostos antes de emitir (SimularImpostos, só leitura)
 //   POST   /admin/notas/:id/atualizar           relê o status no Omie (e gera o boleto pendente)
@@ -188,6 +188,9 @@ router.put("/notas/:id/rascunho", authRequired, gestaoOnly, async (req, res) => 
     if (b.info_adicional !== undefined) campos.info_adicional = b.info_adicional == null ? null : String(b.info_adicional);
     // Itens editados só na nota (30/11/2026): lista na ordem da página, ou null.
     if (b.itens !== undefined) campos.itens = b.itens === null ? null : Array.isArray(b.itens) ? b.itens.slice(0, 200) : [];
+    // Serviço da NFS-e (conserto · limpeza · dedetizacao, ou null) e ISS retido (16/12/2026).
+    if (b.servico !== undefined) campos.servico = b.servico == null || b.servico === "" ? null : String(b.servico);
+    if (b.iss_retido !== undefined) campos.iss_retido = b.iss_retido === true;
     return res.json(await nota.salvarRascunho(id, req.user, campos));
   } catch (err) { return _falha(res, "PUT nota/rascunho", err); }
 });

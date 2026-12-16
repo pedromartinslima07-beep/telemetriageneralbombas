@@ -988,6 +988,7 @@ por rateio proporcional, com prévia antes.
 | 3 | DANFE: seletor de produto do Omie por peça (catálogo local de 1.318, sugestão + busca + memória), rateio do serviço nas peças, pedido no molde, `IncluirPedido` + `FaturarPedidoVenda`, leitura da NF-e. Migration 091 | ✅ código (18/11/2026) · ✅ 091 em prod (20/11/2026) · ⏳ primeira DANFE real |
 | 3b | Modal de emissão vira conferência + faturamento: peça/serviço e produto saem do modal (são do editor do orçamento), "Antes de emitir" com atalhos | ✅ no ar (23/11/2026, `270de06`) |
 | 3c | A nota vira página própria (`#/orcamentos/<id>/nota`): rascunho salvo (migration 104), impostos pelo `SimularImpostos`, espelho, histórico, boletos | ✅ no ar (23/11/2026) · ✅ 104 em prod · ⏳ primeira nota real |
+| 3d | Serviço da NFS-e escolhido na nota: conserto 14.01, limpeza de caixa d'água 7.10 (071002), dedetização 7.13 (071301), ISS retido; limpeza/dedetização deixam de ser bloqueadas | ✅ código (16/12/2026, sem migration) · ⏳ contador confirmar o código · ⏳ primeira nota 7.10 |
 
 **Para a etapa 2 ir ao ar, nesta ordem:**
 1. Rodar a 090 em produção **antes** do push, porque a lista de orçamentos
