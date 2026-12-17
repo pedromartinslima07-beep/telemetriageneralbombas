@@ -1137,6 +1137,10 @@ Fluxo em [nota-fiscal.md](modulos/nota-fiscal.md), seção "A página da nota".
   Desde 16/12/2026 também `servico` (`conserto`/`limpeza`/`dedetizacao`, o
   código da NFS-e escolhido na página; ausente ou null = sugestão) e
   `iss_retido` (boolean). Sem migration.
+  Desde 17/12/2026 a nota sem orçamento pode **nascer** com o rascunho
+  (`POST /admin/notas` com `rascunho`: serviço, ISS retido, cobrança, e-mails,
+  informações, e `impostos` herdado da simulação feita antes de salvar), na
+  mesma transação que cria `notas` e `nota_linhas`. Sem migration.
 
 ✅ **Aplicada em teste e em produção em 23/11/2026** (conferida no `information_schema`).
 

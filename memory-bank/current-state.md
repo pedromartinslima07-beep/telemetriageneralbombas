@@ -95,6 +95,17 @@ Railway e domínio do SDK na Meta em 03/12; merge na main em 03/12. Falta a
 conexão do número em coexistência. Ver
 [WhatsApp e IA](../docs/modulos/whatsapp-ia.md#vários-números-e-coexistência-25112026).
 
+### 🟡 Nota sem orçamento em uma página só (17/12/2026, sem migration, local)
+
+A "Nova nota" mostra, antes de salvar, o serviço (código) da NFS-e no papel,
+os cartões Impostos, Cobrança e Envio e o Espelho; nada grava até "Salvar
+rascunho" ou "Emitir". Rotas novas `POST /admin/notas/nova/previa` e
+`/nova/impostos` (não gravam). A nota salva ganhou o mesmo desenho (serviço no
+papel). Testado pelas rotas (22/22) e na tela local (NFS-e salva com serviço,
+ISS retido, 2 parcelas e e-mail; DANFE com peça do catálogo). Falta commit e
+push. Ver
+[Nota fiscal](../docs/modulos/nota-fiscal.md#uma-página-só-com-código-impostos-e-prévia-17122026).
+
 ### 🟡 NFS-e com o serviço certo: limpeza 7.10 (16/12/2026, sem migration, no ar em `e8ea406`)
 
 A NFS-e saía sempre 14.01, até para lavagem de caixa d'água. Agora a página da

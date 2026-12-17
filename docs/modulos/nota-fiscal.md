@@ -122,9 +122,11 @@ NT-000355, 01/12). Maquete aprovada: `/dev/_nota-avulsa-preview.html`.
   digita (a mesma rota e o mesmo desenho do orçamento). O tipo segue a regra
   de sempre e aparece na hora: só serviço → NFS-e; alguma peça → DANFE, com o
   serviço rateado nas peças.
-- **Nada é gravado até salvar.** "Salvar rascunho" volta para Notas →
-  Rascunhos; "Continuar para emitir" abre a página da nota salva (cobrança,
-  e-mails, impostos, Emitir). Sair sem salvar não deixa nada. O POST só
+- **Nada é gravado até salvar.** "Salvar rascunho" voltava para Notas →
+  Rascunhos e "Continuar para emitir" abria a página da nota salva (cobrança,
+  e-mails, impostos, Emitir) — até 17/12/2026; hoje os dois abrem a nota salva
+  e cobrança, e-mails e impostos já estão na página em branco (seção
+  seguinte). Sair sem salvar não deixa nada. O POST só
   aceita prédio + itens, numa transação ([api.md](../api.md)).
 - **Na nota salva, os itens se editam no próprio papel** (a mesma tabela,
   `GBNotaItens`): cada mudança grava na linha pelas rotas de linha de sempre
@@ -140,6 +142,46 @@ NT-000355, 01/12). Maquete aprovada: `/dev/_nota-avulsa-preview.html`.
 - Os NT-000354/355 de produção viram rascunhos e saem da fila sozinhos; dá
   para descartá-los em Rascunhos.
 - Teste: o mesmo arquivo, agora 26/26 (o "nasce só inteira" e o descartar).
+
+### Uma página só, com código, impostos e prévia (17/12/2026)
+
+Pedido do Pedro ao ver a página em branco: *"tem coisas q estou sentindo falta
+como codigo, imposto, previa da nota"*, e em seguida *"precisa de 2 telas?"*.
+Tudo isso existia, mas só **depois** de salvar ("Cobrança, e-mails e impostos:
+na próxima etapa"). Maquete aprovada: `/dev/_nota-unica-preview.html`.
+
+- **A página em branco mostra, antes de salvar, o que a nota salva mostra**:
+  o **serviço (código) da NFS-e no papel**, logo abaixo do emitente (seletor
+  14.01 / 7.10 / 7.13 com o selo "sugerido", código municipal e NBS ao lado;
+  na DANFE, a natureza da operação), e no trilho os cartões **Impostos**
+  (Simples Nacional, ISS retido; na DANFE a simulação do Omie), **Cobrança** e
+  **Envio**, e o botão **Espelho** no cabeçalho.
+- **Prévia da nota não salva**: com o prédio e um item completo, a página pede
+  `POST /admin/notas/nova/previa` (prédio + itens + o que já foi decidido),
+  que roda o mesmo `_conferir` da nota gravada sobre um registro montado em
+  memória (`_carregarNova` em `nota-fiscal.service.js`). Não grava nada. A
+  cada mudança que muda a nota (item, serviço, ISS, cobrança) a prévia é
+  refeita; e-mails e informações adicionais ficam só na tela.
+- **Impostos da DANFE antes de salvar**: `POST /admin/notas/nova/impostos`
+  (o `SimularImpostos` de sempre, só leitura). A simulação fica guardada no
+  processo pela assinatura dos itens (2 h): a mesma consulta não vai duas
+  vezes ao Omie, e o **Salvar** leva para o rascunho a que bater com a nota
+  gravada (`herdarImpostosDaNova`).
+- **Salvar rascunho** grava prédio, itens **e** o rascunho (serviço, ISS
+  retido, cobrança, e-mails, informações) numa transação e abre a nota salva,
+  que é a mesma página com endereço próprio. **Emitir** (no lugar do antigo
+  "Continuar para emitir") grava, pede a emissão e abre a nota salva com o
+  resultado; se o Omie recusar, a nota já existe e mostra o erro e o "Tentar
+  de novo".
+- **A nota salva ganhou o mesmo desenho**: serviço no papel (saiu do cartão
+  Impostos), Espelho no cabeçalho, ISS "Simples · retido/não retido" nos
+  totais. Os cartões e o espelho de `admin-nota.js` recebem a prévia por
+  parâmetro e servem às duas.
+- **Espelho**: passou a mostrar o código municipal e o ISS retido de verdade
+  (até 17/12 dizia sempre "NÃO"); com ISS retido, o valor líquido diz "menos
+  o ISS retido (na emissão)", porque a alíquota só vem do Omie.
+- Teste: `node scripts/testes/nota-pagina-unica.test.js` (rotas de verdade,
+  banco de TESTE, Omie dublê, 22/22).
 
 ## A página da nota (23/11/2026, migration 104)
 
@@ -424,8 +466,8 @@ bloqueado ("emita no Omie"). Agora o código vem de `SERVICOS_NFSE`
   (`limpeza_reservatorio`/`limpeza_dedetizacao` → 7.10, `dedetizacao` → 7.13);
   num orçamento de peças, 7.10 só se **toda** linha cobrável for limpeza de
   caixa/reservatório/cisterna (uma linha de conserto no meio = 14.01).
-- **A página escolhe**: no cartão Impostos, "Serviço da nota" e "ISS retido
-  pelo tomador". Ficam no rascunho (`servico`, `iss_retido`); `servico: null`
+- **A página escolhe**: "Serviço da nota" no papel (até 17/12/2026 ficava no
+  cartão Impostos) e "ISS retido pelo tomador" no cartão Impostos. Ficam no rascunho (`servico`, `iss_retido`); `servico: null`
   volta à sugestão. O papel, o espelho e a nota de rodapé mostram o escolhido.
 - **Linha com `tipo_servico`** (o preset de limpeza ou dedetização) sai com o
   código dela, seja qual for o da nota — o orçamento combinado sai com um item

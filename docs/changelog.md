@@ -20434,3 +20434,22 @@ retido. Linha com `tipo_servico` leva o código dela. Rascunho ganha `servico`
 e `iss_retido` (JSONB, sem migration); `admin-nota.js?v=16`. Teste novo
 `scripts/testes/nota-servico-nfse.test.js`. Ver
 [nota-fiscal.md](modulos/nota-fiscal.md#o-serviço-da-nfs-e-conserto-limpeza-ou-dedetização-16122026).
+
+## 2026-12-17 — Nota sem orçamento em uma página: código, impostos e prévia antes de salvar
+
+A página "Nova nota" só mostrava prédio e itens; o serviço (código) da NFS-e,
+os impostos, a cobrança, os e-mails e o espelho vinham "na próxima etapa,
+depois de salvar". Agora tudo aparece na mesma página antes de salvar
+(maquete `/dev/_nota-unica-preview.html`): o serviço fica no papel, logo abaixo
+do emitente (também na nota salva, saindo do cartão Impostos), e o trilho traz
+Impostos, Cobrança e Envio; Espelho no cabeçalho. Rotas novas
+`POST /admin/notas/nova/previa` e `POST /admin/notas/nova/impostos` (não gravam
+nada; a simulação da DANFE fica guardada pela assinatura e a nota salva a
+herda); `POST /admin/notas` aceita `rascunho` e grava tudo numa transação.
+"Continuar para emitir" virou **Emitir** (grava e emite); "Salvar rascunho"
+abre a nota salva. O espelho mostra o código municipal e o ISS retido de
+verdade (antes dizia sempre "NÃO"). Sem migration (`notas.rascunho` é o JSONB
+de sempre). `admin.css?v=469`, `admin-nota.js?v=17`, `admin-nota-nova.js?v=5`.
+Teste novo `scripts/testes/nota-pagina-unica.test.js` 22/22; os de nota
+seguem verdes. Ver
+[nota-fiscal.md](modulos/nota-fiscal.md#uma-página-só-com-código-impostos-e-prévia-17122026).

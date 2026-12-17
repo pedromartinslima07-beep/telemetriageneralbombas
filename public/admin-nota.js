@@ -233,6 +233,7 @@ function _nfpRender() {
     acoes = `
       ${_nfpDireta() && !st ? `<button class="btn" type="button" data-nfp="excluir">Descartar</button>`
         : p.rascunho?.salvo_em ? `<button class="btn" type="button" data-nfp="descartar">Descartar rascunho</button>` : ""}
+      <button class="btn nfp-bt-esp" type="button" data-nfp="espelho"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Espelho</button>
       ${falta && !podeEmitir ? `<button type="button" class="nfp-falta" data-nfp="ir-pendencias"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>${falta === 1 ? "Falta 1 coisa" : "Faltam " + falta + " coisas"}</button>` : ""}
       <button class="btn btnAccent" type="button" data-nfp="emitir"${podeEmitir ? "" : " disabled"}>${_nfpOcupado === "emitindo" ? "Emitindo…" : (st === "erro" ? "Tentar de novo" : rotEmitir)}</button>`;
   } else {
@@ -496,7 +497,6 @@ function _nfpPapelHtml(editavel, pend, bloq) {
   if (nfe && p.servico_embutido > 0) notas.push(`O serviço (${_nfpMoeda(p.servico_embutido)}) não sai como linha: entra no preço das peças, na proporção de cada uma.`);
   if (p.rateado && !(nfe && p.servico_embutido > 0)) notas.push(`O orçamento tem valor total manual: ele foi distribuído entre ${nfe ? "as peças" : "as linhas"}, na proporção de cada uma.`);
   if ((p.linhas || []).some(l => !l.cobravel)) notas.push("Linhas sem valor não entram na nota.");
-  if (!nfe && sv) notas.push(`Serviço ${_nfpEsc(sv.cCodServLC116)}, código municipal ${_nfpEsc(sv.cCodServMun)}, NBS ${_nfpEsc(sv.cNbs)}.${sv.escolhido ? "" : " Sugerido pelo orçamento: troque em Impostos se não for este."}`);
   if (!nfe && sv && (p.itens || []).some(i => i.servico && i.servico !== sv.id)) notas.push("Os itens de limpeza ou dedetização do orçamento saem com o código deles.");
   const soma = (p.itens || []).reduce((a, i) => a + Number(i.total || 0), 0);
   const info = p.rascunho?.info_adicional ?? p.info_adicional_padrao ?? "";
@@ -506,7 +506,7 @@ function _nfpPapelHtml(editavel, pend, bloq) {
        <div class="pp-c"><span>IPI</span><b class="nfp-num">${imp ? _nfpMoeda(t.ipi) : "a conferir"}</b></div>
        <div class="pp-c"><span>Frete</span><b class="nfp-num">${_nfpMoeda(0)}</b></div>`
     : `<div class="pp-c"><span>Valor dos serviços</span><b class="nfp-num">${_nfpMoeda(soma || p.total)}</b></div>
-       <div class="pp-c"><span>ISS retido</span><b>${p.iss_retido ? "sim" : "não"}</b></div>`;
+       <div class="pp-c"><span>ISS</span><b>Simples · ${p.iss_retido ? "retido" : "não retido"}</b></div>`;
   return `
     <article class="nfp-papel" aria-label="A nota">
       <div class="pp-l pp-topo">
@@ -514,7 +514,7 @@ function _nfpPapelHtml(editavel, pend, bloq) {
         <div class="pp-c pp-tit"><b>${nfe ? "DANFE" : "NFS-e"}</b><small>${nfe ? "Documento auxiliar da NF-e · 1 - saída" : "Nota fiscal de serviço eletrônica"}</small><small>${n.nota_numero ? "Nº " + _nfpEsc(n.nota_numero) : "Número na emissão"}</small></div>
       </div>
       <div class="pp-l">
-        <div class="pp-c pp-2"><span>${nfe ? "Natureza da operação" : "Serviço"}</span><b>${nfe ? "Venda de mercadoria" : sv ? `${_nfpEsc(sv.cCodServLC116)} · ${_nfpEsc(sv.rotulo)}` : "—"}</b></div>
+        ${nfe ? `<div class="pp-c pp-2"><span>Natureza da operação</span><b>Venda de mercadoria</b></div>` : _nfpServicoHtml(p, editavel)}
         <div class="pp-c"><span>Emissão</span><b class="nfp-num">${n.nota_emitida_em ? _nfpDataBr(String(n.nota_emitida_em).slice(0, 10)) : new Date().toLocaleDateString("pt-BR")}</b></div>
       </div>
 
@@ -568,29 +568,45 @@ function _nfpHistHtml() {
     </section>`;
 }
 
-function _nfpImpostosHtml(editavel, pend) {
-  const p = _nfpDados;
+// O serviço (código) da NFS-e no próprio papel (17/12/2026, maquete
+// /dev/_nota-unica-preview.html): o seletor fica logo abaixo do emitente, com
+// o código municipal e o NBS ao lado. Usado também pela página em branco.
+function _nfpServicoHtml(p, editavel) {
+  const sv = p.servico || {};
+  if (!editavel) {
+    return `<div class="pp-c pp-2"><span>Serviço</span><b>${sv.id ? `${_nfpEsc(sv.cCodServLC116)} · ${_nfpEsc(sv.rotulo)}` : "—"}</b></div>
+      <div class="pp-c"><span>Código municipal</span><b class="nfp-num">${_nfpEsc(sv.cCodServMun || "—")}</b>${sv.cNbs ? `<small>NBS ${_nfpEsc(sv.cNbs)}</small>` : ""}</div>`;
+  }
+  const ops = (p.servicos_opcoes || []).map(o =>
+    `<option value="${_nfpEsc(o.id)}"${o.id === sv.id ? " selected" : ""}>${_nfpEsc(o.cCodServLC116)} · ${_nfpEsc(o.curto || o.rotulo)}</option>`).join("");
+  const origem = sv.escolhido ? "" : `<em class="nfp-sug">sugerido</em>`;
+  const dica = sv.escolhido ? "Escolhido aqui." : p.sem_orcamento ? "Pela descrição dos itens." : "Pelo orçamento.";
+  return `<div class="pp-c pp-2 nfp-serv"><span><label for="nfpServico">Serviço da nota</label>${origem}</span>
+      <select class="select" id="nfpServico" data-nfp-servico aria-label="Serviço da nota">${ops}</select>
+      <small>${dica} Lavagem de caixa d'água é 7.10; conserto de bomba, 14.01.</small></div>
+    <div class="pp-c"><span>Código municipal</span><b class="nfp-num">${_nfpEsc(sv.cCodServMun || "—")}</b>${sv.cNbs ? `<small>NBS ${_nfpEsc(sv.cNbs)}</small>` : ""}</div>`;
+}
+
+// `p` = a prévia (a da nota salva, ou a da página em branco); `st` = se está
+// conferindo e por que falhou.
+function _nfpImpostosHtml(editavel, pend, p = _nfpDados, st = { ocupado: _nfpOcupado, erro: _nfpImpErro }) {
   const imp = p.impostos;
   if (p.tipo !== "nfe") {
-    // O serviço da NFS-e (16/12/2026): até aqui toda nota saía 14.01.
+    // O serviço da NFS-e (16/12/2026): até aqui toda nota saía 14.01. A
+    // escolha mora no papel (_nfpServicoHtml); aqui, o ISS.
     const sv = p.servico || {};
-    const ops = (p.servicos_opcoes || []).map(o =>
-      `<option value="${_nfpEsc(o.id)}"${o.id === sv.id ? " selected" : ""}>${_nfpEsc(o.cCodServLC116)} · ${_nfpEsc(o.curto || o.rotulo)}</option>`).join("");
     return `
       <section class="card nfp-card">
         <h3 class="nfp-h">Impostos</h3>
-        ${editavel ? `
-        <label class="nfp-campo"><span>Serviço da nota</span>
-          <select class="select" data-nfp-servico>${ops}</select>
-          <small>${sv.escolhido ? "Escolhido aqui." : "Sugerido pelo orçamento."} Lavagem de caixa d'água é 7.10; conserto de bomba, 14.01.</small>
-        </label>
-        <label class="nfp-chk"><input type="checkbox" data-nfp-iss${p.iss_retido ? " checked" : ""}> ISS retido pelo tomador</label>` : ""}
+        <p class="nfp-regime">Simples Nacional</p>
+        ${editavel ? `<label class="nfp-chk"><input type="checkbox" data-nfp-iss${p.iss_retido ? " checked" : ""}> ISS retido pelo tomador</label>` : ""}
         <ul class="nfp-kv">
           <li><span>Serviço</span><b>${_nfpEsc(sv.cCodServLC116 || "—")} · ${_nfpEsc(sv.cCodServMun || "—")}</b></li>
           <li><span>NBS</span><b>${_nfpEsc(sv.cNbs || "—")}</b></li>
           <li><span>ISS</span><b>${p.iss_retido ? "retido" : "não retido"}</b></li>
+          <li><span>CBS / IBS</span><b>o Omie calcula</b></li>
         </ul>
-        <p class="nfp-nota">O Omie não simula a O.S.: o valor do ISS sai com a nota, pela tributação cadastrada lá.${sv.id && sv.id !== "conserto" ? " Neste serviço o ISS é do município do prédio." : ""}</p>
+        <p class="nfp-nota">O Omie não simula a O.S.: o valor do ISS em reais sai com a nota, pela tributação cadastrada lá.${sv.id && sv.id !== "conserto" ? " Neste serviço o ISS é do município do prédio." : ""}</p>
       </section>`;
   }
   let corpo;
@@ -608,20 +624,19 @@ function _nfpImpostosHtml(editavel, pend) {
         <li class="is-sep"><span>Destacado na nota</span><b>${_nfpMoeda(t.destacado)}</b></li>
       </ul>
       <p class="nfp-nota">${imp.simples_nacional && !t.destacado ? "Do Simples Nacional: a nota não destaca imposto. " : ""}Simulado pelo Omie ${_nfpHora(imp.em)}, com o cenário fiscal das notas feitas à mão.</p>`;
-  } else if (_nfpOcupado === "conferindo") {
+  } else if (st.ocupado === "conferindo") {
     corpo = `<p class="nfp-nota">Conferindo no Omie…</p>`;
   } else if (pend.some(x => x.tipo !== "marca")) {
     corpo = `<p class="nfp-nota">A simulação do Omie roda quando cada peça tiver o produto escolhido.</p>`;
   } else {
     corpo = `
-      ${_nfpImpErro ? `<p class="nfp-nota nfp-erro">${_nfpEsc(_nfpImpErro)}</p>` : `<p class="nfp-nota">${p.impostos_vencidos ? "Os itens mudaram desde a última simulação." : "Ainda não conferidos."}</p>`}
+      ${st.erro ? `<p class="nfp-nota nfp-erro">${_nfpEsc(st.erro)}</p>` : `<p class="nfp-nota">${p.impostos_vencidos ? "Os itens mudaram desde a última simulação." : "Ainda não conferidos."}</p>`}
       ${editavel ? `<button type="button" class="btn btn-sm" data-nfp="impostos">Conferir impostos no Omie</button>` : ""}`;
   }
   return `<section class="card nfp-card"><h3 class="nfp-h">Impostos</h3>${corpo}</section>`;
 }
 
-function _nfpCobrancaHtml(editavel) {
-  const p = _nfpDados;
+function _nfpCobrancaHtml(editavel, p = _nfpDados) {
   const n = p.nota || {};
   if (!editavel) {
     const bol = (n.boletos || []).map(b => `
@@ -644,7 +659,7 @@ function _nfpCobrancaHtml(editavel) {
     .map(q => `<option value="${q}"${q === pg.parcelas ? " selected" : ""}>${q === 1 ? "À vista" : q + "x no boleto"}</option>`).join("");
   const bancos = (pg.bancos || []).map(b => `<option value="${_nfpEsc(b.id)}"${b.id === pg.banco ? " selected" : ""}>${_nfpEsc(b.nome)}</option>`).join("");
   const nomeBanco = (pg.bancos || []).find(b => b.id === pg.banco)?.nome || "";
-  const doOrc = pg.forma_pagamento ? `No orçamento: "${_nfpEsc(pg.forma_pagamento)}"${pg.parcelas !== pg.do_orcamento ? " (alterado aqui)" : ""}` : _nfpDireta() ? "Escolha a condição de pagamento." : "O orçamento não diz a forma de pagamento.";
+  const doOrc = pg.forma_pagamento ? `No orçamento: "${_nfpEsc(pg.forma_pagamento)}"${pg.parcelas !== pg.do_orcamento ? " (alterado aqui)" : ""}` : p.sem_orcamento ? "Escolha a condição de pagamento." : "O orçamento não diz a forma de pagamento.";
   const dica = !pg.boleto ? "Sem boleto: a nota sai com as parcelas, e o boleto fica para gerar depois."
     : pg.remessa ? `No ${_nfpEsc(nomeBanco)} o boleto só vale depois da remessa, tirada no Omie.`
     : `O ${_nfpEsc(nomeBanco)} registra o boleto sozinho.`;
@@ -664,8 +679,7 @@ function _nfpCobrancaHtml(editavel) {
     </section>`;
 }
 
-function _nfpEnvioHtml(editavel) {
-  const p = _nfpDados;
+function _nfpEnvioHtml(editavel, p = _nfpDados) {
   const n = p.nota || {};
   if (!editavel) {
     return `
@@ -694,12 +708,13 @@ function _nfpEnvioHtml(editavel) {
 }
 
 // ── Espelho da nota (gerado aqui, sem valor fiscal) ────────────────────────
-function _nfpEspelho() {
-  const p = _nfpDados;
+// `p` = a prévia (a da nota salva ou a da página em branco); `info` = o texto
+// das informações adicionais que está na tela.
+function _nfpEspelho(p = _nfpDados, info) {
   const nfe = p.tipo === "nfe";
   const d = p.destinatario || {};
   const n = p.nota || {};
-  const info = document.querySelector("[data-nfp-info]")?.value ?? p.rascunho?.info_adicional ?? p.info_adicional_padrao ?? "";
+  if (info == null) info = document.querySelector("[data-nfp-info]")?.value ?? p.rascunho?.info_adicional ?? p.info_adicional_padrao ?? "";
   const imp = p.impostos?.totais || {};
   const parcelas = (p.pagamento?.lista || []).map(x => `<div class="df-c"><span>${String(x.numero).padStart(3, "0")} · ${_nfpDataBr(x.vencimento)}</span><b>${_nfpMoeda(x.valor)}</b></div>`).join("");
   const itens = (p.itens || []).map(i => `<tr>${nfe ? `<td>${_nfpEsc(i.codigo || "")}</td>` : ""}<td>${_nfpEsc(i.descricao)}${i.ficha_tecnica ? `<div class="nfp-ficha">${_nfpEsc(i.ficha_tecnica)}</div>` : ""}</td>${nfe ? `<td>${_nfpEsc(String(i.ncm || "").replace(/\D/g, ""))}</td><td>${_nfpEsc(String(i.cfop || "").replace(/\D/g, ""))}</td>` : ""}<td>${_nfpEsc(i.quantidade)}</td><td>${_nfpMoeda(i.valor_unitario)}</td><td>${_nfpMoeda(i.total)}</td></tr>`).join("");
@@ -709,7 +724,7 @@ function _nfpEspelho() {
   ov.innerHTML = `
     <div class="modalBox nfp-esp-box" role="dialog" aria-modal="true" aria-labelledby="nfpEspT">
       <div class="modalHead">
-        <div><div class="modalTitle" id="nfpEspT">Espelho da nota</div><div class="modalSub">Gerado pelo sistema com os dados da tela · sem valor fiscal${n.nota_url ? " · o documento oficial é o PDF do Omie" : ""}</div></div>
+        <div><div class="modalTitle" id="nfpEspT">Espelho da nota</div><div class="modalSub">Gerado pelo sistema com os dados da tela${p.id ? "" : ", mesmo sem salvar"} · sem valor fiscal${n.nota_url ? " · o documento oficial é o PDF do Omie" : ""}</div></div>
         <button class="btn btn-sm" type="button" data-esp-fechar>Fechar</button>
       </div>
       <div class="modalBody">
@@ -719,13 +734,13 @@ function _nfpEspelho() {
             <div class="df-c df-tit"><b>${nfe ? "DANFE" : "NFS-e"}</b><span>${nfe ? "Documento auxiliar da NF-e · 1 - saída" : "Nota fiscal de serviço eletrônica"}</span><span>${n.nota_numero ? "Nº " + _nfpEsc(n.nota_numero) : "Número na emissão"}</span></div>
             <div class="df-c df-2"><span>SITUAÇÃO</span><b>${n.nota_status === "emitida" ? "AUTORIZADA" : "ESPELHO · SEM VALOR FISCAL"}</b></div>
           </div>
-          <div class="df-l"><div class="df-c df-2"><span>${nfe ? "NATUREZA DA OPERAÇÃO" : "SERVIÇO"}</span><b>${nfe ? "VENDA DE MERCADORIA" : p.servico ? `${_nfpEsc(p.servico.cCodServLC116)} · ${_nfpEsc(p.servico.rotulo.toUpperCase())}` : "—"}</b></div><div class="df-c"><span>EMISSÃO</span><b>${n.nota_emitida_em ? _nfpDataBr(String(n.nota_emitida_em).slice(0, 10)) : new Date().toLocaleDateString("pt-BR")}</b></div></div>
+          <div class="df-l"><div class="df-c df-2"><span>${nfe ? "NATUREZA DA OPERAÇÃO" : "SERVIÇO"}</span><b>${nfe ? "VENDA DE MERCADORIA" : p.servico ? `${_nfpEsc(p.servico.cCodServLC116)} · ${_nfpEsc(p.servico.rotulo.toUpperCase())}` : "—"}</b></div>${!nfe && p.servico ? `<div class="df-c"><span>CÓD. MUNICIPAL</span><b>${_nfpEsc(p.servico.cCodServMun)}</b></div>` : ""}<div class="df-c"><span>EMISSÃO</span><b>${n.nota_emitida_em ? _nfpDataBr(String(n.nota_emitida_em).slice(0, 10)) : new Date().toLocaleDateString("pt-BR")}</b></div></div>
           <div class="df-tt">${nfe ? "DESTINATÁRIO" : "TOMADOR"}</div>
           <div class="df-l"><div class="df-c df-2"><span>NOME / RAZÃO SOCIAL</span><b>${_nfpEsc((d.nome || "").toUpperCase())}</b></div><div class="df-c"><span>CPF/CNPJ</span><b>${_nfpEsc(d.documento || "")}</b></div></div>
           <div class="df-l"><div class="df-c df-2"><span>ENDEREÇO</span><b>${_nfpEsc([d.endereco, d.bairro].filter(Boolean).join(" · "))}</b></div><div class="df-c"><span>MUNICÍPIO / UF</span><b>${_nfpEsc([d.cidade, d.uf].filter(Boolean).join(" / "))}</b></div></div>
           ${parcelas ? `<div class="df-tt">FATURA</div><div class="df-l">${parcelas}</div>` : ""}
           ${nfe ? `<div class="df-tt">CÁLCULO DO IMPOSTO</div><div class="df-l"><div class="df-c"><span>VALOR ICMS</span><b>${_nfpMoeda(imp.icms || 0)}</b></div><div class="df-c"><span>VALOR IPI</span><b>${_nfpMoeda(imp.ipi || 0)}</b></div><div class="df-c"><span>TOTAL PRODUTOS</span><b>${_nfpMoeda(p.total)}</b></div><div class="df-c"><span>TOTAL DA NOTA</span><b>${_nfpMoeda(p.nota?.nota_valor || p.total)}</b></div></div>`
-            : `<div class="df-tt">VALORES</div><div class="df-l"><div class="df-c"><span>VALOR DOS SERVIÇOS</span><b>${_nfpMoeda(p.total)}</b></div><div class="df-c"><span>ISS RETIDO</span><b>NÃO</b></div><div class="df-c"><span>VALOR LÍQUIDO</span><b>${_nfpMoeda(p.total)}</b></div></div>`}
+            : `<div class="df-tt">VALORES</div><div class="df-l"><div class="df-c"><span>VALOR DOS SERVIÇOS</span><b>${_nfpMoeda(p.total)}</b></div><div class="df-c"><span>ISS RETIDO</span><b>${p.iss_retido ? "SIM" : "NÃO"}</b></div><div class="df-c"><span>VALOR LÍQUIDO</span><b>${p.iss_retido ? "MENOS O ISS RETIDO (NA EMISSÃO)" : _nfpMoeda(p.total)}</b></div></div>`}
           <div class="df-tt">${nfe ? "DADOS DOS PRODUTOS" : "DISCRIMINAÇÃO DOS SERVIÇOS"}</div>
           <table class="df-tab"><thead><tr>${nfe ? "<th>CÓDIGO</th>" : ""}<th>DESCRIÇÃO</th>${nfe ? "<th>NCM</th><th>CFOP</th>" : ""}<th>QTD</th><th>V. UNIT</th><th>V. TOTAL</th></tr></thead><tbody>${itens}</tbody></table>
           <div class="df-tt">DADOS ADICIONAIS</div>
@@ -1149,8 +1164,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }, true);
   }
 
+  // A página em branco (admin-nota-nova.js) divide a raiz e os data-nfp-* com
+  // esta: enquanto ela está aberta, quem responde é ela.
+  const daNova = () => typeof _nfnAtiva === "function" && _nfnAtiva();
+
   raiz.addEventListener("click", e => {
-    if (_nfpOcupado) return;
+    if (_nfpOcupado || daNova()) return;
     let el;
     if ((el = e.target.closest("[data-nfp]"))) {
       const a = el.dataset.nfp;
@@ -1190,6 +1209,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   raiz.addEventListener("change", e => {
+    if (daNova()) return;
     let el;
     // Serviço da NFS-e e ISS retido: gravam no rascunho e a página recarrega.
     if ((el = e.target.closest("[data-nfp-servico]"))) { _nfpSalvarDepois({ servico: el.value }, { recarregar: true }); return; }
@@ -1211,6 +1231,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   raiz.addEventListener("input", e => {
+    if (daNova()) return;
     let el;
     if ((el = e.target.closest("[data-nfp-ed]"))) {
       if (!_nfpEditando()) return;

@@ -8,7 +8,9 @@
 // punhado de colunas do orçamento; agora é `notas`, com orcamento_id opcional.
 //
 //   GET    /admin/notas                         a lista (Financeiro → Notas)
-//   POST   /admin/notas                         nota sem orçamento: prédio + itens, numa transação
+//   POST   /admin/notas                         nota sem orçamento: prédio + itens (+ rascunho), numa transação
+//   POST   /admin/notas/nova/previa             prévia da nota ainda não salva (prédio + itens da tela)
+//   POST   /admin/notas/nova/impostos           impostos da nota ainda não salva (SimularImpostos, só leitura)
 //   DELETE /admin/notas/:id                     descarta a nota sem orçamento ainda não pedida ao Omie
 //   POST   /admin/orcamentos/avulsos/:id/nota   a nota do orçamento: acha ou cria (vazia) → { id }
 //   GET    /admin/notas/:id                     prévia (não fala com o Omie)
@@ -99,32 +101,78 @@ router.get("/notas", authRequired, gestaoOnly, async (req, res) => {
 // o registro nasce no "Salvar", inteiro: prédio + linhas (peça/serviço,
 // produto do Omie da peça). Desde 07/12/2026 (migration 120) ela é uma
 // `notas` com `nota_linhas`, e não mais um orçamento falso aprovado.
-router.post("/notas", authRequired, gestaoOnly, async (req, res) => {
-  const b = req.body || {};
+// Prédio + itens da página em branco, validados. Devolve { dados } ou
+// { status, error }. `ref` de cada linha é a chave dela na tela (a prévia da
+// nota não salva devolve as linhas com ela, no lugar do id).
+async function _lerNotaNova(b) {
   const condo = Number(b.condominio_id);
-  if (!Number.isInteger(condo) || condo <= 0) return res.status(400).json({ error: "Escolha o prédio da nota." });
+  if (!Number.isInteger(condo) || condo <= 0) return { status: 400, error: "Escolha o prédio da nota." };
   const brutas = Array.isArray(b.linhas) ? b.linhas : [];
-  if (!brutas.length) return res.status(400).json({ error: "Lance pelo menos um item." });
-  if (brutas.length > 60) return res.status(400).json({ error: "Itens demais para uma nota." });
+  if (!brutas.length) return { status: 400, error: "Lance pelo menos um item." };
+  if (brutas.length > 60) return { status: 400, error: "Itens demais para uma nota." };
+  const linhas = [];
+  for (let k = 0; k < brutas.length; k++) {
+    const l = brutas[k] || {};
+    const descricao = String(l.descricao || "").trim().slice(0, 500);
+    const qtd = Number(l.quantidade);
+    const vu = Number(l.valor_unitario);
+    if (!descricao) return { status: 400, error: `Item ${k + 1}: falta a descrição.` };
+    if (!Number.isInteger(qtd) || qtd <= 0) return { status: 400, error: `Item ${k + 1}: a quantidade é um número inteiro.` };
+    if (!(vu > 0)) return { status: 400, error: `Item ${k + 1}: falta o valor.` };
+    const pr = await linhaProduto({ natureza: l.natureza === "peca" ? "peca" : "servico",
+      ...(l.omie_produto_codigo ? { omie_produto_codigo: l.omie_produto_codigo } : {}) });
+    if (pr.erro) return { status: pr.status, error: `Item ${k + 1}: ${pr.erro}` };
+    linhas.push({ ref: String(l.ref ?? k + 1).slice(0, 20), descricao, qtd, vu: Math.round(vu * 100) / 100,
+      natureza: pr.campos.natureza, produto: pr.campos.omie_produto_codigo ?? null });
+  }
+  return { dados: { condominioId: condo, linhas, rascunho: _rascunhoNovo(b.rascunho) } };
+}
+
+// O que a página em branco já decidiu (17/12/2026): só as chaves que vieram;
+// o resto segue o padrão, como na nota salva.
+function _rascunhoNovo(v) {
+  const r = {};
+  if (!v || typeof v !== "object") return r;
+  const pag = v.pagamento ? _pagamento(v.pagamento) : null;
+  if (pag) r.pagamento = pag;
+  if (typeof v.emails === "string") r.emails = v.emails.slice(0, 1000);
+  if (typeof v.info_adicional === "string" && v.info_adicional.trim()) r.info_adicional = v.info_adicional.slice(0, 1500);
+  if (typeof v.servico === "string" && nota.SERVICOS_NFSE[v.servico]) r.servico = v.servico;
+  if (v.iss_retido === true) r.iss_retido = true;
+  return r;
+}
+
+router.post("/notas", authRequired, gestaoOnly, async (req, res) => {
   try {
-    const linhas = [];
-    for (let k = 0; k < brutas.length; k++) {
-      const l = brutas[k] || {};
-      const descricao = String(l.descricao || "").trim().slice(0, 500);
-      const qtd = Number(l.quantidade);
-      const vu = Number(l.valor_unitario);
-      if (!descricao) return res.status(400).json({ error: `Item ${k + 1}: falta a descrição.` });
-      if (!Number.isInteger(qtd) || qtd <= 0) return res.status(400).json({ error: `Item ${k + 1}: a quantidade é um número inteiro.` });
-      if (!(vu > 0)) return res.status(400).json({ error: `Item ${k + 1}: falta o valor.` });
-      const pr = await linhaProduto({ natureza: l.natureza === "peca" ? "peca" : "servico",
-        ...(l.omie_produto_codigo ? { omie_produto_codigo: l.omie_produto_codigo } : {}) });
-      if (pr.erro) return res.status(pr.status).json({ error: `Item ${k + 1}: ${pr.erro}` });
-      linhas.push({ descricao, qtd, vu: Math.round(vu * 100) / 100, natureza: pr.campos.natureza, produto: pr.campos.omie_produto_codigo ?? null });
-    }
-    const n = await nota.criarSemOrcamento({ condominioId: condo, linhas, usuarioId: req.user.id });
+    const lido = await _lerNotaNova(req.body || {});
+    if (lido.error) return res.status(lido.status).json({ error: lido.error });
+    const { condominioId, linhas, rascunho } = lido.dados;
+    const n = await nota.criarSemOrcamento({ condominioId, linhas, usuarioId: req.user.id, rascunho });
+    // A simulação de impostos feita antes de salvar vale para a nota gravada.
+    await nota.herdarImpostosDaNova(n.id).catch(e => console.error("[nota] herdar impostos:", e.message));
     const total = linhas.reduce((s, l) => s + l.qtd * l.vu, 0);
     return res.status(201).json({ ...n, valor_total: Math.round(total * 100) / 100 });
   } catch (err) { return _falha(res, "POST notas", err); }
+});
+
+// A nota ainda não salva (17/12/2026): a mesma prévia da página da nota,
+// montada do prédio e dos itens da tela. POST só porque leva corpo; não grava
+// nada. Antes de /notas/:id, senão "nova" cai no :id.
+router.post("/notas/nova/previa", authRequired, gestaoOnly, async (req, res) => {
+  try {
+    const lido = await _lerNotaNova(req.body || {});
+    if (lido.error) return res.status(lido.status).json({ error: lido.error });
+    return res.json(await nota.prepararNova(lido.dados));
+  } catch (err) { return _falha(res, "POST notas/nova/previa", err); }
+});
+
+// Impostos da nota não salva (SimularImpostos, só leitura no Omie).
+router.post("/notas/nova/impostos", authRequired, gestaoOnly, async (req, res) => {
+  try {
+    const lido = await _lerNotaNova(req.body || {});
+    if (lido.error) return res.status(lido.status).json({ error: lido.error });
+    return res.json(await nota.conferirImpostosNova(lido.dados));
+  } catch (err) { return _falha(res, "POST notas/nova/impostos", err); }
 });
 
 router.delete("/notas/:id", authRequired, gestaoOnly, async (req, res) => {

@@ -2001,3 +2001,11 @@ número, situação, PDF, boletos e histórico na mesma página.
 - **Escolha na nota, com sugestão conservadora.** O orçamento de peças só sugere 7.10 se toda linha for limpeza de caixa/reservatório: errar para 14.01 é o que já acontecia, errar para 7.10 numa nota de conserto seria novidade.
 - **ISS retido virou opção da página**, padrão "não": no 7.10 o ISS é do município do prédio e a retenção depende dele. Fica a conferir com o contador, assim como a retenção de INSS do Anexo IV.
 - Ver [Nota fiscal](../docs/modulos/nota-fiscal.md#o-serviço-da-nfs-e-conserto-limpeza-ou-dedetização-16122026).
+
+## Nota sem orçamento: uma página, não duas (17/12/2026)
+
+- **Pedido do Pedro:** na "Nova nota" faltavam *"codigo, imposto, previa da nota"*; tudo existia, mas só na segunda tela (a nota salva). Pergunta dele: *"precisa de 2 telas?"* — não precisa. Maquete `/dev/_nota-unica-preview.html` aprovada ("Aprovo").
+- **Nada grava antes de salvar, como em 02/12.** A prévia, os impostos e o espelho da nota não salva vêm de rotas que não gravam (`/notas/nova/previa`, `/nova/impostos`), sobre um registro montado em memória que passa pelo mesmo `_conferir` da nota gravada — uma regra só para as duas.
+- **O serviço (código) mora no papel, abaixo do emitente**, nas duas páginas: é dado da nota, não do imposto. Saiu do cartão Impostos.
+- **A simulação da DANFE não se repete ao salvar:** guardada pela assinatura dos itens (2 h, no processo) e herdada pelo rascunho se bater. O Omie recusa a mesma chamada em menos de 60 s.
+- **Descartado:** gravar um rascunho automático ao abrir a página (voltaria o "rascunho fantasma" que a página de 02/12 tirou).

@@ -34,6 +34,13 @@ aliases:
 > [nota-fiscal.md](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
 > (A "nota sem orçamento em uma página" de 02/12 já está no ar: 6e78609.)
 
+> 🟡 **Nota sem orçamento em uma página só (17/12/2026) — local, sem commit.**
+> Sem migration. `nota-fiscal.service/routes.js`, `admin-nota.js?v=17`,
+> `admin-nota-nova.js?v=5`, `admin.css?v=469`. Teste
+> `scripts/testes/nota-pagina-unica.test.js` 22/22. Maquete
+> `public/_nota-unica-preview.*`. Ver
+> [nota-fiscal.md](../docs/modulos/nota-fiscal.md#uma-página-só-com-código-impostos-e-prévia-17122026).
+
 > 🟢 **Orçamentos solicitados na tela do operador (30/11/2026) — no ar (acbd3c0).**
 > Migration **116** ✅ teste e ✅ produção (30/11, antes do push; colunas conferidas). `operador.routes.js`, `admin.routes.js`,
 > `operador-orcamentos.js/.html`, `operador.js/.css`, `admin-orc-lista.js`, `admin.js/.css`.

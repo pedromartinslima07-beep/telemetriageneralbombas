@@ -14737,6 +14737,15 @@ span.esq-cx .esq, .cp-fato .esq { display: inline-block; vertical-align: middle;
 .nfn-como { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f4f7fd; font-size: 13px; color: var(--tinta-2, #3a4669); line-height: 1.45; }
 .nfn-como b { color: var(--text); }
 
+/* A nota em uma página (17/12/2026, maquete /dev/_nota-unica-preview.html):
+   o serviço (código) da NFS-e no papel, o Espelho no cabeçalho e os cartões
+   que esperam o prédio e o primeiro item. */
+.nfp-papel .nfp-serv .select { height: 34px; margin-top: 2px; font-size: 13.5px; font-weight: 600; max-width: 100%; }
+.nfp-papel .nfp-serv > span { display: flex; align-items: center; gap: 6px; }
+.nfp-sug { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 6px; background: #eef2fa; color: var(--mar-600, #1a3a9e); font-size: 10.5px; font-weight: 700; font-style: normal; }
+.nfp-bt-esp svg { width: 16px; height: 16px; margin-right: 5px; vertical-align: -3px; }
+.nfn-off { opacity: .62; }
+
 /* Layout fixo: a descrição fica com o que sobra (com "auto" ela encolhia até
    sumir ao lado dos campos de número). */
 .nfi-tab { table-layout: fixed; min-width: 560px; }

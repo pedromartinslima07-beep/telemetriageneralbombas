@@ -1224,6 +1224,7 @@ Fluxo em [telemetria.md](../docs/modulos/telemetria.md#extravasamento).
 - [x] Primeiro "Encerrar no Omie" de verdade ✅ 02/12/2026 (foi o RPS 2026/00020, conferido no Omie)
 - [x] Nova nota sem orçamento (migration 113) ✅ (teste 11/11 e tela; nenhuma nota real emitida por ela ainda)
 - [x] Nota sem orçamento em uma página: prédio e itens na própria nota, nada gravado até salvar, rascunho em Notas → Rascunhos ✅ 02/12/2026 (teste 26/26 e tela; sem migration)
+- [x] Nota sem orçamento em uma página **só**: código do serviço, impostos, cobrança, envio e espelho antes de salvar; "Emitir" no lugar de "Continuar para emitir" ✅ 17/12/2026 local (teste 22/22 e tela; sem migration) — falta push
 - [ ] Primeira nota real emitida pela página nova; decidir os NT-000354/355 (hoje em Rascunhos)
 - [x] Editar os itens só na nota (descrição, serviços, qtd, unitário) ✅ (teste 14/14 e tela; sem migration)
 - [ ] Primeira nota real emitida com itens editados, conferindo a OS no Omie

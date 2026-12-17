@@ -2,16 +2,23 @@
 // NOTA SEM ORÇAMENTO EM UMA PÁGINA (02/12/2026)
 // ============================================================
 //
-// Maquete aprovada: /dev/_nota-avulsa-preview.html. Antes, "Nova nota" criava
+// ⚠️ UMA PÁGINA SÓ (17/12/2026, maquete /dev/_nota-unica-preview.html): o
+// serviço (código) da NFS-e, os impostos, a cobrança, os e-mails e o espelho
+// aparecem AQUI, antes de salvar, com a prévia do servidor para a nota não
+// salva (POST /admin/notas/nova/previa). Até 17/12 só vinham "na próxima
+// etapa, depois de salvar", e a nota parecia ter duas telas. Salvar ou
+// Emitir gravam tudo de uma vez e abrem a nota salva, que é a mesma página.
+//
+// Maquete de 02/12: /dev/_nota-avulsa-preview.html. Antes, "Nova nota" criava
 // um registro NT-… vazio no clique e abria o EDITOR DE ORÇAMENTO; quem
 // desistia deixava um "aprovado sem nota" para trás (NT-000354/355). Agora:
 //
 //   #/financeiro/notas/nova   a página da nota em branco, só no navegador:
 //                             prédio escolhido ali, itens lançados ali (Peça |
 //                             Serviço, produto do Omie da peça). Nada é gravado
-//                             até "Salvar rascunho" ou "Continuar para emitir"
-//                             (POST /admin/notas, que só aceita prédio + itens,
-//                             numa transação; a nota tem tabela própria desde a
+//                             até "Salvar rascunho" ou "Emitir" (POST
+//                             /admin/notas: prédio + itens + rascunho, numa
+//                             transação; a nota tem tabela própria desde a
 //                             migration 120, não é mais um orçamento).
 //   depois de salvo           a página da nota de sempre (admin-nota.js), com
 //                             os itens editáveis no próprio papel (a tabela
@@ -270,7 +277,11 @@ async function _nfnAbrir({ daRota = false } = {}) {
   for (const tid of ["topbarTitle", "topbarTitleDesktop"]) { const t = document.getElementById(tid); if (t) t.textContent = "Nova nota"; }
   if (typeof _navSincronizar === "function") _navSincronizar();
   window.scrollTo?.(0, 0);
-  _nfn = { condo: null, busca: "", sel: 0, linhas: [_nfnLinhaVazia()], info: "", salvando: false, aviso: null };
+  clearTimeout(_nfnPreviaTimer);
+  // rasc: o que a página já decidiu e vai para o rascunho no Salvar (serviço,
+  // ISS retido, cobrança, e-mails); previa: a do servidor para prédio + itens.
+  _nfn = { condo: null, busca: "", sel: 0, linhas: [_nfnLinhaVazia()], info: "", salvando: false, aviso: null,
+    rasc: {}, previa: null, previaChave: null, previaErro: null, impOcupado: false, impErro: null };
   if (typeof _condominios === "undefined" || !Array.isArray(_condominios) || !_condominios.length) {
     try { if (typeof carregarCondominios === "function") await carregarCondominios(); } catch (_) { /* a busca avisa */ }
   }
@@ -301,6 +312,126 @@ function _nfnFaltas() {
   return out;
 }
 
+// ── A prévia da nota ainda não salva (17/12/2026) ──────────────────────────
+// Maquete aprovada: /dev/_nota-unica-preview.html. Com o prédio e ao menos um
+// item completo, o servidor monta a MESMA prévia da nota salva (POST
+// /admin/notas/nova/previa): o serviço (código) sugerido, a cobrança com os
+// vencimentos, os e-mails do Omie, o que impede a emissão. Nada é gravado.
+// Os cartões Impostos, Cobrança e Envio e o espelho são os da página da nota
+// (admin-nota.js), desenhados com esta prévia.
+const _nfnCompletas = () => (_nfn ? _nfn.linhas.filter(l => GBNotaItens.completa(l)) : []);
+
+function _nfnCorpo() {
+  const n = _nfn;
+  const r = n.rasc;
+  return {
+    condominio_id: n.condo ? n.condo.id : null,
+    linhas: _nfnCompletas().map(l => ({
+      ref: l.k, natureza: l.natureza, descricao: String(l.descricao).trim(),
+      quantidade: GBNotaItens.qtdNum(l.quantidade), valor_unitario: GBNotaItens.valNum(l.valor_unitario),
+      omie_produto_codigo: l.natureza === "peca" && l.produto ? l.produto.codigo_produto : null,
+    })),
+    rascunho: {
+      ...(r.servico ? { servico: r.servico } : {}),
+      ...(r.iss_retido ? { iss_retido: true } : {}),
+      ...(r.pagamento ? { pagamento: r.pagamento } : {}),
+      ...(r.emails !== undefined ? { emails: r.emails } : {}),
+      ...(n.info.trim() ? { info_adicional: n.info } : {}),
+    },
+  };
+}
+
+// O que muda a prévia. E-mails e informações adicionais não mudam.
+function _nfnPreviaChave() {
+  const c = _nfnCorpo();
+  const { emails, info_adicional, ...rasc } = c.rascunho;
+  return JSON.stringify([c.condominio_id, c.linhas, rasc]);
+}
+
+let _nfnPreviaTimer = null;
+let _nfnPreviaSeq = 0;
+function _nfnPedirPrevia(agora = false) {
+  clearTimeout(_nfnPreviaTimer);
+  const n = _nfn;
+  if (!n) return;
+  if (!n.condo || !_nfnCompletas().length) {
+    if (n.previa || n.previaErro) { n.previa = null; n.previaChave = null; n.previaErro = null; _nfnRenderMantendoFoco(); }
+    return;
+  }
+  const chave = _nfnPreviaChave();
+  if (chave === n.previaChave) return;
+  _nfnPreviaTimer = setTimeout(async () => {
+    const seq = ++_nfnPreviaSeq;
+    try {
+      const r = await fetch("/admin/notas/nova/previa", {
+        method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(_nfnCorpo()),
+      });
+      const j = await lerRespostaJson(r, "Prévia da nota");
+      if (!r.ok) throw new Error(j.error || "Não consegui montar a prévia da nota.");
+      if (seq !== _nfnPreviaSeq || _nfn !== n) return;
+      n.previa = j; n.previaChave = chave; n.previaErro = null;
+    } catch (e) {
+      if (seq !== _nfnPreviaSeq || _nfn !== n) return;
+      n.previaErro = e.message;
+    }
+    _nfnRenderMantendoFoco();
+    _nfnConferirSozinho();
+  }, agora ? 0 : 450);
+}
+
+const _nfnFresca = () => Boolean(_nfn?.previa) && _nfn.previaChave === _nfnPreviaChave();
+
+// DANFE com produto em toda peça: simula sozinha, uma vez por versão dos itens
+// (o servidor guarda e não repete a mesma consulta).
+function _nfnConferirSozinho() {
+  const n = _nfn;
+  const p = n?.previa;
+  if (!p || p.tipo !== "nfe" || p.impostos || n.impOcupado || p.bloqueio || !_nfnFresca()) return;
+  if (n.impErro && n.impErro.chave === n.previaChave) return;
+  if (!(p.itens || []).length || p.itens.some(i => !i.codigo_produto)) return;
+  _nfnConferir();
+}
+
+async function _nfnConferir() {
+  const n = _nfn;
+  if (!n || n.impOcupado || !n.previa) return;
+  const chave = n.previaChave;
+  n.impOcupado = true; n.impErro = null; _nfnRenderMantendoFoco();
+  try {
+    const r = await fetch("/admin/notas/nova/impostos", {
+      method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(_nfnCorpo()),
+    });
+    const j = await lerRespostaJson(r, "Impostos");
+    if (!r.ok) throw new Error(j.error || "Não consegui conferir os impostos");
+    if (_nfn === n && n.previa && n.previaChave === chave) n.previa.impostos = j;
+  } catch (e) { if (_nfn === n) n.impErro = { chave, txt: e.message }; }
+  if (_nfn === n) { n.impOcupado = false; _nfnRenderMantendoFoco(); }
+}
+
+// A cobrança que vale agora: a da prévia (com os vencimentos que o servidor
+// calculou). Mudar a condição manda só a quantidade; o servidor refaz o
+// calendário, como na nota salva.
+function _nfnPagAtual() {
+  const pg = _nfn?.previa?.pagamento;
+  return pg ? { parcelas: pg.parcelas, vencimentos: pg.lista.map(x => x.vencimento), banco: pg.banco, boleto: pg.boleto } : null;
+}
+
+function _nfnEmails() {
+  const n = _nfn;
+  const p = n?.previa;
+  if (n?.rasc.emails !== undefined) return n.rasc.emails;
+  return p ? (p.rascunho?.emails ?? (p.emails?.lista || []).join(", ")) : "";
+}
+
+// A prévia com o que está só na tela por cima (os e-mails digitados).
+function _nfnPreviaTela() {
+  const n = _nfn;
+  const p = n.previa;
+  return { ...p, rascunho: { ...(p.rascunho || {}), emails: n.rasc.emails !== undefined ? n.rasc.emails : (p.rascunho?.emails ?? null) } };
+}
+
+const _NFN_OLHO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+
 function _nfnRender() {
   const raiz = document.getElementById("nfPagina");
   if (!raiz || !_nfn) return;
@@ -314,27 +445,69 @@ function _nfnRender() {
   const serv = somaDe("servico"), pecas = somaDe("peca");
   const moeda = v => _orcFmtValor(v);
   const c = n.condo;
+  const p = c ? n.previa : null;
+  const fresca = Boolean(p) && _nfnFresca();
   const ICO = {
     ok: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>',
     falta: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>',
     espera: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>',
   };
-  const it = (estado, txt) => `<li class="is-${estado}">${ICO[estado]}<span>${txt}</span></li>`;
+  const lista = [];
+  const it = (estado, txt) => lista.push(`<li class="is-${estado}">${ICO[estado]}<span>${txt}</span></li>`) && estado;
   const incompletas = ls.filter(l => !GBNotaItens.completa(l)).length;
   const semProd = ls.filter(l => l.natureza === "peca" && !l.produto).length;
   const semCnpj = c && !String(c.cnpj || "").replace(/\D/g, "");
 
   const tipoTit = !algumItem ? "NFS-e ou DANFE" : temPeca ? "DANFE" : "NFS-e";
   const tipoSub = !algumItem ? "decide sozinho pelos itens" : temPeca ? "Nota de produto · as peças" : "Nota de serviço · São Paulo";
+  const hoje = new Date().toLocaleDateString("pt-BR");
+
+  // ── Para emitir: a lista que vai ficando verde ──
+  let nFalta = 0;
+  const conta = (estado, txt) => { if (it(estado, txt) === "falta") nFalta++; };
+  conta(c ? (semCnpj ? "falta" : "ok") : "falta",
+    c ? (semCnpj ? "CNPJ no cadastro do prédio (só a emissão exige; dá para salvar)" : temPeca ? "Destinatário completo" : "Tomador completo") : "Escolher o prédio");
+  conta(!algumItem || incompletas ? "falta" : "ok",
+    !algumItem ? "Lançar ao menos um item"
+      : incompletas ? (incompletas === 1 ? "1 item sem descrição, quantidade ou valor" : incompletas + " itens sem descrição, quantidade ou valor")
+      : ls.length === 1 ? "1 item lançado" : ls.length + " itens lançados");
+  if (temPeca) conta(semProd ? "falta" : "ok", semProd ? (semProd === 1 ? "Produto do Omie em 1 peça" : `Produto do Omie em ${semProd} peças`) : "Produto do Omie em todas as peças");
+  const impOk = !p || p.tipo !== "nfe" || Boolean(p.impostos);
+  if (p) {
+    // O que o servidor diz que impede a emissão e a lista acima ainda não disse.
+    if (n.previaErro) conta("falta", _nfnEsc(n.previaErro));
+    if (p.bloqueio && !p.bloqueio_pendencia && !/CNPJ/.test(p.bloqueio)) conta("falta", _nfnEsc(p.bloqueio));
+    if (p.tipo === "nfe") {
+      const erro = n.impErro && n.impErro.chave === n.previaChave ? n.impErro.txt : null;
+      if (impOk) conta("ok", "Impostos simulados no Omie");
+      else if (n.impOcupado) conta("espera", "Conferindo os impostos no Omie…");
+      else if (semProd || p.bloqueio) conta("espera", "Impostos: simulam sozinhos quando o resto estiver certo");
+      else conta("falta", `Impostos ainda não conferidos${erro ? `<small class="nfp-erro">${_nfnEsc(erro)}</small>` : ""} <button type="button" class="nfp-lk" data-nfp="impostos">conferir agora</button>`);
+    } else if (p.servico) {
+      conta("ok", `Serviço ${_nfnEsc(p.servico.cCodServLC116)} · ISS ${p.iss_retido ? "retido" : "não retido"}`);
+    }
+    const pg = p.pagamento;
+    const banco = (pg.bancos || []).find(b => b.id === pg.banco)?.nome || "";
+    conta("ok", `${pg.parcelas === 1 ? "À vista" : pg.parcelas + "x"}${pg.boleto ? ", boleto no " + _nfnEsc(banco) : ", sem boleto"}`);
+    const nEm = String(_nfnEmails()).split(/[,;\s]+/).filter(x => x.includes("@")).length;
+    conta(nEm ? "ok" : "espera", nEm ? `Nota${pg.boleto ? " e boleto" : ""} para ${nEm === 1 ? "1 e-mail" : nEm + " e-mails"}` : "Sem e-mail: o Omie não manda a nota ao cliente");
+  } else if (c && algumItem && !incompletas) {
+    conta("espera", n.previaErro ? _nfnEsc(n.previaErro) : "Montando serviço, impostos e cobrança…");
+  } else {
+    conta("espera", "Serviço, impostos, cobrança e e-mails: aparecem com o prédio e o primeiro item");
+  }
+  const podeEmitir = pronto && fresca && !p.bloqueio && impOk && p.emissao_ligada && !n.impOcupado && !nFalta;
 
   let para;
   if (c) {
     const end = [c.endereco, c.bairro, c.cidade && c.uf ? c.cidade + "/" + c.uf : c.cidade].filter(Boolean).join(" · ");
+    const omie = p?.destinatario ? (p.destinatario.omie_codigo || p.cliente?.omie_codigo ? "já cadastrado" : "cadastrado na emissão") : "";
     para = `
       <h4 class="pp-h">${temPeca ? "Destinatário" : "Tomador"}<span class="nfp-lks"><button type="button" class="nfp-lk" data-nfn="trocar">trocar o prédio</button><a class="nfp-lk" href="#/condominios/${c.id}">abrir o cadastro</a></span></h4>
       <div class="pp-l">
         <div class="pp-c pp-2"><span>Razão social</span><b>${_nfnEsc(c.nome || _nfnNome(c))}</b>${c.nome_fantasia && c.nome_fantasia !== c.nome ? `<small>${_nfnEsc(c.nome_fantasia)}</small>` : ""}</div>
         <div class="pp-c${semCnpj ? " is-falta" : ""}"><span>CPF/CNPJ</span><b class="nfp-num">${semCnpj ? "falta no cadastro" : _nfnEsc(c.cnpj)}</b></div>
+        ${omie ? `<div class="pp-c"><span>No Omie</span><b>${omie}</b></div>` : ""}
       </div>
       <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>${_nfnEsc(end || "—")}</b></div></div>`;
   } else {
@@ -354,30 +527,54 @@ function _nfnRender() {
       </div>`;
   }
 
+  // O serviço (código) da NFS-e no papel, logo abaixo do emitente; na DANFE,
+  // a natureza da operação. Só com a prévia (prédio + um item completo).
+  const linhaServ = !p ? ""
+    : temPeca ? `<div class="pp-l"><div class="pp-c pp-2"><span>Natureza da operação</span><b>Venda de mercadoria</b></div><div class="pp-c"><span>Emissão</span><b class="nfp-num">${hoje}</b></div></div>`
+    : p.servico ? `<div class="pp-l">${_nfpServicoHtml(p, true)}<div class="pp-c"><span>Emissão</span><b class="nfp-num">${hoje}</b></div></div>` : "";
+
   const como = !algumItem ? ""
     : temPeca
       ? `<div class="nfn-como"><b>Com peça: sai DANFE.</b> ${serv ? `O serviço (<span data-nfn-soma="serv">${moeda(serv)}</span>) não sai como linha: entra no preço das peças, na proporção de cada uma.` : "Cada peça precisa do produto do Omie para emitir."}</div>`
       : `<div class="nfn-como"><b>Só serviço: sai NFS-e.</b> Lance uma peça e a nota vira DANFE, com o serviço rateado nas peças.</div>`;
 
+  const imp = p?.impostos && p.impostos.tipo === "nfe" ? p.impostos : null;
+  const totais = algumItem && !temPeca
+    ? `<div class="pp-c"><span>Valor dos serviços</span><b class="nfp-num" data-nfn-soma="serv">${moeda(serv)}</b></div>
+       <div class="pp-c"><span>ISS</span><b>${p ? `Simples · ${p.iss_retido ? "retido" : "não retido"}` : "—"}</b></div>`
+    : `<div class="pp-c"><span>Serviços</span><b class="nfp-num" data-nfn-soma="serv">${moeda(serv)}</b></div>
+       <div class="pp-c"><span>Peças</span><b class="nfp-num" data-nfn-soma="pecas">${moeda(pecas)}</b></div>
+       ${temPeca ? `<div class="pp-c"><span>Impostos</span><b class="nfp-num">${imp ? moeda(imp.totais?.destacado || 0) : "a conferir"}</b></div>` : ""}`;
+
+  // O trilho: Para emitir e, com a prévia, os cartões da página da nota.
+  const st = { ocupado: n.impOcupado ? "conferindo" : false, erro: n.impErro && n.impErro.chave === n.previaChave ? n.impErro.txt : null };
+  const cartoes = p
+    ? `${_nfpImpostosHtml(true, semProd ? [{ tipo: "produto" }] : [], p, st)}${_nfpCobrancaHtml(true, p)}${_nfpEnvioHtml(true, _nfnPreviaTela())}`
+    : `<section class="card nfp-card nfn-off"><h3 class="nfp-h">Impostos</h3><p class="nfp-nota">Aparecem com o prédio e o primeiro item: o serviço (código) na NFS-e, a simulação do Omie na DANFE.</p></section>
+       <section class="card nfp-card nfn-off"><h3 class="nfp-h">Cobrança</h3><p class="nfp-nota">Condição, banco e vencimentos, calculados com o total.</p></section>
+       <section class="card nfp-card nfn-off"><h3 class="nfp-h">Envio</h3><p class="nfp-nota">Os e-mails vêm do Omie (a última nota do cliente) quando o prédio for escolhido.</p></section>`;
+
+  const rotEmitir = !algumItem ? "Emitir nota" : temPeca ? "Emitir DANFE" : "Emitir NFS-e";
   raiz.innerHTML = `
     ${_pgVoltarHtml("nfn", "Notas")}
     <section class="nfp-topo">
       <header class="nfp-cab">
         <div class="nfp-cab-txt">
           <h1 class="nfp-t">Nova nota <span class="nfp-selo is-rasc">Não salva</span></h1>
-          <p class="nfp-sub">Sem orçamento · escolha o prédio e lance os itens. Nada fica gravado até você salvar.</p>
+          <p class="nfp-sub">Sem orçamento · nada fica gravado até você salvar ou emitir.</p>
         </div>
         <div class="nfp-acoes">
           <button class="btn" type="button" data-nfn="descartar">Descartar</button>
           <button class="btn" type="button" data-nfn="salvar"${pronto ? "" : " disabled"}>${n.salvando === "salvar" ? "Salvando…" : "Salvar rascunho"}</button>
-          ${faltas.length ? `<button type="button" class="nfp-falta" data-nfn="ir-falta">${ICO.falta}${faltas.length === 1 ? "Falta 1 coisa" : "Faltam " + faltas.length + " coisas"}</button>` : ""}
-          <button class="btn btnAccent" type="button" data-nfn="seguir"${pronto ? "" : " disabled"}>${n.salvando === "seguir" ? "Salvando…" : "Continuar para emitir"}</button>
+          <button class="btn nfp-bt-esp" type="button" data-nfp="espelho"${p ? "" : " disabled"}>${_NFN_OLHO}Espelho</button>
+          ${nFalta ? `<button type="button" class="nfp-falta" data-nfn="ir-falta">${ICO.falta}${nFalta === 1 ? "Falta 1 coisa" : "Faltam " + nFalta + " coisas"}</button>` : ""}
+          <button class="btn btnAccent" type="button" data-nfn="emitir"${podeEmitir ? "" : " disabled"}>${n.salvando === "emitir" ? "Emitindo…" : rotEmitir}</button>
         </div>
       </header>
       ${n.aviso ? `<div class="nfp-aviso${n.aviso.erro ? " is-erro" : ""}" role="status">${_nfnEsc(n.aviso.txt)}</div>` : ""}
       <ol class="os-tempo av-tempo nfp-tempo" style="--n:4" aria-label="Situação da nota">
-        <li class="is-atual"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">em preenchimento</span></li>
-        <li><span class="os-tempo-rot">${temPeca ? "Impostos conferidos" : "Pronta para emitir"}</span><span class="os-tempo-em"></span></li>
+        <li class="${podeEmitir ? "is-feito" : "is-atual"}"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">${podeEmitir ? "preenchido" : "em preenchimento"}</span></li>
+        <li class="${podeEmitir ? "is-atual" : ""}"><span class="os-tempo-rot">${temPeca ? "Impostos conferidos" : "Pronta para emitir"}</span><span class="os-tempo-em">${podeEmitir ? "agora" : ""}</span></li>
         <li><span class="os-tempo-rot">${temPeca ? "Autorizada pela SEFAZ" : algumItem ? "Autorizada pela prefeitura" : "Autorizada"}</span><span class="os-tempo-em"></span></li>
         <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
       </ol>
@@ -389,45 +586,37 @@ function _nfnRender() {
             <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
             <div class="pp-c pp-tit"><b>${tipoTit}</b><small>${tipoSub}</small><small>Número na emissão</small></div>
           </div>
+          ${linhaServ}
           ${para}
           <h4 class="pp-h">Itens</h4>
           ${GBNotaItens.html(ls, { vazio: "Nenhum item ainda." })}
           ${como}
           <div class="pp-l pp-tot">
-            <div class="pp-c"><span>Serviços</span><b class="nfp-num" data-nfn-soma="serv">${moeda(serv)}</b></div>
-            <div class="pp-c"><span>Peças</span><b class="nfp-num" data-nfn-soma="pecas">${moeda(pecas)}</b></div>
-            <div class="pp-c"><span>Impostos</span><b class="nfp-num">${temPeca ? "a conferir" : "na emissão"}</b></div>
+            ${totais}
             <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num" data-nfn-soma="total">${moeda(serv + pecas)}</b></div>
           </div>
           <h4 class="pp-h"><label for="nfnInfo">Informações adicionais</label></h4>
           <textarea id="nfnInfo" class="input nfp-larga" rows="3" maxlength="1500" data-nfn-info placeholder="Opcional. Ex.: referente à troca do selo mecânico da bomba 2.">${_nfnEsc(n.info)}</textarea>
           <p class="nfp-nota">Vai no campo de informações complementares da nota.</p>
+          ${p ? `<p class="pp-pe"><button type="button" class="nfp-lk" data-nfp="espelho">Ver no formato da ${temPeca ? "DANFE" : "NFS-e"}</button></p>` : ""}
         </article>
       </div>
       <aside class="nfp-trilho">
         <section class="card nfp-card nfp-emitir" id="nfnParaEmitir" tabindex="-1">
           <h3 class="nfp-h">Para emitir</h3>
-          <ul class="nfp-check">
-            ${c ? (semCnpj ? it("falta", "CNPJ no cadastro do prédio (só a emissão exige; dá para salvar)") : it("ok", temPeca ? "Destinatário completo" : "Tomador completo")) : it("falta", "Escolher o prédio")}
-            ${!algumItem ? it("falta", "Lançar ao menos um item")
-              : incompletas ? it("falta", incompletas === 1 ? "1 item sem descrição, quantidade ou valor" : incompletas + " itens sem descrição, quantidade ou valor")
-              : it("ok", ls.length === 1 ? "1 item lançado" : ls.length + " itens lançados")}
-            ${temPeca ? (semProd ? it("falta", semProd === 1 ? "Produto do Omie em 1 peça" : `Produto do Omie em ${semProd} peças`) : it("ok", "Produto do Omie em todas as peças")) : ""}
-            ${it("espera", "Cobrança, e-mails e impostos: na próxima etapa, depois de salvar")}
-          </ul>
+          <ul class="nfp-check">${lista.join("")}</ul>
+          ${p && !p.emissao_ligada ? `<p class="nfp-nota">Emissão desligada neste ambiente (OMIE_EMISSAO). Dá para preparar e conferir tudo; o botão não emite.</p>` : ""}
           ${semProd ? '<p class="nfp-nota">A peça sem produto pode ser salva assim; só a emissão da DANFE exige o produto.</p>' : ""}
-          <p class="nfp-nota">Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência.</p>
+          <p class="nfp-nota">Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência. Salva, ela fica em Financeiro → Notas → Rascunhos até alguém emitir ou descartar.</p>
         </section>
-        <section class="card nfp-card">
-          <h3 class="nfp-h">Depois de salvar</h3>
-          <p class="nfp-nota">O rascunho fica em Financeiro → Notas → Rascunhos até alguém emitir ou descartar. Ele não conta como orçamento aprovado sem nota.</p>
-        </section>
+        ${cartoes}
       </aside>
     </div>`;
   _nfnAtualizarSoTotais._chave = _nfnChave();
 }
 
-// Os itens da página em branco vivem em _nfn.linhas.
+// Os itens da página em branco vivem em _nfn.linhas. Cada mudança pede a
+// prévia de novo (o servidor só é chamado quando algo que muda a nota mudou).
 const _nfnDono = {
   digitou(k, campo, valor) {
     const l = _nfn?.linhas.find(x => x.k === k);
@@ -436,8 +625,9 @@ const _nfnDono = {
     // A descrição mudou depois de escolher o produto: o produto continua (o
     // nome é editável, como no orçamento).
     _nfnAtualizarSoTotais();
+    _nfnPedirPrevia();
   },
-  mudou() { _nfnRenderMantendoFoco(); },
+  mudou() { _nfnRenderMantendoFoco(); _nfnPedirPrevia(); },
   natureza(k, nat) {
     const l = _nfn?.linhas.find(x => x.k === k);
     if (!l || l.natureza === nat) return;
@@ -445,12 +635,14 @@ const _nfnDono = {
     if (nat === "servico") l.produto = null;
     _nfnRender();
     document.querySelector(`[data-nfi-k="${k}"] [data-nfi-campo="descricao"]`)?.focus();
+    _nfnPedirPrevia();
   },
   tirar(k) {
     if (!_nfn) return;
     _nfn.linhas = _nfn.linhas.filter(x => x.k !== k);
     if (!_nfn.linhas.length) _nfn.linhas.push(_nfnLinhaVazia());
     _nfnRender();
+    _nfnPedirPrevia();
   },
   adicionar() {
     if (!_nfn) return;
@@ -469,6 +661,7 @@ const _nfnDono = {
     if (!(GBNotaItens.valNum(l.valor_unitario) > 0) && p.preco > 0) l.valor_unitario = p.preco;
     _nfnRender();
     document.querySelector(`[data-nfi-k="${k}"] [data-nfi-campo="quantidade"]`)?.focus();
+    _nfnPedirPrevia();
   },
 };
 
@@ -492,70 +685,105 @@ function _nfnAtualizarSoTotais() {
 }
 
 function _nfnRenderMantendoFoco() {
+  if (!_nfnAtiva()) return;
   const a = document.activeElement;
   const k = a?.closest?.("[data-nfi-k]")?.dataset.nfiK;
   const campo = a?.dataset?.nfiCampo;
   const ehInfo = a?.hasAttribute?.("data-nfn-info");
+  const ehEmails = a?.hasAttribute?.("data-nfp-emails");
   const ini = a?.selectionStart, fim = a?.selectionEnd;
   _nfnRender();
   let alvo = null;
   if (k && campo) alvo = document.querySelector(`[data-nfi-k="${k}"] [data-nfi-campo="${campo}"]`);
   else if (ehInfo) alvo = document.querySelector("[data-nfn-info]");
+  else if (ehEmails) alvo = document.querySelector("#nfPagina [data-nfp-emails]");
   if (alvo) { alvo.focus({ preventScroll: true }); try { if (ini != null) alvo.setSelectionRange(ini, fim); } catch (_) { /* number */ } }
   GBNotaItens.reancorar();
 }
 
+// "Salvar rascunho" grava e abre a nota salva, que é a mesma página (agora
+// com endereço próprio). "Emitir" grava, emite e abre a nota salva com o
+// resultado: a nota existe mesmo se o Omie recusar, e a página dela mostra o
+// erro e o Tentar de novo.
 async function _nfnSalvar(modo) {
   const n = _nfn;
   if (!n || n.salvando || _nfnFaltas().length) return;
-  n.salvando = modo; n.aviso = null; _nfnRender();
+  clearTimeout(_nfnPreviaTimer);
+  const nfe = n.previa ? n.previa.tipo === "nfe" : n.linhas.some(l => l.natureza === "peca");
+  const pagamento = _nfnPagAtual();
+  const emails = _nfnEmails();
+  n.salvando = modo; n.aviso = modo === "emitir" ? { txt: "Emitindo no Omie… pode levar alguns segundos." } : null; _nfnRender();
+  let j;
   try {
-    const corpo = {
-      condominio_id: n.condo.id,
-      linhas: n.linhas.map(l => ({
-        natureza: l.natureza, descricao: String(l.descricao).trim(),
-        quantidade: GBNotaItens.qtdNum(l.quantidade), valor_unitario: GBNotaItens.valNum(l.valor_unitario),
-        omie_produto_codigo: l.natureza === "peca" && l.produto ? l.produto.codigo_produto : null,
-      })),
-    };
     const r = await fetch("/admin/notas", {
-      method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+      method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(_nfnCorpo()),
     });
-    const j = await lerRespostaJson(r, "Salvar nota");
+    j = await lerRespostaJson(r, "Salvar nota");
     if (!r.ok) throw new Error(j.error || "Não consegui salvar a nota.");
-    const nome = _nfnNome(n.condo);
-    if (typeof _nfData !== "undefined" && Array.isArray(_nfData)) {
-      _nfData.unshift({ id: j.id, numero: j.numero, orcamento_id: null, orcamento_numero: null, condominio_id: n.condo.id,
-        condominio_nome: nome, cliente_nome: null, nota_status: null, criado_em: new Date().toISOString(), valor_total: j.valor_total });
-    }
-    // As informações adicionais moram no rascunho da nota.
-    if (n.info.trim()) {
-      await fetch(`/admin/notas/${j.id}/rascunho`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ info_adicional: n.info }),
-      }).catch(() => {});
-    }
-    _nfn = null;
-    window.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
-    if (modo === "salvar" && window.GBFinanceiro) {
-      history.replaceState(null, "", "#/financeiro/notas");
-      window.GBFinanceiro.ir("notas", { visao: "rascunhos" });
-    } else if (typeof _nfAbrirNota === "function") {
-      history.replaceState(null, "", `#/financeiro/notas/${j.id}`);
-      await _nfAbrirNota(j.id, { daRota: true, orcId: null });
-    }
   } catch (e) {
-    if (_nfn) { _nfn.salvando = false; _nfn.aviso = { txt: e.message, erro: true }; _nfnRender(); }
+    if (_nfn === n) { n.salvando = false; n.aviso = { txt: e.message, erro: true }; _nfnRender(); }
+    return;
   }
+  const nome = _nfnNome(n.condo);
+  if (typeof _nfData !== "undefined" && Array.isArray(_nfData)) {
+    _nfData.unshift({ id: j.id, numero: j.numero, orcamento_id: null, orcamento_numero: null, condominio_id: n.condo.id,
+      condominio_nome: nome, cliente_nome: null, nota_status: null, criado_em: new Date().toISOString(), valor_total: j.valor_total });
+  }
+  let aviso = { txt: `Rascunho ${j.numero} salvo. Fica em Financeiro → Notas → Rascunhos até alguém emitir ou descartar.` };
+  if (modo === "emitir") {
+    try {
+      const r = await fetch(`/admin/notas/${j.id}/emitir`, {
+        method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ pagamento, emails, info_adicional: n.info }),
+      });
+      const e = await lerRespostaJson(r, "Emitir nota");
+      if (!r.ok) {
+        console.error(`[nota] FALHA nota=${j.id} call=${e.call || "-"}\n${e.error || "sem detalhe"}`);
+        aviso = { txt: e.error || "Erro ao emitir", erro: true };
+      } else {
+        aviso = { txt: e.nota_status === "emitida" ? `${nfe ? "DANFE" : "NFS-e"} nº ${e.nota_numero} autorizada.` : `Enviada ao Omie. ${nfe ? "A SEFAZ" : "A prefeitura"} está processando: use Atualizar em instantes.` };
+      }
+    } catch (e) { aviso = { txt: "Erro: " + e.message, erro: true }; }
+  }
+  _nfn = null;
+  window.dispatchEvent(new CustomEvent("gb:orcamentos-mudou"));
+  history.replaceState(history.state, "", `#/financeiro/notas/${j.id}`);
+  if (typeof _nfAbrirNota === "function") {
+    await _nfAbrirNota(j.id, { daRota: true, orcId: null });
+    if (_nfpId === j.id) { _nfpAviso = aviso; _nfpRender(); }
+  }
+}
+
+async function _nfnEmitir() {
+  const n = _nfn;
+  const p = n?.previa;
+  if (!n || !p || n.salvando) return;
+  const nfe = p.tipo === "nfe";
+  const emails = _nfnEmails();
+  let msg = `Emitir ${nfe ? "a DANFE" : "a NFS-e"} de ${_orcFmtValor(p.total)} para ${p.cliente?.nome || "o cliente"}?\n\nGera uma nota real ${nfe ? "na SEFAZ" : "na prefeitura"}. Depois de emitida, cancelar é no Omie.`;
+  if (!String(emails).trim()) msg += "\n\nSem e-mail: o Omie não vai mandar a nota ao cliente.";
+  if (!confirm(msg)) return;
+  await _nfnSalvar("emitir");
 }
 
 function _nfnSair() {
   const n = _nfn;
   const mexeu = n && (n.condo || n.info.trim() || n.linhas.some(l => String(l.descricao).trim() || GBNotaItens.valNum(l.valor_unitario) > 0));
   if (mexeu && !confirm("Descartar esta nota? Nada foi salvo.")) return;
+  clearTimeout(_nfnPreviaTimer);
   _nfn = null;
   GBNotaItens.fechar();
   if (typeof _pgVoltarOuIr === "function") _pgVoltarOuIr(() => { location.hash = "#/financeiro/notas"; });
   else location.hash = "#/financeiro/notas";
+}
+
+function _nfnEscolherCondo(c) {
+  _nfn.condo = c; _nfn.busca = "";
+  // Outro prédio: outros e-mails e outra sugestão.
+  _nfn.rasc.emails = undefined;
+  _nfnRender();
+  document.querySelector('[data-nfi-campo="descricao"]')?.focus();
+  _nfnPedirPrevia(true);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -571,8 +799,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const a = el.dataset.nfn;
       if (a === "descartar") _nfnSair();
       else if (a === "salvar") _nfnSalvar("salvar");
-      else if (a === "seguir") _nfnSalvar("seguir");
-      else if (a === "trocar") { _nfn.condo = null; _nfn.busca = ""; _nfnRender(); document.querySelector("[data-nfn-busca]")?.focus(); }
+      else if (a === "emitir") _nfnEmitir();
+      else if (a === "trocar") {
+        _nfn.condo = null; _nfn.busca = ""; _nfn.previa = null; _nfn.previaChave = null; _nfn.rasc.emails = undefined;
+        _nfnRender(); document.querySelector("[data-nfn-busca]")?.focus();
+      }
       else if (a === "ir-falta") {
         const alvo = document.getElementById("nfnParaEmitir");
         alvo?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -580,13 +811,43 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       return;
     }
+    // Os botões dos cartões da página da nota (admin-nota.js), aqui com a
+    // prévia da nota não salva.
+    if ((el = e.target.closest("[data-nfp]"))) {
+      const a = el.dataset.nfp;
+      if (a === "espelho" && _nfn.previa) _nfpEspelho(_nfnPreviaTela(), _nfn.info);
+      else if (a === "impostos") _nfnConferir();
+      return;
+    }
     if ((el = e.target.closest("[data-nfn-condo]"))) {
       const c = (_condominios || []).find(x => Number(x.id) === Number(el.dataset.nfnCondo));
-      if (!c) return;
-      _nfn.condo = c; _nfn.busca = "";
-      _nfnRender();
-      document.querySelector('[data-nfi-campo="descricao"]')?.focus();
+      if (c) _nfnEscolherCondo(c);
     }
+  });
+
+  // Serviço, ISS retido e cobrança: ficam na tela (_nfn.rasc) e a prévia é
+  // refeita. Vão para o rascunho no Salvar.
+  raiz.addEventListener("change", e => {
+    if (!_nfnAtiva() || !_nfn.previa) return;
+    const r = _nfn.rasc;
+    let el;
+    // E-mails: só a linha do Para emitir muda (para quantos vai).
+    if (e.target.closest("[data-nfp-emails]")) { _nfnRenderMantendoFoco(); return; }
+    if ((el = e.target.closest("[data-nfp-servico]"))) r.servico = el.value;
+    else if ((el = e.target.closest("[data-nfp-iss]"))) r.iss_retido = el.checked;
+    else {
+      const base = r.pagamento || _nfnPagAtual();
+      if (!base) return;
+      if ((el = e.target.closest("[data-nfp-qtd]"))) r.pagamento = { ...base, parcelas: Number(el.value), vencimentos: null };
+      else if ((el = e.target.closest("[data-nfp-banco]"))) r.pagamento = { ...base, banco: el.value };
+      else if ((el = e.target.closest("[data-nfp-boleto-chk]"))) r.pagamento = { ...base, boleto: el.checked };
+      else if ((el = e.target.closest("[data-nfp-venc]"))) {
+        const v = [...(base.vencimentos || _nfnPagAtual()?.vencimentos || [])];
+        v[Number(el.dataset.nfpVenc)] = el.value;
+        r.pagamento = { ...base, vencimentos: v };
+      } else return;
+    }
+    _nfnPedirPrevia(true);
   });
 
   raiz.addEventListener("input", e => {
@@ -601,6 +862,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if (nv) { nv.focus(); try { nv.setSelectionRange(pos, pos); } catch (_) { /* */ } }
     } else if ((el = e.target.closest("[data-nfn-info]"))) {
       _nfn.info = el.value;
+    } else if ((el = e.target.closest("[data-nfp-emails]"))) {
+      _nfn.rasc.emails = el.value;
+      const av = raiz.querySelector("[data-nfp-sem-email]");
+      if (av) av.hidden = Boolean(el.value.trim());
     }
   });
 
@@ -617,9 +882,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (nv) { nv.focus(); try { nv.setSelectionRange(pos, pos); } catch (_) { /* */ } }
     } else if (e.key === "Enter") {
       e.preventDefault();
-      _nfn.condo = achados[Math.min(_nfn.sel, achados.length - 1)]; _nfn.busca = "";
-      _nfnRender();
-      document.querySelector('[data-nfi-campo="descricao"]')?.focus();
+      _nfnEscolherCondo(achados[Math.min(_nfn.sel, achados.length - 1)]);
     }
   });
 

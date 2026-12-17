@@ -452,16 +452,24 @@ async function notaDoOrcamento(orcId, usuarioId = null) {
 // nasce no "Salvar", inteira, numa transação — prédio + itens. Numerada NT-…
 // pela mesma sequência do OR- (nunca repete número). `linhas` já validadas
 // pela rota: { descricao, qtd, vu, natureza, produto }.
-async function criarSemOrcamento({ condominioId, linhas, usuarioId }) {
+// `rascunho` (17/12/2026, página única): o que a página em branco já decidiu —
+// serviço da NFS-e, ISS retido, cobrança, e-mails, informações adicionais —
+// grava junto, na mesma transação; vazio = sem rascunho, como antes.
+async function criarSemOrcamento({ condominioId, linhas, usuarioId, rascunho = null }) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const c = await client.query("SELECT 1 FROM condominios WHERE id = $1", [condominioId]);
     if (!c.rowCount) throw new NotaErro(400, "Prédio não encontrado.");
     const num = (await client.query(`SELECT 'NT-' || LPAD(nextval('orcamento_numero_seq')::text, 6, '0') AS n`)).rows[0].n;
+    let rasc = null;
+    if (rascunho && Object.keys(rascunho).length) {
+      const nome = usuarioId ? (await client.query("SELECT nome FROM usuarios WHERE id = $1", [usuarioId])).rows[0]?.nome || null : null;
+      rasc = { ...rascunho, salvo_em: new Date().toISOString(), salvo_por: usuarioId || null, salvo_por_nome: nome };
+    }
     const n = await client.query(
-      `INSERT INTO notas (numero, condominio_id, omie_integracao, criado_por) VALUES ($1, $2, $1, $3) RETURNING id`,
-      [num, condominioId, usuarioId]);
+      `INSERT INTO notas (numero, condominio_id, omie_integracao, criado_por, rascunho) VALUES ($1, $2, $1, $3, $4::jsonb) RETURNING id`,
+      [num, condominioId, usuarioId, rasc ? JSON.stringify(rasc) : null]);
     for (const l of linhas) {
       await client.query(
         `INSERT INTO nota_linhas (nota_id, descricao, quantidade, valor_unitario, natureza, omie_produto_codigo)
@@ -647,6 +655,12 @@ function _conferir(orc, linhas, naturezas, escolhas, prodInfo = new Map(), pagam
 // catálogo é a cópia local; se passou de 24 h, ela se atualiza por trás.
 async function preparar(notaId, naturezas, escolhas, pagamento) {
   const { orc, linhas } = await _carregar(notaId);
+  return _prepararDe(orc, linhas, naturezas, escolhas, pagamento);
+}
+
+// O corpo da prévia, para a nota gravada (preparar) e para a que ainda está
+// só na tela (prepararNova).
+async function _prepararDe(orc, linhas, naturezas, escolhas, pagamento) {
   // Sem cobrança na chamada, vale a do rascunho salvo (migration 104).
   const rasc = orc.nota_rascunho || null;
   if (!pagamento && rasc && rasc.pagamento) pagamento = rasc.pagamento;
@@ -793,7 +807,19 @@ async function conferirImpostos(notaId) {
   const assinatura = _assinaturaImpostos(orc, conf);
   const antes = orc.nota_rascunho && orc.nota_rascunho.impostos;
   if (antes && antes.assinatura === assinatura) return antes;
+  if (conf.tipo === "nfe" && antes && antes.em && Date.now() - new Date(antes.em).getTime() < 65e3) {
+    throw new NotaErro(429, "O Omie recusa a mesma consulta em menos de um minuto. Tente de novo em instantes.");
+  }
+  const imp = await _impostosDe(orc, conf, assinatura);
+  await pool.query(
+    `UPDATE notas SET rascunho = COALESCE(rascunho, '{}'::jsonb) || jsonb_build_object('impostos', $2::jsonb) WHERE id = $1`,
+    [notaId, JSON.stringify(imp)]
+  );
+  return imp;
+}
 
+// A simulação (DANFE) ou o que se sabe (NFS-e), sem gravar nada.
+async function _impostosDe(orc, conf, assinatura) {
   let imp;
   if (conf.tipo === "nfse") {
     imp = {
@@ -804,9 +830,6 @@ async function conferirImpostos(notaId) {
   } else {
     if (conf.itens.some(i => !i.codigo_produto)) throw new NotaErro(409, "Escolha o produto do Omie de cada peça antes de conferir os impostos.");
     if (!conf.itens.length) throw new NotaErro(409, "Nenhum item para conferir.");
-    if (antes && antes.em && Date.now() - new Date(antes.em).getTime() < 65e3) {
-      throw new NotaErro(429, "O Omie recusa a mesma consulta em menos de um minuto. Tente de novo em instantes.");
-    }
     const param = {
       consumidor_final: "S",
       frete_simul: { valor_frete: 0, valor_seguro: 0, outras_despesas: 0 },
@@ -828,11 +851,97 @@ async function conferirImpostos(notaId) {
     const r = await omie.chamar("produtos/pedido/", "SimularImpostos", param);
     imp = { tipo: "nfe", assinatura, em: new Date().toISOString(), ..._lerSimulacao(r) };
   }
+  return imp;
+}
+
+// ── A nota ainda não salva (17/12/2026, maquete /dev/_nota-unica-preview.html)
+// A página em branco mostra, ANTES de salvar, o mesmo que a nota salva: o
+// serviço (código) da NFS-e, os impostos, a cobrança, os e-mails e o
+// espelho. A prévia é montada do prédio e dos itens que vieram da tela, com
+// o mesmo _conferir da nota gravada; nada é gravado (só o código do cliente
+// achado no Omie pelo CNPJ, como a página da nota salva já fazia).
+//
+// A simulação da DANFE (só leitura no Omie) fica guardada aqui pela
+// assinatura: o "Salvar" leva para o rascunho a que bater com a nota gravada,
+// e a mesma consulta não vai duas vezes ao Omie (ele recusa em < 60 s).
+const _impostosNova = new Map();   // assinatura → { imp, em }
+const _tentouNova = new Map();     // assinatura → hora da última consulta ao Omie
+const _NOVA_VALIDADE = 2 * 3600e3;
+
+function _guardarNova(mapa, chave, valor) {
+  mapa.set(chave, valor);
+  if (mapa.size > 300) mapa.delete(mapa.keys().next().value);
+}
+
+// `linhas` já validadas pela rota: { ref, descricao, qtd, vu, natureza, produto }.
+// `rascunho` = { pagamento?, emails?, info_adicional?, servico?, iss_retido? }.
+async function _carregarNova({ condominioId, linhas, rascunho }) {
+  const r = await pool.query(
+    `SELECT c.id AS condominio_id, c.nome AS condo_nome, c.nome_fantasia AS condo_fantasia, c.cnpj AS condo_cnpj,
+            c.endereco AS condo_endereco, c.bairro AS condo_bairro, c.cidade AS condo_cidade,
+            c.uf AS condo_uf, c.cep AS condo_cep, c.email AS condo_email, c.omie_cliente_codigo
+       FROM condominios c WHERE c.id = $1`,
+    [condominioId]
+  );
+  if (!r.rowCount) throw new NotaErro(400, "Prédio não encontrado.");
+  const orc = {
+    id: null, orcamento_id: null, nota_codigo: null, nota_criada_em: null, omie_integracao: null,
+    nota_tipo: null, nota_status: null, nota_numero: null, nota_url: null, nota_valor: null, nota_erro: null,
+    nota_solicitada_em: null, nota_emitida_em: null, nota_emitida_por: null, nota_emitida_por_nome: null,
+    nota_conta_corrente: null, nota_emails: null, boleto_status: null, boleto_erro: null,
+    omie_os_codigo: null, omie_pedido_codigo: null, omie_nf_codigo: null,
+    numero: null, status: null, valor: null, tipo: null, forma_pagamento: null,
+    cliente_nome: null, cliente_documento: null, cliente_endereco: null, cliente_email: null,
+    ...r.rows[0],
+    nota_rascunho: rascunho && Object.keys(rascunho).length ? rascunho : null,
+    _boletos: [],
+  };
+  return {
+    orc,
+    linhas: linhas.map(l => ({
+      id: l.ref, descricao: l.descricao, ficha_tecnica: null, quantidade: l.qtd, valor_unitario: l.vu,
+      tipo_servico: null, natureza: l.natureza, omie_produto_codigo: l.produto,
+    })),
+  };
+}
+
+async function prepararNova(dados) {
+  const { orc, linhas } = await _carregarNova(dados);
+  const conf = await _prepararDe(orc, linhas);
+  const c = _impostosNova.get(_assinaturaImpostos(orc, conf));
+  conf.impostos = c && Date.now() - c.em < _NOVA_VALIDADE ? c.imp : null;
+  conf.impostos_vencidos = false;
+  return conf;
+}
+
+async function conferirImpostosNova(dados) {
+  const { orc, linhas } = await _carregarNova(dados);
+  const conf = _conferir(orc, linhas, null, null, new Map(), orc.nota_rascunho && orc.nota_rascunho.pagamento);
+  const assinatura = _assinaturaImpostos(orc, conf);
+  const c = _impostosNova.get(assinatura);
+  if (c && Date.now() - c.em < _NOVA_VALIDADE) return c.imp;
+  if (conf.tipo === "nfe") {
+    const t = _tentouNova.get(assinatura);
+    if (t && Date.now() - t < 65e3) throw new NotaErro(429, "O Omie recusa a mesma consulta em menos de um minuto. Tente de novo em instantes.");
+    _guardarNova(_tentouNova, assinatura, Date.now());
+  }
+  const imp = await _impostosDe(orc, conf, assinatura);
+  _guardarNova(_impostosNova, assinatura, { imp, em: Date.now() });
+  return imp;
+}
+
+// Depois do "Salvar": a simulação feita na página em branco vira a do
+// rascunho, se a nota gravada tiver a mesma assinatura.
+async function herdarImpostosDaNova(notaId) {
+  const { orc, linhas } = await _carregar(notaId);
+  const conf = _conferir(orc, linhas, null, null, new Map(), orc.nota_rascunho && orc.nota_rascunho.pagamento);
+  const c = _impostosNova.get(_assinaturaImpostos(orc, conf));
+  if (!c || Date.now() - c.em >= _NOVA_VALIDADE) return false;
   await pool.query(
     `UPDATE notas SET rascunho = COALESCE(rascunho, '{}'::jsonb) || jsonb_build_object('impostos', $2::jsonb) WHERE id = $1`,
-    [notaId, JSON.stringify(imp)]
+    [notaId, JSON.stringify(c.imp)]
   );
-  return imp;
+  return true;
 }
 
 // O que interessa da resposta do SimularImpostos, por item e somado.
@@ -1452,6 +1561,9 @@ module.exports = {
   salvarRascunho,
   descartarRascunho,
   conferirImpostos,
+  prepararNova,
+  conferirImpostosNova,
+  herdarImpostosDaNova,
   NotaErro,
   MOLDE_NFSE,
   SERVICOS_NFSE,

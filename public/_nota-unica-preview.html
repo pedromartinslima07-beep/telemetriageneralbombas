@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="pt-br" data-painel="novo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GENERAL • Nota em uma página (maquete)</title>
+<link rel="icon" type="image/png" href="/static/favicon.png?v=3">
+<link rel="preload" href="/static/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/martianmono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/admin.css?v=468">
+<script src="/static/lucide.min.js"></script>
+<script src="/static/_nota-unica-preview.js" defer></script>
+<!-- MAQUETE ESTATICA (17/12/2026), sem sessao e sem API: dados de exemplo.
+     Proposta: a nota sem orcamento em UMA pagina. Hoje sao duas (a nova, em
+     admin-nota-nova.js, e a salva, em admin-nota.js); aqui o codigo do
+     servico, os impostos, a cobranca, o envio e o espelho ficam na mesma
+     tela desde o comeco, e nada grava ate Salvar rascunho ou Emitir.
+     Usa as classes reais (nfp-, pp-, df-) do admin.css; o novo leva mq-.
+     Aberta em /dev/_nota-unica-preview.html. -->
+<style>
+  /* a barra da maquete (nao faz parte da proposta) */
+  .mq-barra { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 12px; background: #030a26; box-shadow: 0 10px 30px rgba(3,10,38,.35); font-family: var(--fonte, system-ui); }
+  .mq-barra span { color: #8ea0d4; font-size: 12px; padding: 0 8px 0 6px; }
+  .mq-barra button { white-space: nowrap; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #dfe6fb; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .mq-barra button:hover { background: rgba(255,255,255,.08); }
+  .mq-barra button.is-on { background: var(--amarelo, #fbb329); color: #030a26; }
+  .mq-tela[hidden] { display: none !important; }
+
+  /* PARA QUEM: o prédio escolhido na própria nota */
+  .mq-para { position: relative; margin: 4px 0 2px; }
+  .mq-para-campo { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border: 1.5px solid var(--mar-600, #1a3a9e); border-radius: 10px; background: #fff; box-shadow: 0 0 0 4px rgba(26,58,158,.08); }
+  .mq-para-campo svg { width: 18px; height: 18px; color: var(--mar-600, #1a3a9e); flex: none; }
+  .mq-para-campo input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 15px; color: var(--tinta); background: none; }
+  .mq-para-lista { list-style: none; margin: 6px 0 0; padding: 6px; border: 1px solid rgba(6,16,51,.12); border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(6,16,51,.12); }
+  .mq-para-lista li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+  .mq-para-lista li:hover, .mq-para-lista li.is-sel { background: #eef2fa; }
+  .mq-para-lista b { font-size: 14px; }
+  .mq-para-lista small { grid-column: 1; color: var(--muted); font-size: 12.5px; }
+  .mq-para-lista em { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-style: normal; font-size: 12px; color: var(--muted); }
+  .mq-para-lista em.is-falta { color: var(--risco-t, #8a1010); }
+  .mq-trocar { margin-left: auto; }
+
+  /* ITENS: a tabela da nota, sempre editável enquanto é rascunho */
+  .mq-tipo { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .02em; }
+  .mq-tipo.is-peca { background: #e8eefc; color: #1a3a9e; }
+  .mq-tipo.is-serv { background: #f1ecdf; color: #6b4e08; }
+  .mq-tab input.input { height: 32px; font-size: 13px; }
+  .mq-tab td.n input.input { width: 92px; text-align: right; }
+  .mq-tab .mq-x { width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+  .mq-tab .mq-x:hover { background: #f8e1e1; color: var(--risco-t, #8a1010); }
+  .mq-tab .mq-x svg { width: 15px; height: 15px; }
+  .mq-novo td { background: #fafbfd; }
+  .mq-seg { display: inline-flex; border: 1px solid rgba(6,16,51,.16); border-radius: 8px; overflow: hidden; }
+  .mq-seg button { height: 30px; padding: 0 10px; border: 0; background: #fff; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--tinta-2); cursor: pointer; }
+  .mq-seg button + button { border-left: 1px solid rgba(6,16,51,.12); }
+  .mq-seg button.is-on { background: var(--mar-700, #10257a); color: #fff; }
+  .mq-busca-item { display: flex; align-items: center; gap: 8px; }
+  .mq-busca-item svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+  .mq-vazio-itens { padding: 22px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
+
+  /* COMO SAI: a regra NFS-e x DANFE dita na hora, não escondida */
+  .mq-como { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: #f4f7fd; font-size: 13px; color: var(--tinta-2); line-height: 1.45; }
+  .mq-como svg { width: 17px; height: 17px; flex: none; margin-top: 1px; color: var(--mar-600, #1a3a9e); }
+  .mq-como b { color: var(--tinta); }
+
+  .mq-salvo { font-size: 12.5px; color: var(--muted); margin-right: 4px; }
+  .mq-acoes-sec { display: inline-flex; gap: 8px; }
+
+  /* NOTAS: o rascunho na lista */
+  .mq-rasc-lado .ls-sec + .ls-sec { margin-top: 14px; }
+
+  /* ── 17/12/2026: o que esta maquete acrescenta ───────────────────────── */
+  /* SERVIÇO (o código) no próprio papel, logo abaixo do emitente */
+  .mq-serv select.select { height: 34px; font-size: 13.5px; font-weight: 600; max-width: 100%; }
+  .mq-serv small, .mq-cod small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .mq-cod b { font-variant-numeric: tabular-nums; }
+  .mq-sug { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; margin-left: 6px; border-radius: 6px; background: #eef2fa; color: var(--mar-600, #1a3a9e); font-size: 11px; font-weight: 700; vertical-align: 1px; }
+  .mq-cod-l { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+  .mq-cod-l b { font-family: var(--mono, ui-monospace, monospace); font-weight: 600; color: var(--tinta-2); }
+  .mq-cod-l .nfp-lk { font-size: 11.5px; margin-left: 4px; }
+  .mq-tab td.mq-c { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--tinta-2); white-space: nowrap; }
+  .mq-tab td.mq-c small { display: block; font-family: var(--fonte, system-ui); color: var(--muted); font-size: 11px; }
+  .mq-novo-item { display: inline-block; margin: 8px 0 2px; }
+  .mq-tab td:not(.n) > input.input { width: 100%; min-width: 220px; }
+  .nfp-acoes .btn i, .nfp-acoes .btn svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+  .mq-salvo-ok { color: var(--ok-t, #146c3a); }
+  .mq-card-off { opacity: .62; }
+  .mq-card-off .nfp-nota { opacity: 1; }
+  .nfp-esp-veu[hidden] { display: none !important; }
+  /* nota da maquete: o que muda em relação a hoje */
+  .mq-muda { margin: 0 0 14px; padding: 10px 14px; border-left: 3px solid var(--amarelo, #fbb329); background: #fffaf0; border-radius: 0 10px 10px 0; font-size: 13px; color: var(--tinta-2); line-height: 1.5; }
+  .mq-muda b { color: var(--tinta); }
+</style>
+</head>
+<body class="role-admin">
+<div class="layout">
+  <aside class="gb-sb" id="gbSb" aria-label="Menu principal">
+    <div class="gb-sb-topo">
+      <a class="gb-sb-marca" href="#" aria-label="General · Hoje">
+        <img class="gb-sb-logo-full" src="/static/logo-topo.png" alt="GENERAL">
+        <img class="gb-sb-logo-mini" src="/static/logo-menu.png" alt="">
+      </a>
+    </div>
+    <nav class="gb-sb-nav" aria-label="Telas">
+      <button class="gb-sb-item" type="button"><i data-lucide="sun"></i><span class="gb-sb-txt">Hoje</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="activity"></i><span class="gb-sb-txt">Monitoramento</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="inbox"></i><span class="gb-sb-txt">Atendimento</span><b class="gb-sb-n is-alarme">8</b></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="calendar-days"></i><span class="gb-sb-txt">Agenda</span></button>
+      <div class="gb-sb-grupo"><span class="gb-sb-txt">Documentos</span></div>
+      <button class="gb-sb-item" type="button"><i data-lucide="clipboard-check"></i><span class="gb-sb-txt">Ordens de serviço</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="file-text"></i><span class="gb-sb-txt">Orçamentos</span></button>
+      <button class="gb-sb-item is-on" type="button" aria-current="page"><i data-lucide="landmark"></i><span class="gb-sb-txt">Financeiro</span></button>
+      <div class="gb-sb-grupo"><span class="gb-sb-txt">Carteira</span></div>
+      <button class="gb-sb-item" type="button"><i data-lucide="building-2"></i><span class="gb-sb-txt">Condomínios</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="file-signature"></i><span class="gb-sb-txt">Contratos</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="repeat"></i><span class="gb-sb-txt">Preventivas</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="package"></i><span class="gb-sb-txt">Equipamentos</span></button>
+      <button class="gb-sb-item" type="button"><i data-lucide="chart-column"></i><span class="gb-sb-txt">Relatórios</span></button>
+    </nav>
+    <div class="gb-sb-pe">
+      <button class="gb-sb-user" type="button"><span class="gb-sb-av">PE</span><span class="gb-sb-user-txt gb-sb-txt"><b>Pedro</b><small>Admin</small></span><i data-lucide="chevrons-up-down"></i></button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="content-header">
+      <button class="topbar-toggle" aria-label="Recolher menu"><i data-lucide="panel-left-close"></i></button>
+      <h1 class="topbar-title" id="mqTitulo">Nova nota</h1>
+      <button type="button" class="gb-topo-busca"><i data-lucide="search"></i><span>Buscar condomínio, chamado, O.S…</span><kbd>Ctrl K</kbd></button>
+      <div class="topbar-actions"><span class="statusMsg">Maquete · 17/12/2026</span></div>
+    </div>
+
+    <div class="content">
+
+<!-- ═════════════ 1. NOVA NOTA, EM BRANCO ═════════════ -->
+<div class="section is-active mq-tela" data-tela="branco">
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <p class="mq-muda"><b>Uma página só.</b> Prédio, itens, serviço (código), impostos, cobrança, e-mails e o espelho, tudo aqui desde o começo. Nada é gravado até <b>Salvar rascunho</b> ou <b>Emitir</b>; sair sem clicar não deixa nada para trás.</p>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">Nova nota <span class="nfp-selo is-rasc">Não salva</span></h1>
+          <p class="nfp-sub">Sem orçamento · nada fica gravado até você salvar ou emitir.</p>
+        </div>
+        <div class="nfp-acoes">
+          <button class="btn" type="button">Descartar</button>
+          <button class="btn" type="button" disabled>Salvar rascunho</button>
+          <button class="btn" type="button" disabled><i data-lucide="eye"></i>Espelho</button>
+          <button type="button" class="nfp-falta">Faltam 2 coisas</button>
+          <button class="btn btnAccent" type="button" disabled>Emitir nota</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4" aria-label="Situação da nota">
+        <li class="is-atual"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">em preenchimento</span></li>
+        <li><span class="os-tempo-rot">Pronta para emitir</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Autorizada</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>NFS-e ou DANFE</b><small>decide sozinho pelos itens</small><small>Número na emissão</small></div>
+          </div>
+
+          <h4 class="pp-h">Para quem</h4>
+          <div class="mq-para">
+            <label class="mq-para-campo"><i data-lucide="building-2"></i><input type="text" value="piazza" aria-label="Prédio da nota"></label>
+            <ul class="mq-para-lista" role="listbox">
+              <li class="is-sel"><b>CONDOMINIO PIAZZA DELLO SPORT</b><small>PDE. Mario Fontana, 94 · Vila Prudente · CNPJ 04.983.913/0001-26</small><em>cliente no Omie</em></li>
+            </ul>
+          </div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:150px">Tipo</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr class="mq-novo">
+                  <td><span class="mq-seg"><button type="button" class="is-on">Serviço</button><button type="button">Peça</button></span></td>
+                  <td><input class="input" type="text" placeholder="Descreva o serviço (vai na nota como está escrito)"></td>
+                  <td class="n"><input class="input" type="text" value="1"></td>
+                  <td class="n"><input class="input" type="text" placeholder="0,00"></td>
+                  <td class="n"><b>—</b></td>
+                  <td></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Serviços</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c"><span>Peças</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 0,00</b></div>
+          </div>
+
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="3" placeholder="Opcional. Ex.: referente à troca do selo mecânico da bomba 2."></textarea>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-falta"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Escolher o prédio</span></li>
+            <li class="is-falta"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg><span>Lançar ao menos um item</span></li>
+          </ul>
+          <p class="nfp-nota">Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência.</p>
+        </section>
+        <section class="card nfp-card mq-card-off">
+          <h3 class="nfp-h">Impostos</h3>
+          <p class="nfp-nota">Aparecem com o primeiro item: o serviço da nota (código) na NFS-e, a simulação do Omie na DANFE.</p>
+        </section>
+        <section class="card nfp-card mq-card-off">
+          <h3 class="nfp-h">Cobrança</h3>
+          <p class="nfp-nota">Condição, banco e vencimentos, calculados na tela com o total.</p>
+        </section>
+        <section class="card nfp-card mq-card-off">
+          <h3 class="nfp-h">Envio</h3>
+          <p class="nfp-nota">Os e-mails vêm do Omie (última O.S. do cliente) quando o prédio for escolhido.</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 2. SÓ SERVIÇO → NFS-e ═════════════ -->
+<div class="section is-active mq-tela" data-tela="servico" hidden>
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <p class="mq-muda" data-mq-muda-servico><b>Código, imposto e prévia na mesma página.</b> O serviço da NFS-e (14.01 / 7.10 / 7.13) fica no papel, logo abaixo do emitente, já sugerido pela descrição. O ISS e a cobrança ficam no trilho. <b>Espelho</b> abre a prévia com o que está na tela, mesmo antes de salvar.</p>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">Nova nota <span class="nfp-selo is-rasc" data-mq-selo>Não salva</span></h1>
+          <p class="nfp-sub" data-mq-sub>Sem orçamento · nada fica gravado até você salvar ou emitir.</p>
+        </div>
+        <div class="nfp-acoes">
+          <button class="btn" type="button" data-mq-descartar>Descartar</button>
+          <button class="btn" type="button" data-mq-salvar>Salvar rascunho</button>
+          <button class="btn" type="button" data-esp="espServico"><i data-lucide="eye"></i>Espelho</button>
+          <button class="btn btnAccent" type="button">Emitir NFS-e</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4" aria-label="Situação da nota">
+        <li class="is-feito"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">preenchido</span></li>
+        <li class="is-atual"><span class="os-tempo-rot">Pronta para emitir</span><span class="os-tempo-em">agora</span></li>
+        <li><span class="os-tempo-rot">Autorizada pela prefeitura</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>NFS-e</b><small>Nota de serviço · São Paulo</small><small>Número na emissão</small></div>
+          </div>
+          <div class="pp-l">
+            <div class="pp-c pp-2 mq-serv"><span>Serviço da nota <em class="mq-sug">sugerido</em></span>
+              <select class="select" aria-label="Serviço da nota">
+                <option selected>14.01 · Conserto de bomba e equipamento</option>
+                <option>7.10 · Limpeza de caixa d'água / reservatório</option>
+                <option>7.13 · Dedetização e desinfecção</option>
+              </select>
+              <small>Pela descrição ("conserto"). Lavagem de caixa d'água é 7.10.</small>
+            </div>
+            <div class="pp-c mq-cod"><span>Código municipal</span><b class="nfp-num">140101</b><small>NBS 120029000</small></div>
+            <div class="pp-c"><span>Emissão</span><b class="nfp-num">17/12/2026</b></div>
+          </div>
+
+          <h4 class="pp-h">Tomador<span class="nfp-lks"><a class="nfp-lk" href="#">trocar o prédio</a><a class="nfp-lk" href="#">abrir o cadastro</a></span></h4>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Razão social</span><b>CONDOMINIO PIAZZA DELLO SPORT</b><small>PIAZZA DELLO SPORT</small></div>
+            <div class="pp-c"><span>CPF/CNPJ</span><b class="nfp-num">04983913000126</b></div>
+            <div class="pp-c"><span>No Omie</span><b>já cadastrado</b></div>
+          </div>
+          <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>PDE. MARIO FONTANA, 94 · VILA PRUDENTE · SAO PAULO/SP</b></div></div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:150px">Tipo</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="mq-seg"><button type="button" class="is-on">Serviço</button><button type="button">Peça</button></span></td>
+                  <td><input class="input" type="text" value="CONSERTO E RESTAURAÇÃO COM READEQUAÇÃO DO QUADRO DE COMANDO"></td>
+                  <td class="n"><input class="input" type="text" value="1" style="width:56px"></td>
+                  <td class="n"><input class="input" type="text" value="980,00"></td>
+                  <td class="n"><b>R$ 980,00</b></td>
+                  <td><button type="button" class="mq-x" aria-label="Tirar o item"><i data-lucide="x"></i></button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="nfp-lk mq-novo-item">+ Adicionar item</button>
+          <div class="mq-como"><i data-lucide="info"></i><span><b>Só serviço: sai NFS-e.</b> Lance uma peça e a nota vira DANFE, com o serviço rateado nas peças.</span></div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Valor dos serviços</span><b class="nfp-num">R$ 980,00</b></div>
+            <div class="pp-c"><span>ISS</span><b>Simples · não retido</b></div>
+            <div class="pp-c"><span>Valor líquido</span><b class="nfp-num">R$ 980,00</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 980,00</b></div>
+          </div>
+
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="3" placeholder="Opcional. Ex.: referente à troca do selo mecânico da bomba 2."></textarea>
+          <p class="nfp-nota">Vai no campo de informações complementares da nota.</p>
+          <p class="pp-pe"><button type="button" class="nfp-lk" data-esp="espServico">Ver no formato da NFS-e</button></p>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tomador completo</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>1 item lançado</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Serviço 14.01 · ISS não retido</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>À vista, boleto no Sicredi</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Nota e boleto para 2 e-mails</span></li>
+          </ul>
+          <p class="nfp-nota" data-mq-rodape>Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Impostos</h3>
+          <p class="nfp-regime">Simples Nacional</p>
+          <label class="nfp-chk"><input type="checkbox"> ISS retido pelo tomador</label>
+          <ul class="nfp-kv">
+            <li><span>Serviço</span><b>14.01 · 140101</b></li>
+            <li><span>NBS</span><b>120029000</b></li>
+            <li><span>ISS</span><b>não retido</b></li>
+            <li><span>CBS / IBS</span><b>o Omie calcula</b></li>
+          </ul>
+          <p class="nfp-nota">O Omie não simula a O.S.: o valor do ISS em reais só sai com a nota, pela tributação cadastrada lá. O código e a retenção ficam decididos aqui.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Cobrança</h3>
+          <label class="nfp-campo"><span>Condição</span><select class="select"><option selected>À vista</option><option>2x no boleto</option><option>3x no boleto</option></select><small>Escolha a condição de pagamento.</small></label>
+          <label class="nfp-campo"><span>Banco do boleto</span><select class="select"><option selected>Sicredi</option><option>Bradesco</option></select></label>
+          <label class="nfp-chk"><input type="checkbox" checked> gerar o boleto junto com a nota</label>
+          <ul class="nfp-parc"><li><span>Vencimento</span><input class="input" type="date" value="2026-12-22"><b>R$ 980,00</b></li></ul>
+          <p class="nfp-nota">O Sicredi registra o boleto sozinho.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h"><label>Envio</label></h3>
+          <label class="nfp-campo"><span>O Omie manda a nota e o boleto para</span>
+            <textarea class="input" rows="2">sindico@exemplo.com.br, administradora@exemplo.com.br</textarea>
+            <small>Os mesmos da última O.S. do cliente no Omie.</small>
+          </label>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ 3. COM PEÇA → DANFE ═════════════ -->
+<div class="section is-active mq-tela" data-tela="peca" hidden>
+  <div class="nfp">
+    <button type="button" class="pg-voltar"><i data-lucide="arrow-left"></i><span>Notas</span></button>
+    <p class="mq-muda"><b>Com peça, o código é o do produto.</b> Cada peça mostra, embaixo da descrição, o código do produto do Omie e o NCM. Os impostos são simulados no Omie assim que toda peça tem produto, antes de salvar: é só leitura, não cria nada lá.</p>
+    <section class="nfp-topo">
+      <header class="nfp-cab">
+        <div class="nfp-cab-txt">
+          <h1 class="nfp-t">Nova nota <span class="nfp-selo is-rasc">Não salva</span></h1>
+          <p class="nfp-sub">Sem orçamento · nada fica gravado até você salvar ou emitir.</p>
+        </div>
+        <div class="nfp-acoes">
+          <button class="btn" type="button">Descartar</button>
+          <button class="btn" type="button">Salvar rascunho</button>
+          <button class="btn" type="button" data-esp="espPeca"><i data-lucide="eye"></i>Espelho</button>
+          <button class="btn btnAccent" type="button">Emitir DANFE</button>
+        </div>
+      </header>
+      <ol class="os-tempo av-tempo nfp-tempo" style="--n:4" aria-label="Situação da nota">
+        <li class="is-feito"><span class="os-tempo-rot">Rascunho</span><span class="os-tempo-em">preenchido</span></li>
+        <li class="is-atual"><span class="os-tempo-rot">Impostos conferidos</span><span class="os-tempo-em">agora</span></li>
+        <li><span class="os-tempo-rot">Autorizada pela SEFAZ</span><span class="os-tempo-em"></span></li>
+        <li><span class="os-tempo-rot">Boletos gerados</span><span class="os-tempo-em"></span></li>
+      </ol>
+    </section>
+
+    <div class="nfp-grade">
+      <div class="nfp-col">
+        <article class="nfp-papel" aria-label="A nota">
+          <div class="pp-l pp-topo">
+            <div class="pp-c pp-emit"><span>Emitente</span><b>General Bombas</b></div>
+            <div class="pp-c pp-tit"><b>DANFE</b><small>Documento auxiliar da NF-e · 1 - saída</small><small>Número na emissão</small></div>
+          </div>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Natureza da operação</span><b>Venda de mercadoria</b></div>
+            <div class="pp-c"><span>CFOP</span><b class="nfp-num">5.102</b></div>
+            <div class="pp-c"><span>Emissão</span><b class="nfp-num">17/12/2026</b></div>
+          </div>
+
+          <h4 class="pp-h">Destinatário<span class="nfp-lks"><a class="nfp-lk" href="#">trocar o prédio</a><a class="nfp-lk" href="#">abrir o cadastro</a></span></h4>
+          <div class="pp-l">
+            <div class="pp-c pp-2"><span>Razão social</span><b>CONDOMINIO PIAZZA DELLO SPORT</b><small>PIAZZA DELLO SPORT</small></div>
+            <div class="pp-c"><span>CPF/CNPJ</span><b class="nfp-num">04983913000126</b></div>
+            <div class="pp-c"><span>No Omie</span><b>já cadastrado</b></div>
+          </div>
+          <div class="pp-l"><div class="pp-c"><span>Endereço</span><b>PDE. MARIO FONTANA, 94 · VILA PRUDENTE · SAO PAULO/SP</b></div></div>
+
+          <h4 class="pp-h">Itens</h4>
+          <div class="nfp-tab-wrap">
+            <table class="nfp-tab pp-tab mq-tab is-editando">
+              <thead><tr><th style="width:150px">Tipo</th><th>Descrição</th><th class="n">Qtd</th><th class="n">Unitário</th><th class="n">Total</th><th style="width:36px"></th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><span class="mq-seg"><button type="button">Serviço</button><button type="button" class="is-on">Peça</button></span></td>
+                  <td><input class="input" type="text" value="SELO MECÂNICO 5/8 POL."><span class="mq-cod-l">Código <b>PRD00412</b> · NCM <b>8484.20.00</b> · produto do Omie <button type="button" class="nfp-lk">trocar</button></span></td>
+                  <td class="n"><input class="input" type="text" value="2" style="width:56px"></td>
+                  <td class="n"><input class="input" type="text" value="185,00"></td>
+                  <td class="n"><b>R$ 370,00</b></td>
+                  <td><button type="button" class="mq-x" aria-label="Tirar o item"><i data-lucide="x"></i></button></td>
+                </tr>
+                <tr>
+                  <td><span class="mq-seg"><button type="button" class="is-on">Serviço</button><button type="button">Peça</button></span></td>
+                  <td><input class="input" type="text" value="MÃO DE OBRA DA TROCA DO SELO MECÂNICO DA BOMBA 2"><span class="mq-cod-l">Serviço: entra no preço das peças</span></td>
+                  <td class="n"><input class="input" type="text" value="1" style="width:56px"></td>
+                  <td class="n"><input class="input" type="text" value="600,00"></td>
+                  <td class="n"><b>R$ 600,00</b></td>
+                  <td><button type="button" class="mq-x" aria-label="Tirar o item"><i data-lucide="x"></i></button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <button type="button" class="nfp-lk mq-novo-item">+ Adicionar item</button>
+          <div class="mq-como"><i data-lucide="info"></i><span><b>Com peça: sai DANFE.</b> O serviço (R$ 600,00) não sai como linha: entra no preço das peças, na proporção de cada uma. Na DANFE o selo sai a R$ 485,00 cada.</span></div>
+
+          <div class="pp-l pp-tot">
+            <div class="pp-c"><span>Total dos produtos</span><b class="nfp-num">R$ 970,00</b></div>
+            <div class="pp-c"><span>ICMS</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c"><span>IPI</span><b class="nfp-num">R$ 0,00</b></div>
+            <div class="pp-c pp-total"><span>Total da nota</span><b class="nfp-num">R$ 970,00</b></div>
+          </div>
+
+          <h4 class="pp-h"><label>Informações adicionais</label></h4>
+          <textarea class="input nfp-larga" rows="3">Referente à troca do selo mecânico da bomba 2.</textarea>
+          <p class="nfp-nota">Vai no campo de informações complementares da nota (DANFE).</p>
+          <p class="pp-pe"><button type="button" class="nfp-lk" data-esp="espPeca">Ver no formato da DANFE</button></p>
+        </article>
+      </div>
+
+      <aside class="nfp-trilho">
+        <section class="card nfp-card nfp-emitir">
+          <h3 class="nfp-h">Para emitir</h3>
+          <ul class="nfp-check">
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Destinatário completo</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Produto do Omie em todas as peças</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Impostos conferidos no Omie</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>2x no boleto, Sicredi</span></li>
+            <li class="is-ok"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Nota e boleto para 2 e-mails</span></li>
+          </ul>
+          <p class="nfp-nota">Saiu da página sem salvar? Não fica nada para trás: nem rascunho, nem pendência.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Impostos</h3>
+          <p class="nfp-regime">Simples Nacional · CSOSN 102</p>
+          <ul class="nfp-kv">
+            <li><span>ICMS</span><b>R$ 0,00</b></li>
+            <li><span>IPI</span><b>R$ 0,00</b></li>
+            <li><span>PIS · CST 08</span><b>R$ 0,00</b></li>
+            <li><span>COFINS · CST 08</span><b>R$ 0,00</b></li>
+            <li class="is-sep"><span>Destacado na nota</span><b>R$ 0,00</b></li>
+          </ul>
+          <p class="nfp-nota">Do Simples Nacional: a nota não destaca imposto. Simulado pelo Omie às 14:32, com os itens da tela (ainda não salvos). Mudou um item? Simula de novo sozinho, no máximo uma vez por minuto.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h">Cobrança</h3>
+          <label class="nfp-campo"><span>Condição</span><select class="select"><option>À vista</option><option selected>2x no boleto</option><option>3x no boleto</option></select></label>
+          <label class="nfp-campo"><span>Banco do boleto</span><select class="select"><option selected>Sicredi</option><option>Bradesco</option></select></label>
+          <label class="nfp-chk"><input type="checkbox" checked> gerar o boleto junto com a nota</label>
+          <ul class="nfp-parc">
+            <li><span>1ª</span><input class="input" type="date" value="2026-12-22"><b>R$ 485,00</b></li>
+            <li><span>2ª</span><input class="input" type="date" value="2027-01-17"><b>R$ 485,00</b></li>
+          </ul>
+          <p class="nfp-nota">O Sicredi registra o boleto sozinho.</p>
+        </section>
+        <section class="card nfp-card">
+          <h3 class="nfp-h"><label>Envio</label></h3>
+          <label class="nfp-campo"><span>O Omie manda a nota e o boleto para</span>
+            <textarea class="input" rows="2">sindico@exemplo.com.br, administradora@exemplo.com.br</textarea>
+            <small>Os mesmos da última O.S. do cliente no Omie.</small>
+          </label>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ ESPELHO (PRÉVIA) · NFS-e ═════════════ -->
+<div class="modalOverlay nfp-esp-veu" id="espServico" style="display:flex" hidden>
+  <div class="modalBox nfp-esp-box" role="dialog" aria-modal="true" aria-labelledby="espServicoT">
+    <div class="modalHead">
+      <div><div class="modalTitle" id="espServicoT">Espelho da nota</div><div class="modalSub">Gerado pelo sistema com os dados da tela, mesmo sem salvar · sem valor fiscal</div></div>
+      <button class="btn btn-sm" type="button" data-esp-fechar>Fechar</button>
+    </div>
+    <div class="modalBody">
+      <div class="df">
+        <div class="df-l df-cab">
+          <div class="df-c df-2"><b class="df-emit">GENERAL BOMBAS</b><span>Emitente</span></div>
+          <div class="df-c df-tit"><b>NFS-e</b><span>Nota fiscal de serviço eletrônica</span><span>Número na emissão</span></div>
+          <div class="df-c df-2"><span>SITUAÇÃO</span><b>ESPELHO · SEM VALOR FISCAL</b></div>
+        </div>
+        <div class="df-l"><div class="df-c df-2"><span>SERVIÇO</span><b>14.01 · CONSERTO DE BOMBA E EQUIPAMENTO</b></div><div class="df-c"><span>CÓD. MUNICIPAL</span><b>140101</b></div><div class="df-c"><span>EMISSÃO</span><b>17/12/2026</b></div></div>
+        <div class="df-tt">TOMADOR</div>
+        <div class="df-l"><div class="df-c df-2"><span>NOME / RAZÃO SOCIAL</span><b>CONDOMINIO PIAZZA DELLO SPORT</b></div><div class="df-c"><span>CPF/CNPJ</span><b>04983913000126</b></div></div>
+        <div class="df-l"><div class="df-c df-2"><span>ENDEREÇO</span><b>PDE. MARIO FONTANA, 94 · VILA PRUDENTE</b></div><div class="df-c"><span>MUNICÍPIO / UF</span><b>SAO PAULO / SP</b></div></div>
+        <div class="df-tt">FATURA</div>
+        <div class="df-l"><div class="df-c"><span>001 · 22/12/2026</span><b>R$ 980,00</b></div></div>
+        <div class="df-tt">VALORES</div>
+        <div class="df-l"><div class="df-c"><span>VALOR DOS SERVIÇOS</span><b>R$ 980,00</b></div><div class="df-c"><span>ISS RETIDO</span><b>NÃO</b></div><div class="df-c"><span>VALOR LÍQUIDO</span><b>R$ 980,00</b></div></div>
+        <div class="df-tt">DISCRIMINAÇÃO DOS SERVIÇOS</div>
+        <table class="df-tab"><thead><tr><th>DESCRIÇÃO</th><th>QTD</th><th>V. UNIT</th><th>V. TOTAL</th></tr></thead><tbody><tr><td>CONSERTO E RESTAURAÇÃO COM READEQUAÇÃO DO QUADRO DE COMANDO</td><td>1</td><td>R$ 980,00</td><td>R$ 980,00</td></tr></tbody></table>
+        <div class="df-tt">DADOS ADICIONAIS</div>
+        <div class="df-l"><div class="df-c df-adic"><span>INFORMAÇÕES COMPLEMENTARES</span><b></b></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════════ ESPELHO (PRÉVIA) · DANFE ═════════════ -->
+<div class="modalOverlay nfp-esp-veu" id="espPeca" style="display:flex" hidden>
+  <div class="modalBox nfp-esp-box" role="dialog" aria-modal="true" aria-labelledby="espPecaT">
+    <div class="modalHead">
+      <div><div class="modalTitle" id="espPecaT">Espelho da nota</div><div class="modalSub">Gerado pelo sistema com os dados da tela, mesmo sem salvar · sem valor fiscal</div></div>
+      <button class="btn btn-sm" type="button" data-esp-fechar>Fechar</button>
+    </div>
+    <div class="modalBody">
+      <div class="df">
+        <div class="df-l df-cab">
+          <div class="df-c df-2"><b class="df-emit">GENERAL BOMBAS</b><span>Emitente</span></div>
+          <div class="df-c df-tit"><b>DANFE</b><span>Documento auxiliar da NF-e · 1 - saída</span><span>Número na emissão</span></div>
+          <div class="df-c df-2"><span>SITUAÇÃO</span><b>ESPELHO · SEM VALOR FISCAL</b></div>
+        </div>
+        <div class="df-l"><div class="df-c df-2"><span>NATUREZA DA OPERAÇÃO</span><b>VENDA DE MERCADORIA</b></div><div class="df-c"><span>EMISSÃO</span><b>17/12/2026</b></div></div>
+        <div class="df-tt">DESTINATÁRIO</div>
+        <div class="df-l"><div class="df-c df-2"><span>NOME / RAZÃO SOCIAL</span><b>CONDOMINIO PIAZZA DELLO SPORT</b></div><div class="df-c"><span>CPF/CNPJ</span><b>04983913000126</b></div></div>
+        <div class="df-l"><div class="df-c df-2"><span>ENDEREÇO</span><b>PDE. MARIO FONTANA, 94 · VILA PRUDENTE</b></div><div class="df-c"><span>MUNICÍPIO / UF</span><b>SAO PAULO / SP</b></div></div>
+        <div class="df-tt">FATURA</div>
+        <div class="df-l"><div class="df-c"><span>001 · 22/12/2026</span><b>R$ 485,00</b></div><div class="df-c"><span>002 · 17/01/2027</span><b>R$ 485,00</b></div></div>
+        <div class="df-tt">CÁLCULO DO IMPOSTO</div>
+        <div class="df-l"><div class="df-c"><span>VALOR ICMS</span><b>R$ 0,00</b></div><div class="df-c"><span>VALOR IPI</span><b>R$ 0,00</b></div><div class="df-c"><span>TOTAL PRODUTOS</span><b>R$ 970,00</b></div><div class="df-c"><span>TOTAL DA NOTA</span><b>R$ 970,00</b></div></div>
+        <div class="df-tt">DADOS DOS PRODUTOS</div>
+        <table class="df-tab"><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>NCM</th><th>CFOP</th><th>QTD</th><th>V. UNIT</th><th>V. TOTAL</th></tr></thead><tbody><tr><td>PRD00412</td><td>SELO MECÂNICO 5/8 POL.</td><td>84842000</td><td>5102</td><td>2</td><td>R$ 485,00</td><td>R$ 970,00</td></tr></tbody></table>
+        <div class="df-tt">DADOS ADICIONAIS</div>
+        <div class="df-l"><div class="df-c df-adic"><span>INFORMAÇÕES COMPLEMENTARES</span><b>Referente à troca do selo mecânico da bomba 2.</b></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mq-barra" role="group" aria-label="Telas da maquete">
+  <span>Maquete</span>
+  <button type="button" data-ir="branco" class="is-on">1 · Em branco</button>
+  <button type="button" data-ir="servico">2 · Só serviço (NFS-e)</button>
+  <button type="button" data-ir="peca">3 · Com peça (DANFE)</button>
+  <button type="button" data-ir="espelho">4 · Prévia</button>
+  <button type="button" data-ir="salva">5 · Depois de salvar</button>
+</div>
+
+</body>
+</html>
