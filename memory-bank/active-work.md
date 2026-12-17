@@ -34,7 +34,7 @@ aliases:
 > [nota-fiscal.md](../docs/modulos/nota-fiscal.md#nota-é-nota-tabela-própria-07122026-migrations-120-e-121).
 > (A "nota sem orçamento em uma página" de 02/12 já está no ar: 6e78609.)
 
-> 🟡 **Nota sem orçamento em uma página só (17/12/2026) — local, sem commit.**
+> 🟡 **Nota sem orçamento em uma página só (17/12/2026) — no ar (`b3297d5`).**
 > Sem migration. `nota-fiscal.service/routes.js`, `admin-nota.js?v=17`,
 > `admin-nota-nova.js?v=5`, `admin.css?v=469`. Teste
 > `scripts/testes/nota-pagina-unica.test.js` 22/22. Maquete
