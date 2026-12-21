@@ -1434,5 +1434,5 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] Painel do cliente sem preço por item quando o total é fechado (`d572cf0`, no ar).
 - [x] Migration 124 (`desconto_base`) e desconto em cima do valor digitado: PDF, documento, painel do cliente e editor.
 - [x] Testado no banco de teste: rota de salvar em todos os modos, gatilho, PDF, painel do cliente e editor na tela.
-- [ ] 124 em produção e deploy.
+- [x] 124 em produção (21/12, antes do deploy) e push na main.
 - Ver [Orçamento como documento](../docs/modulos/orcamento-documento.md).
