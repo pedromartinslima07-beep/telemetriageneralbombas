@@ -573,6 +573,11 @@ mesmo timbrado (`papel-timbrado.png`) e mesmo fluxo do admin (avulso).
   vinham do mesmo jeito, cheias de "—" ou com valores parciais que não fechavam
   com o total. `renderMeasureHTML` espelha a mesma condição (thead e linhas de
   amostra) — se divergir, a medição de altura erra a paginação.
+- **E também no painel do cliente** (21/12/2026). `GET /cliente/orcamentos/:id`
+  devolve `total_fechado` e, com ele, as linhas com `valor_unitario: null` —
+  tirado no servidor, não só na tela. No admin, ligar "só o total / definir à
+  mão" já preenche o campo com a soma dos itens. Ver o
+  [changelog](../changelog.md).
 
 ## Rastreamento GPS dos técnicos
 

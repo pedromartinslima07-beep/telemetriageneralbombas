@@ -13816,6 +13816,14 @@ function _avRenderPainel() {
   document.getElementById("avToggleValorManual")?.addEventListener("change", e => {
     const valorInput = document.getElementById("avInputValorManual");
     if (!e.target.checked && valorInput) valorInput.value = "";
+    // Ligar já traz a soma atual (21/12/2026). O caso mais comum é "o cliente
+    // quer só o total": o valor é o mesmo, só some o preço por item. Com o
+    // campo vazio, nada mudava até alguém redigitar o total de cabeça.
+    if (e.target.checked && valorInput && _avParseMoeda(valorInput.value) == null
+        && _avLinhasId === _avSelecionado?.id) {
+      const soma = _avLinhas.reduce((s, l) => s + Number(l.valor_unitario || 0) * Number(l.quantidade), 0);
+      if (soma > 0) valorInput.value = _avFmtMoedaInput(soma);
+    }
     _avAtualizarTotalRail();
     if (e.target.checked) valorInput?.focus();
   });
@@ -14197,12 +14205,12 @@ function _avAtualizarTotalRail() {
   const pct = document.getElementById("avDescTipo")?.value !== "valor"
     ? ` <span class="av-fraco">${_waEscaparHtml(document.getElementById("avDescValor")?.value || "")}%</span>` : "";
   sub.innerHTML = editando
-    ? `soma dos itens: ${_orcFmtValor(soma)} · <button type="button" data-av-total-manual>voltar a somar</button>`
+    ? `soma dos itens: ${_orcFmtValor(soma)} · <button type="button" data-av-total-manual>voltar a somar</button><br><span class="av-fraco">o cliente vê só o total, sem preço por item</span>`
     : comDesc
       ? `<div class="av-tot-l"><span>${itens}</span><b>${_orcFmtValor(soma)}</b></div>
          <div class="av-tot-l is-desc"><span>Desconto${pct}</span><b>− ${_orcFmtValor(desc)}</b></div>
          <span class="av-sub-acao"><button type="button" data-av-desconto>tirar o desconto</button></span>`
-      : `${itens}<span class="av-sub-acao"> · <button type="button" data-av-desconto>dar desconto</button> · <button type="button" data-av-total-manual>definir total à mão</button></span>`;
+      : `${itens}<span class="av-sub-acao"> · <button type="button" data-av-desconto>dar desconto</button> · <button type="button" data-av-total-manual title="O PDF e o painel do cliente saem só com o total, sem o preço de cada item">só o total / definir à mão</button></span>`;
 }
 
 // Total manual de verdade: `valor` preenchido SEM desconto. Com desconto,

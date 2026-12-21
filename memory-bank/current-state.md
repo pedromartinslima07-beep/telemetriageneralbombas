@@ -1816,6 +1816,9 @@ registrava era o escritório.
   sem cláusula o Postgres assume `NO ACTION` e a remoção do usuário quebra com
   `23503`. Regra e tabela de padrões em
   [`../docs/banco-de-dados.md`](../docs/banco-de-dados.md), seção "Remoção de usuário".
+- **"Só o total" no orçamento** (21/12/2026): total manual esconde o preço por
+  item no PDF **e** no painel do cliente (a rota manda `valor_unitario: null`).
+  Ver [`../docs/modulos/ordens-servico.md`](../docs/modulos/ordens-servico.md).
 - Aplicar com `node scripts/migrate.js NNN_nome.sql` (lê `DATABASE_URL`).
   `migrations/migrate.js` em `scripts/`.
 - Scripts utilitários: `limpar-dados-teste.sql`, `restaurar-defaults.sql`.

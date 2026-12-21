@@ -957,6 +957,7 @@ router.get("/orcamentos/:id", authRequired, clienteOnly, async (req, res) => {
               o.criado_em, o.enviado_em, o.respondido_em,
               o.cliente_comentario, o.motivo_rejeicao,
               o.desconto_tipo, o.desconto_valor,
+              (o.valor IS NOT NULL AND o.desconto_tipo IS NULL) AS total_fechado,
               COALESCE(
                 o.valor,
                 (SELECT SUM(l.quantidade * COALESCE(l.valor_unitario, 0))
@@ -993,7 +994,15 @@ router.get("/orcamentos/:id", authRequired, clienteOnly, async (req, res) => {
           WHERE f.orcamento_id = $1 ORDER BY f.ordem, f.id`, [id]
       )).rows.map(x => ({ url: `/admin/orcamentos/fotos/${x.chave}/imagem`, legenda: x.legenda }));
     } catch (_) { /* sem a 105, sem fotos */ }
-    return res.json({ ...orc, linhas: linhas.rows, fotos });
+    // TOTAL FECHADO (valor manual, sem desconto): o preço por item NÃO sai daqui.
+    // O PDF já tirava as colunas, mas o painel recebia o valor_unitario e
+    // mostrava a tabela com os preços — justamente o que o cliente pediu pra
+    // não ver. Tirar no servidor (e não só na tela) é o que garante: o JSON
+    // também chega ao navegador dele. Os preços continuam guardados no banco.
+    const itens = orc.total_fechado
+      ? linhas.rows.map(l => ({ ...l, valor_unitario: null }))
+      : linhas.rows;
+    return res.json({ ...orc, linhas: itens, fotos });
   } catch (e) {
     console.error("[cliente] GET /orcamentos/:id:", e);
     return res.status(500).json({ error: "Erro ao carregar orçamento" });

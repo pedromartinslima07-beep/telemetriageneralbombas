@@ -20453,3 +20453,23 @@ de sempre). `admin.css?v=469`, `admin-nota.js?v=17`, `admin-nota-nova.js?v=5`.
 Teste novo `scripts/testes/nota-pagina-unica.test.js` 22/22; os de nota
 seguem verdes. Ver
 [nota-fiscal.md](modulos/nota-fiscal.md#uma-página-só-com-código-impostos-e-prévia-17122026).
+
+## 2026-12-21 — "Só o total": o painel do cliente deixa de mostrar o preço por item
+
+**Sintoma:** um orçamento saiu com preço por item, o cliente pediu só o total, e
+parecia que o sistema não fazia isso. Fazia pela metade: o total manual tirava as
+colunas de valor do **PDF**, mas o `GET /cliente/orcamentos/:id` seguia mandando
+o `valor_unitario` de cada linha, e o painel do cliente montava a tabela com os
+preços (mais o aviso "o valor fechado é outro"). Em produção havia orçamentos
+enviados nesse estado (ex.: OR-000338, OR-000333, OR-000317).
+
+- **Rota do cliente:** devolve `total_fechado` (`valor` preenchido e sem
+  desconto) e, nesse caso, as linhas com `valor_unitario: null`. O painel já
+  tratava "nenhum item com preço" como valor fechado: some a coluna e aparece
+  "O valor é fechado no total, sem preço por item". Os preços continuam no banco
+  (a nota fiscal rateia por eles).
+- **Editor do orçamento (trilho):** o link virou "só o total / definir à mão" e,
+  ao ligar, o campo já vem com a soma dos itens, em vez de vazio. Passar para
+  "só o total" sem mudar o valor é um clique. A linha de apoio avisa que o
+  cliente vê só o total.
+- `admin.js?v=478`. Sem migration.
