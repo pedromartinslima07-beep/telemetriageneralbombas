@@ -1945,7 +1945,7 @@ router.get("/orcamentos/avulsos", authRequired, gestaoOnly, async (req, res) => 
               -- e o proximo "Salvar" manda valor: null e APAGA o total manual
               -- - o PDF continuava certo ate alguem salvar, e foi assim que
               -- OR-000170, OR-000169 e OR-000105 chegaram a R$ 0,00 em producao.
-              o.valor, o.desconto_tipo, o.desconto_valor, o.metodo_reservatorio,
+              o.valor, o.desconto_tipo, o.desconto_valor, o.desconto_base, o.metodo_reservatorio,
               COALESCE(
                 o.valor,
                 (SELECT SUM(l.quantidade * l.valor_unitario)
@@ -2095,9 +2095,21 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
       if (t === "percentual" && n > 100) return res.status(400).json({ error: "desconto acima de 100%" });
       vals.push(t); sets.push(`desconto_tipo = $${vals.length}::varchar`);
       vals.push(Math.round(n * 100) / 100); sets.push(`desconto_valor = $${vals.length}::numeric`);
+      // Desconto em cima do total digitado (124): `desconto_base` é o valor
+      // fechado ANTES do desconto, e o banco faz base − desconto. null = o
+      // desconto é sobre a soma dos itens (105). Sem a chave, não mexe.
+      if ("desconto_base" in b0) {
+        const bv = b0.desconto_base;
+        if (bv === "" || bv == null) sets.push("desconto_base = NULL");
+        else {
+          const nb = Number(bv);
+          if (!Number.isFinite(nb) || nb < 0) return res.status(400).json({ error: "valor antes do desconto inválido" });
+          vals.push(Math.round(nb * 100) / 100); sets.push(`desconto_base = $${vals.length}::numeric`);
+        }
+      }
       comDesconto = true;
     } else {
-      sets.push("desconto_tipo = NULL", "desconto_valor = NULL");
+      sets.push("desconto_tipo = NULL", "desconto_valor = NULL", "desconto_base = NULL");
     }
   }
 
@@ -2156,7 +2168,7 @@ router.patch("/orcamentos/avulsos/:id", authRequired, gestaoOnly, async (req, re
       `UPDATE orcamentos SET ${sets.join(",")} WHERE id = $1
        RETURNING id, numero, status, condominio_id, os_id, tipo, metodo_reservatorio, constatacao,
                  forma_pagamento, prazo_entrega, garantia, disponibilidade, valido_ate, data_documento, valor,
-                 cliente_nome, cliente_documento, cliente_endereco, cliente_email, desconto_tipo, desconto_valor`,
+                 cliente_nome, cliente_documento, cliente_endereco, cliente_email, desconto_tipo, desconto_valor, desconto_base`,
       vals
     );
     if (!r.rows.length) return res.status(404).json({ error: "Orçamento não encontrado" });

@@ -1428,3 +1428,11 @@ só em teste; teste `whatsapp-coexistencia.test.js` 33/33). Detalhes em
 - [x] Turno do operador: fundo vetorial (camada sob o Leaflet) + pino gota, maquete aprovada (10/12). Falta commit/push.
 - [ ] Depois, se o Pedro quiser: o mini-mapa do cadastro no vetorial.
 - Ver [Redesenho do admin](../docs/modulos/redesenho-admin.md#o-mapa-vira-a-visão-da-carteira-em-condomínios-10122026).
+
+## Orçamento: "só o total" com desconto (21/12/2026)
+
+- [x] Painel do cliente sem preço por item quando o total é fechado (`d572cf0`, no ar).
+- [x] Migration 124 (`desconto_base`) e desconto em cima do valor digitado: PDF, documento, painel do cliente e editor.
+- [x] Testado no banco de teste: rota de salvar em todos os modos, gatilho, PDF, painel do cliente e editor na tela.
+- [ ] 124 em produção e deploy.
+- Ver [Orçamento como documento](../docs/modulos/orcamento-documento.md).

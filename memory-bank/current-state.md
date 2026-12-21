@@ -1819,6 +1819,10 @@ registrava era o escritório.
 - **"Só o total" no orçamento** (21/12/2026): total manual esconde o preço por
   item no PDF **e** no painel do cliente (a rota manda `valor_unitario: null`).
   Ver [`../docs/modulos/ordens-servico.md`](../docs/modulos/ordens-servico.md).
+- **Desconto em cima do "só o total"** (21/12/2026, migration 124):
+  `orcamentos.desconto_base` = valor digitado antes do desconto; o PDF e o
+  painel mostram Subtotal / Desconto / Total sem preço por item. Ver
+  [`../docs/modulos/orcamento-documento.md`](../docs/modulos/orcamento-documento.md).
 - Aplicar com `node scripts/migrate.js NNN_nome.sql` (lê `DATABASE_URL`).
   `migrations/migrate.js` em `scripts/`.
 - Scripts utilitários: `limpar-dados-teste.sql`, `restaurar-defaults.sql`.

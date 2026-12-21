@@ -13509,7 +13509,7 @@ function _avRenderPainel() {
 
       <aside class="av-rail">
         <div>
-          <div class="av-total-lbl">Total do orçamento</div>
+          <div class="av-total-lbl" id="avRailTotalLbl">Total do orçamento</div>
           <!-- O valor manual é editado NO LUGAR do total, e não num campo extra
                que abria embaixo: o número que o operador quer trocar é este, e
                um segundo campo rotulado "Valor total (manual)" deixava dois
@@ -13522,13 +13522,13 @@ function _avRenderPainel() {
             <span class="av-total-cifrao" aria-hidden="true">R$</span>
             <input id="avInputValorManual" class="av-total-input" type="text"
               inputmode="decimal" placeholder="0,00" aria-label="Valor total do orçamento"
-              autocomplete="off" value="${_avFmtMoedaInput(_avTotalManual(o) ? o.valor : null)}">
+              autocomplete="off" value="${_avFmtMoedaInput(_avTotalManual(o) ? (o.desconto_base ?? o.valor) : null)}">
           </div>
           <div class="av-total-sub" id="avRailTotalSub"></div>
           <!-- DESCONTO (migration 105): o cliente vê subtotal, desconto e total
-               no PDF e no painel. Exclusivo com o total manual: ligar um
-               desliga o outro. Com desconto o total é calculado no banco
-               (soma menos desconto) e acompanha os itens sozinho. -->
+               no PDF e no painel. Com desconto o total é calculado no banco:
+               soma dos itens menos desconto, ou, com o valor fechado à mão
+               (124), o valor digitado menos desconto. -->
           <div class="av-desc" id="avDescWrap"${o.desconto_tipo ? "" : " hidden"}>
             <label for="avDescValor">Desconto</label>
             <div class="av-desc-ctl">
@@ -13874,8 +13874,8 @@ function _avRenderPainel() {
       if (!e.target.closest("[data-av-total-manual]")) return;
       const chk = document.getElementById("avToggleValorManual");
       if (!chk) return;
-      // Total manual e desconto não andam juntos (105).
-      if (!chk.checked && document.getElementById("avToggleDesconto")?.checked) _avAlternarDesconto(false);
+      // Desde a 124 o total à mão e o desconto andam juntos: o desconto passa
+      // a ser calculado em cima do valor digitado.
       chk.checked = !chk.checked;
       chk.dispatchEvent(new Event("change"));
     });
@@ -14175,9 +14175,17 @@ function _avAtualizarTotalRail() {
   if (edit) edit.style.display = editando ? "" : "none";
 
   // Desconto (105): o total é a soma menos o desconto, o mesmo cálculo do banco.
-  const comDesc = !editando && !!document.getElementById("avToggleDesconto")?.checked;
-  const desc = comDesc ? _avDescontoCalc(soma, document.getElementById("avDescTipo")?.value,
-    _avParseMoeda(document.getElementById("avDescValor")?.value)) : 0;
+  // Com o total à mão (124), a base do desconto é o valor digitado.
+  const descLigado = !!document.getElementById("avToggleDesconto")?.checked;
+  const comDesc = !editando && descLigado;
+  const manDesc = editando && descLigado;
+  const baseMan = usaManual ? _avParseMoeda(manualVal) : 0;
+  const descTipo = document.getElementById("avDescTipo")?.value;
+  const descNum = _avParseMoeda(document.getElementById("avDescValor")?.value);
+  const desc = comDesc ? _avDescontoCalc(soma, descTipo, descNum)
+    : manDesc ? _avDescontoCalc(baseMan, descTipo, descNum) : 0;
+  const lbl = document.getElementById("avRailTotalLbl");
+  if (lbl) lbl.textContent = manDesc ? "Valor antes do desconto" : "Total do orçamento";
 
   // ⚠️ SEM "R$ 0,00" ENQUANTO OS ITENS NÃO CHEGARAM (26/11/2026). A soma é
   // zero porque as linhas ainda não vieram, não porque o orçamento é zero:
@@ -14204,8 +14212,13 @@ function _avAtualizarTotalRail() {
   // esquerda, valor à direita) logo abaixo do total, como na maquete.
   const pct = document.getElementById("avDescTipo")?.value !== "valor"
     ? ` <span class="av-fraco">${_waEscaparHtml(document.getElementById("avDescValor")?.value || "")}%</span>` : "";
-  sub.innerHTML = editando
-    ? `soma dos itens: ${_orcFmtValor(soma)} · <button type="button" data-av-total-manual>voltar a somar</button><br><span class="av-fraco">o cliente vê só o total, sem preço por item</span>`
+  sub.innerHTML = manDesc
+    ? `<div class="av-tot-l is-desc"><span>Desconto${pct}</span><b>− ${_orcFmtValor(desc)}</b></div>
+       <div class="av-tot-l"><span>Total do orçamento</span><b>${_orcFmtValor(Math.max(0, baseMan - desc))}</b></div>
+       <span class="av-sub-acao"><button type="button" data-av-desconto>tirar o desconto</button> · <button type="button" data-av-total-manual>voltar a somar</button></span>
+       <br><span class="av-fraco">o cliente vê só o total com o desconto, sem preço por item</span>`
+    : editando
+    ? `soma dos itens: ${_orcFmtValor(soma)} · <button type="button" data-av-desconto>dar desconto</button> · <button type="button" data-av-total-manual>voltar a somar</button><br><span class="av-fraco">o cliente vê só o total, sem preço por item</span>`
     : comDesc
       ? `<div class="av-tot-l"><span>${itens}</span><b>${_orcFmtValor(soma)}</b></div>
          <div class="av-tot-l is-desc"><span>Desconto${pct}</span><b>− ${_orcFmtValor(desc)}</b></div>
@@ -14215,8 +14228,10 @@ function _avAtualizarTotalRail() {
 
 // Total manual de verdade: `valor` preenchido SEM desconto. Com desconto,
 // `valor` é a soma menos o desconto, calculada no banco (migration 105).
+// Desde a 124 também conta o desconto em cima do valor digitado
+// (desconto_base preenchido): o campo do total à mão fica ligado.
 function _avTotalManual(o) {
-  return !!o && o.valor != null && !o.desconto_tipo;
+  return !!o && o.valor != null && (!o.desconto_tipo || o.desconto_base != null);
 }
 
 function _avDescontoCalc(soma, tipo, v) {
@@ -14225,20 +14240,14 @@ function _avDescontoCalc(soma, tipo, v) {
   return Math.min(Math.round(d * 100) / 100, soma);
 }
 
-// Liga/desliga o desconto no trilho. Ligar desliga o total manual.
+// Liga/desliga o desconto no trilho. Com o total à mão ligado, o desconto é
+// sobre o valor digitado (124); sem ele, sobre a soma dos itens (105).
 function _avAlternarDesconto(ligar) {
   const chk = document.getElementById("avToggleDesconto");
   const box = document.getElementById("avDescWrap");
   if (!chk || !box) return;
   const novo = ligar === undefined ? !chk.checked : ligar;
-  if (novo) {
-    const man = document.getElementById("avToggleValorManual");
-    if (man?.checked) {
-      man.checked = false;
-      const vm = document.getElementById("avInputValorManual");
-      if (vm) vm.value = "";
-    }
-  } else {
+  if (!novo) {
     const inp = document.getElementById("avDescValor");
     if (inp) inp.value = "";
   }
@@ -14304,6 +14313,10 @@ async function _avCarregarLinhas(orcId) {
 // Total exibido para um orçamento avulso: `valor` manual (se preenchido)
 // sobrepõe a soma dos itens — mesma regra usada no PDF (orcamento-pdf.service.js).
 function _avComputeTotal(o, linhas) {
+  if (o && o.desconto_tipo && o.desconto_base != null) {
+    const b = Number(o.desconto_base);
+    return Math.max(0, b - _avDescontoCalc(b, o.desconto_tipo, Number(o.desconto_valor)));
+  }
   if (_avTotalManual(o)) return Number(o.valor);
   const soma = linhas.reduce((s, l) => s + Number(l.valor_unitario || 0) * Number(l.quantidade), 0);
   // Com desconto (105) o banco já refez `valor`; aqui o mesmo cálculo, para a
@@ -15303,6 +15316,7 @@ async function _avAcao(acao, opts = {}) {
       valor: null,
       desconto_tipo: null,
       desconto_valor: null,
+      desconto_base: null,
     };
     _avLinhas = []; _avLinhasId = null;
     _avSujo = false;
@@ -15592,7 +15606,13 @@ function _avCorpoSalvar(sel) {
     ...("desconto_tipo" in sel
       ? (document.getElementById("avToggleDesconto")?.checked && _avParseMoeda(document.getElementById("avDescValor")?.value) > 0
           ? { desconto_tipo: document.getElementById("avDescTipo")?.value === "valor" ? "valor" : "percentual",
-              desconto_valor: _avParseMoeda(document.getElementById("avDescValor")?.value) }
+              desconto_valor: _avParseMoeda(document.getElementById("avDescValor")?.value),
+              // 124: com o total à mão ligado, o valor digitado é a base do
+              // desconto. Mesma guarda: registro sem a chave não manda.
+              ...("desconto_base" in sel
+                ? { desconto_base: document.getElementById("avToggleValorManual")?.checked
+                      ? _avParseMoeda(valorManualRaw) : null }
+                : {}) }
           : { desconto_tipo: null })
       : {}),
     // Cliente: condomínio cadastrado OU cliente avulso (pessoa física) — nunca os dois.

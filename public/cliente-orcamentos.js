@@ -475,6 +475,25 @@ async function abrir(id) {
 
   const rotSoma = somaParcial ? "Soma dos itens com valor" : "Soma dos itens";
 
+  // DESCONTO SOBRE O VALOR FECHADO (migration 124): sem preço por item, mas
+  // com desconto. A conta vem do valor digitado antes do desconto
+  // (desconto_base), e o rodapé da tabela tem só duas colunas.
+  const baseFechada = !temValor && o.desconto_tipo && o.desconto_base != null
+    ? Number(o.desconto_base) : null;
+  const rodapeFechado = baseFechada == null ? "" : `
+        <tfoot><tr>
+          <td>Subtotal</td>
+          <td class="n" data-rot="Subtotal">${moeda(baseFechada)}</td>
+        </tr>
+        <tr class="orc-desc">
+          <td>Desconto${pctDesc}</td>
+          <td class="n" data-rot="Desconto${pctDesc}">− ${moeda(Math.max(0, baseFechada - Number(o.valor_total || 0)))}</td>
+        </tr>
+        <tr class="orc-total-l">
+          <td>Total</td>
+          <td class="n" data-rot="Total">${moeda(o.valor_total)}</td>
+        </tr></tfoot>`;
+
   const secItens = !linhas.length ? "" : `
     <section class="orc-sec">
       <h3>Itens</h3>
@@ -498,7 +517,7 @@ async function abrir(id) {
         <tr class="orc-total-l">
           <td colspan="3">Total</td>
           <td class="n" data-rot="Total">${moeda(o.valor_total)}</td>
-        </tr>` : ""}</tfoot>` : ""}
+        </tr>` : ""}</tfoot>` : rodapeFechado}
       </table>
       ${divergem ? `<p class="orc-nota">O valor fechado deste orçamento é ${moeda(o.valor_total)}, no topo da página — é ele que vale.</p>` : ""}
     </section>`;

@@ -1103,6 +1103,11 @@ Fluxo em [orcamento-documento.md](modulos/orcamento-documento.md).
   então o total acompanha os itens venha de qual rota vier. Sem desconto a
   função não toca em nada (o total manual continua do operador). Quem separa
   "total manual" de "total com desconto" é `desconto_tipo`.
+- **`orcamentos.desconto_base`** (NUMERIC(12,2), migration 124) — o valor
+  digitado à mão **antes** do desconto. Preenchido (só com desconto), a função
+  faz `valor = desconto_base − desconto` em vez da soma dos itens. Sem preço por
+  item no PDF e no painel = `valor IS NOT NULL AND (desconto_tipo IS NULL OR
+  desconto_base IS NOT NULL)`.
 - **`orcamento_fotos`** — foto que vai no PDF e no painel do cliente.
 
 | Coluna | Tipo | Nota |

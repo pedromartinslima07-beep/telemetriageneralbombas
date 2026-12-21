@@ -169,7 +169,10 @@
     const servico = (o.tipo || "pecas") !== "pecas";
     const manual = _avTotalManual(o);
     const comPreco = !manual;
-    const soma = ls.reduce((s, l) => s + Number(l.valor_unitario || 0) * Number(l.quantidade), 0);
+    // Desconto sobre o valor fechado (124): o subtotal é o valor digitado.
+    const soma = o.desconto_tipo && o.desconto_base != null
+      ? Number(o.desconto_base)
+      : ls.reduce((s, l) => s + Number(l.valor_unitario || 0) * Number(l.quantidade), 0);
     const desc = o.desconto_tipo ? _avDescontoCalc(soma, o.desconto_tipo, Number(o.desconto_valor)) : 0;
     const total = _avComputeTotal(o, ls);
     const corpo = ls.map((l, k) => {

@@ -101,6 +101,7 @@ calibração ADC, `bomba_rms`/`limiar_bomba`.
 | 108 | orcamento_metodo_reservatorio | `orcamentos.metodo_reservatorio` (`manual` \| `robo`, default `manual`): a limpeza de reservatório com robô aspirador, com cláusulas próprias no PDF. ✅ **Aplicada em teste e em produção em 26/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 26/11/2026 abaixo |
 | 109 | plano_contratos_omie | tabela **`plano_contratos_omie`** (qual preventiva o contrato do Omie paga, só a escolha à mão; `plano_id` nulo = "não é de preventiva"). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
 | 110 | plano_sistemas | `planos_manutencao.sistemas` TEXT[] (o que a visita cobre, chaves da lista fixa). ✅ **Aplicada em teste e em produção em 27/11/2026**, antes do push (conferida no `information_schema`). Ver a entrada de 27/11/2026 abaixo |
+| 124 | orcamento_desconto_sobre_total | `orcamentos.desconto_base`: o valor digitado à mão antes do desconto. Preenchido, `fn_orcamento_aplicar_desconto` faz base − desconto em vez de soma dos itens − desconto. "Só o total" e desconto passam a andar juntos. ✅ Teste (21/12/2026). ⏳ Produção |
 | 123 | orcamento_pedido_texto | `orcamentos.pedido_texto`: o pedido do operador como ele escreveu, que ninguém edita (a `constatacao` é reescrita para o cliente e apagava o pedido). Backfill dos pedidos do operador ainda em rascunho. ✅ Teste (09/12/2026). ✅ Produção (09/12/2026, antes do deploy) |
 | 121 | notas_limpar_orcamentos | Confere que a 120 copiou tudo (senão para com erro) e tira de `orcamentos` as colunas `nota_*`, `boleto_*` e `omie_*_codigo`, a tabela `orcamento_boletos` e o `'nota'` do CHECK de `origem`. ✅ Teste (07/12/2026). ✅ Produção (09/12/2026, depois do deploy `8108da6`) |
 | 120 | notas | A nota fiscal ganha tabela própria: **`notas`** (`orcamento_id` opcional e único; sem orçamento, NT-… e prédio próprios), **`nota_linhas`**, **`nota_boletos`**; `nota_id` em `cobranca_avisos`, `omie_receber_atrasados` e `omie_receber_avencer`. Copia as notas das colunas de `orcamentos` e transforma os orçamentos falsos (`origem = 'nota'`) em notas, apagando-os. ✅ Teste (07/12/2026). ✅ Produção (09/12/2026, antes do deploy) |
@@ -20473,3 +20474,27 @@ enviados nesse estado (ex.: OR-000338, OR-000333, OR-000317).
   "só o total" sem mudar o valor é um clique. A linha de apoio avisa que o
   cliente vê só o total.
 - `admin.js?v=478`. Sem migration.
+
+## 2026-12-21 — Desconto em cima do "só o total" (migration 124)
+
+**Pedido:** o OR-000353 tinha itens zerados, o total digitado à mão e o desconto
+de 3%. As duas coisas eram exclusivas desde a 105: o desconto era sempre sobre a
+**soma dos itens**, então dar desconto zerava o total, e ligar o total à mão
+tirava o desconto.
+
+- **Banco (124):** `orcamentos.desconto_base` guarda o valor digitado antes do
+  desconto. Com ele preenchido, `fn_orcamento_aplicar_desconto` grava em
+  `valor` a base menos o desconto (antes, a soma dos itens menos o desconto).
+  `valor` continua sendo o total, então lista, e-mail, relatórios e nota fiscal
+  não mudaram.
+- **Sem preço por item** passa a ser `valor` preenchido e (sem desconto, ou com
+  `desconto_base`). Vale no PDF (`_fechadoNoTotal`), no painel do cliente
+  (`total_fechado` na rota) e no editor (`_avTotalManual`).
+- **PDF e painel do cliente:** Subtotal (o valor digitado), Desconto e Total, sem
+  preço por item.
+- **Editor:** "só o total / definir à mão" e "dar desconto" andam juntos. Com os
+  dois ligados, o campo grande vira "Valor antes do desconto", e embaixo
+  aparecem o desconto e o total. "Tirar o desconto" volta ao total digitado.
+- `PATCH /admin/orcamentos/avulsos/:id` aceita `desconto_base` (só com
+  desconto; sem a chave não mexe). Tirar o desconto zera a base.
+- `admin.js?v=479`, `admin-orc-doc.js?v=9`, `cliente-orcamentos.js?v=19`.

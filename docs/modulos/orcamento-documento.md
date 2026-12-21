@@ -46,9 +46,63 @@ seção de fotos e os botões, e troca o modo pela classe `.av-layout.is-doc`).
 ## Desconto (item 7)
 
 No trilho, embaixo do total: `2 itens · definir manualmente · dar desconto`.
-"Dar desconto" abre o campo (número + `%` ou `R$`); o total passa a ser
-`subtotal − desconto`, e a linha de apoio mostra os dois. Desconto e total
-manual não andam juntos: ligar um desliga o outro.
+"Dar desconto" abre o campo (número + `%` ou `R---
+tags:
+  - projeto
+  - fluxo
+aliases:
+  - Orçamento como documento
+  - Desconto no orçamento
+  - Fotos no orçamento
+---
+# Fluxo: o orçamento como documento, com desconto e fotos (23/11/2026, migration 105)
+
+Pedido do Pedro, depois da comparação da tela de orçamento com Omie, Bling,
+Conta Azul, Jobber, ServiceTitan e Housecall Pro: *"faz os 6, 7 e 8 e melhora
+visualmente"*. Os três itens da lista:
+
+| # | Lacuna | O que virou |
+|---|---|---|
+| 6 | A O.S. tem foto, o orçamento não | Fotos no orçamento: vão no PDF e no painel do cliente |
+| 7 | Desconto escondido no "total manual" | Desconto em % ou R$, com subtotal / desconto / total para o cliente |
+| 8 | A tela é sempre um formulário aberto | Orçamento enviado abre como **documento**; "Editar" abre o formulário |
+
+O "porquê" está em [decisions.md](../../memory-bank/decisions.md); o banco em
+[banco-de-dados.md](../banco-de-dados.md), seção 105.
+
+## O documento (item 8)
+
+`public/admin-orc-doc.js`, pendurado no `_avRenderPainel` (o formulário do
+`admin.js` não foi reescrito; o módulo acrescenta a coluna do documento, a
+seção de fotos e os botões, e troca o modo pela classe `.av-layout.is-doc`).
+
+- **Rascunho e orçamento novo** abrem no formulário, como sempre.
+- **Enviado, aprovado e recusado** abrem como **documento**: a folha no
+  desenho do que o cliente recebe — logo, número, tipo e data; cliente (com
+  CNPJ e endereço do cadastro); constatação; itens com ficha técnica;
+  subtotal, desconto e total; fotos; condições comerciais. O trilho da direita
+  é o de sempre (total, situação, quem aprovou, PDF, envio, nota fiscal), só
+  leitura: sem "Salvar", situação e tipo como texto.
+- **Editar** (no cabeçalho, ao lado de Voltar) abre o formulário. No
+  **aprovado** pede confirmação antes: alterar muda o documento que o cliente
+  aprovou, e o painel e o PDF dele passam a mostrar a versão nova. (Exigir
+  nova aprovação, como o Jobber faz, é o item 1 da comparação e ficou de fora.)
+- **Salvar** volta ao documento. **Ver documento** sai da edição; com
+  alteração não salva, pergunta antes e redesenha a partir do que está gravado
+  (itens e fotos já foram gravados na hora, como sempre).
+
+## Desconto (item 7)
+
+No trilho, embaixo do total: `2 itens · definir manualmente · dar desconto`.
+); o total passa a ser
+`subtotal − desconto`, e a linha de apoio mostra os dois.
+
+**Desde 21/12/2026 (migration 124) desconto e total à mão andam juntos.** Com
+"só o total / definir à mão" ligado, o desconto é calculado sobre o valor
+digitado (`orcamentos.desconto_base`), e não sobre a soma dos itens. O campo
+grande vira "Valor antes do desconto", e embaixo aparecem o desconto e o total.
+O PDF, o documento e o painel do cliente mostram Subtotal / Desconto / Total
+**sem preço por item**.
 
 - Gravado em `orcamentos.desconto_tipo` / `desconto_valor` pelo
   `PATCH /admin/orcamentos/avulsos/:id` (só manda se o registro trouxe a chave,

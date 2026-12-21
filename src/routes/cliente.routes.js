@@ -956,8 +956,10 @@ router.get("/orcamentos/:id", authRequired, clienteOnly, async (req, res) => {
               o.forma_pagamento, o.prazo_entrega, o.garantia, o.valido_ate,
               o.criado_em, o.enviado_em, o.respondido_em,
               o.cliente_comentario, o.motivo_rejeicao,
-              o.desconto_tipo, o.desconto_valor,
-              (o.valor IS NOT NULL AND o.desconto_tipo IS NULL) AS total_fechado,
+              o.desconto_tipo, o.desconto_valor, o.desconto_base,
+              -- Fechado no total: manual sem desconto, ou desconto sobre o
+              -- valor digitado (124). Nos dois, sem preço por item.
+              (o.valor IS NOT NULL AND (o.desconto_tipo IS NULL OR o.desconto_base IS NOT NULL)) AS total_fechado,
               COALESCE(
                 o.valor,
                 (SELECT SUM(l.quantidade * COALESCE(l.valor_unitario, 0))

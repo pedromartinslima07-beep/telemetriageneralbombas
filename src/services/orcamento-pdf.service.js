@@ -139,6 +139,7 @@ async function buscarDadosAvulso(orcamentoId) {
        o.valor,
        o.desconto_tipo,
        o.desconto_valor,
+       o.desconto_base,
        o.condominio_id,
        COALESCE(NULLIF(c.nome_fantasia,''), c.nome, o.cliente_nome) AS condominio_nome,
        c.nome      AS condominio_razao_social,
@@ -213,10 +214,21 @@ async function _fotosDoOrcamento(orcamentoId) {
   }
 }
 
+// Valor fechado no total = sem preço por item no PDF. Total manual sem
+// desconto, ou desconto em cima do valor digitado (migration 124). Com
+// desconto sobre a soma dos itens (105), os preços continuam.
+function _fechadoNoTotal(os) {
+  return os.valor != null && (!os.desconto_tipo || os.desconto_base != null);
+}
+
 // Subtotal / desconto / total (migration 105). null = sem desconto.
 function _resumoDesconto(os, itens) {
   if (!os.desconto_tipo) return null;
-  const soma = itens.reduce((acc, it) => acc + Number(it.valor_unitario || 0) * Number(it.quantidade), 0);
+  // Desconto sobre o total digitado (124): a base é o valor antes do desconto,
+  // e não a soma dos itens (que nesse caso nem aparecem com preço).
+  const soma = os.desconto_base != null
+    ? Number(os.desconto_base)
+    : itens.reduce((acc, it) => acc + Number(it.valor_unitario || 0) * Number(it.quantidade), 0);
   const pct = os.desconto_tipo === "percentual";
   const desc = pct ? soma * Number(os.desconto_valor || 0) / 100 : Number(os.desconto_valor || 0);
   const rot = pct ? `Desconto (${String(Number(os.desconto_valor)).replace(".", ",")}%)` : "Desconto";
@@ -273,7 +285,7 @@ function renderHTML({ os, itens, fotos }, areaP1, medidas = {}) {
   // PDF (ficariam vazias ou contradiriam o total) — só o VALOR TOTAL aparece.
   // Com desconto (105), `valor` é a soma menos o desconto, e não um total
   // manual: os preços por item continuam no PDF.
-  const totalManual = os.valor != null && !os.desconto_tipo;
+  const totalManual = _fechadoNoTotal(os);
   const resumoDesc  = _resumoDesconto(os, itens);
 
   // ── Paginação ────────────────────────────────────────────────────────────────
@@ -616,7 +628,7 @@ function renderMeasureHTML({ os }) {
   // Precisa espelhar exatamente a tabela do renderHTML: com total manual as
   // colunas de valor somem, a descrição fica mais larga e a altura da linha
   // medida aqui muda — se divergir, a paginação erra.
-  const totalManual = os.valor != null && !os.desconto_tipo;
+  const totalManual = _fechadoNoTotal(os);
 
   const theadHtml = `<thead><tr>
     <th class="it-idx">#</th>
@@ -856,7 +868,7 @@ function renderHTMLServico({ os, itens, fotos }, timbrado) {
 
   // Mesma regra do orçamento de peças: total manual (`orcamentos.valor`) tira o
   // valor por linha — a lista vira só a relação dos serviços cobertos.
-  const totalManual = os.valor != null && !os.desconto_tipo;
+  const totalManual = _fechadoNoTotal(os);
   const resumoDesc  = _resumoDesconto(os, itens);
 
   const valoresHtml = itens.length

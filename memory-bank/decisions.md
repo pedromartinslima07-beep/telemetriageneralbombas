@@ -1794,6 +1794,12 @@ número, situação, PDF, boletos e histórico na mesma página.
   padrão de limpeza, bancada).
 - **Desconto e total manual são exclusivos.** Os dois juntos deixariam
   ambíguo qual número vale.
+  - ↩️ **Revisto em 21/12/2026 (migration 124).** Caso real: o cliente pediu
+    "só o total" num orçamento com 3% de desconto (OR-000353). Os itens foram
+    zerados e o desconto virou 3% de zero. A ambiguidade se resolve com uma
+    coluna própria para a base: `desconto_base` é o valor digitado antes do
+    desconto, e `valor` continua sendo sempre o total final. Por isso não foi
+    preciso mexer em lista, e-mail, relatórios nem nota fiscal.
 - **O documento é a mesma página**, com uma classe trocando o formulário pela
   folha; o trilho (envio, nota, resposta) não foi duplicado. Reescrever o
   formulário era risco alto num código cheio de cicatrizes.
